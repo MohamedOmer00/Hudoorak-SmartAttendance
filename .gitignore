@@ -1,0 +1,55 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# IDE and editor
+.vs/
+.idea/
+.vscode/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Personal and biometric data
+dataset/
+backups/
+*.pkl
+*.pickle
+.insightface/
+
+# AI model files
+*.onnx
+
+# Logs and test artifacts
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Operating system
+Thumbs.db
+.DS_Store
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+
+# Local legacy backup
+/attendance_backup.py
