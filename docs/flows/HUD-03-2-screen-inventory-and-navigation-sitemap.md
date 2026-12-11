@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.0 |
-| Status | ACCEPTED — screen inventory and route design baseline |
+| Version | 1.1 |
+| Status | ACCEPTED — updated route inventory for HUD-03.11 reports and exports |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -109,7 +109,10 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/schedules` | Academic timetables and scheduling |
 | `/institution/attendance` | Institution attendance oversight |
 | `/institution/devices` | Approved devices and camera management |
-| `/institution/reports` | Institution reports and exports |
+| `/institution/reports` | Institution reports and exports entry point |
+| `/institution/reports/attendance` | Attendance analytics, date/branch/attendance-type filters, and status summaries |
+| `/institution/reports/attendance/preview` | Detailed attendance report preview before export |
+| `/institution/reports/exports` | Export center for PDF/Excel jobs, processing states, and secure download availability |
 | `/institution/audit` | Institution-scoped audit review |
 | `/institution/announcements` | Institution announcements |
 | `/institution/settings` | Institution settings and policies |
