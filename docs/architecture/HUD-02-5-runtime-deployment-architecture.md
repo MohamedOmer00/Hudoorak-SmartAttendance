@@ -455,7 +455,19 @@ The first pilot's cloud/on-premises choice remains open. A hybrid deployment is 
 
 No criterion is considered passed until the corresponding implementation test or operational evidence has been produced.
 
-## 20. References
+## 20. Related FigJam diagrams
+
+The following diagrams are stored in the existing Hudoorak FigJam file:
+
+- HUD-02.5 — Deployment Topology.
+- HUD-02.5 — Environment Promotion Pipeline (Reviewed v1.1). The first draft is marked SUPERSEDED; use v1.1.
+- HUD-02.5 — Backup and Disaster Recovery.
+
+The deployment topology and backup/recovery diagrams were visually checked. The environment promotion flow was revised after the first visual review and the reviewed v1.1 version was checked.
+
+FigJam file: https://www.figma.com/board/jkGakErjj7kCn0JNPeAFmI
+
+## 21. References
 
 - FastAPI deployment concepts: https://fastapi.tiangolo.com/deployment/concepts/
 - FastAPI server workers and per-process memory considerations: https://fastapi.tiangolo.com/deployment/server-workers/
@@ -466,7 +478,7 @@ No criterion is considered passed until the corresponding implementation test or
 - Python pickle security warning: https://docs.python.org/3/library/pickle.html
 - OWASP Secrets Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
 
-## 21. Document status
+## 22. Document status
 
 This is a complete engineering draft for HUD-02.5. It records the current repository facts, inherited approved requirements, recommended deployment baseline, and decisions still awaiting approval.
 
