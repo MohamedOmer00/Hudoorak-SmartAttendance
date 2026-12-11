@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.5 |
-| Status | ACCEPTED — updated route inventory for HUD-03.17 organization, branch, and membership workflows |
+| Version | 1.6 |
+| Status | ACCEPTED — updated route inventory for HUD-03.18 role, permission, membership-access, and delegation workflows |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -112,6 +112,12 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/users` | Institution users, invitations, and memberships |
 | `/institution/users/invitations/new` | Create an invitation for an eligible staff member |
 | `/institution/users/:userId/memberships/:membershipId` | Review a user's institution membership and explicitly granted permissions |
+| `/institution/users/:userId/memberships/:membershipId/permissions` | Review and assign the permitted role and scope for this membership; inspect resulting effective permissions |
+| `/institution/access-control/roles` | Institution role catalogue and permission-matrix review workspace |
+| `/institution/access-control/roles/:roleId` | Review a role's permission template and its change history |
+| `/institution/access-control/delegations` | Review scoped permission-delegation requests and active/revoked grants |
+| `/institution/access-control/delegations/new` | Submit a request for a limited permission delegation |
+| `/institution/access-control/delegations/:delegationId` | Inspect, review, or revoke a delegation within the caller's authority |
 | `/institution/academic` | Academic structure management |
 | `/institution/courses` | Courses and subject management |
 | `/institution/rooms` | Rooms and facilities |
@@ -127,7 +133,7 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/announcements` | Institution announcements |
 | `/institution/settings` | Institution settings and policies |
 
-All data and actions must remain within the active institution and branches the administrator is authorized to manage. The excuse-review route is capability/permission-based: its presence does not grant every institution administrator or a new default role the right to approve excuses. Only an explicitly authorized reviewer may list or decide requests within the granted scope.
+All data and actions must remain within the active institution and branches the administrator is authorized to manage. Role and permission management is also permission-based: role names and job titles do not automatically grant capabilities; membership assignments must be explicitly scoped, and the backend calculates and enforces effective permissions. The institution role matrix is a reviewable policy artefact and must not become operational until formally approved. Delegation is limited to permissions and scopes the grantor is explicitly allowed to delegate; a grantor cannot extend their own authority by delegating. Platform-level roles and privileges are managed separately and are not part of the institution role matrix. The excuse-review route is capability/permission-based: its presence does not grant every institution administrator or a new default role the right to approve excuses. Only an explicitly authorized reviewer may list or decide requests within the granted scope.
 
 ### 4.3 Branch administrator
 
