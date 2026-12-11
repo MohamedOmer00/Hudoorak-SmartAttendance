@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.6 |
-| Status | ACCEPTED — updated route inventory for HUD-03.18 role, permission, membership-access, and delegation workflows |
+| Version | 1.7 |
+| Status | ACCEPTED — corrected matrix route and expanded HUD-03.18 role and delegation navigation |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -113,7 +113,8 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/users/invitations/new` | Create an invitation for an eligible staff member |
 | `/institution/users/:userId/memberships/:membershipId` | Review a user's institution membership and explicitly granted permissions |
 | `/institution/users/:userId/memberships/:membershipId/permissions` | Review and assign the permitted role and scope for this membership; inspect resulting effective permissions |
-| `/institution/access-control/roles` | Institution role catalogue and permission-matrix review workspace |
+| `/institution/access-control/roles` | Institution role catalogue |
+| `/institution/access-control/matrix` | Review the institution role-to-permission matrix; policy remains Draft until formally approved |
 | `/institution/access-control/roles/:roleId` | Review a role's permission template and its change history |
 | `/institution/access-control/delegations` | Review scoped permission-delegation requests and active/revoked grants |
 | `/institution/access-control/delegations/new` | Submit a request for a limited permission delegation |
