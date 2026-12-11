@@ -193,7 +193,7 @@ The first pilot uses one PostgreSQL instance with persistent local storage on th
 - Apply encryption at rest and access restrictions to database files, biometric records, uploads, and backups.
 - Retention and deletion rules apply to replicas, exports, temporary files, and backup expiry as well as the primary database.
 
-Docker volumes are one viable persistence mechanism if containers are adopted. A volume outlives an individual container, unlike data written only to the container writable layer. This is a packaging option, not an instruction to install Docker on the developer workstation now.
+Use Docker volumes or tightly controlled bind mounts for persistent database, model, and file paths. Persistent data must outlive an individual container and must be included in backup and restore procedures. The live PostgreSQL volume must reside on approved persistent local storage and must not be shared as a network filesystem database volume.
 
 ### 8.3 Prototype pickle blocker
 
@@ -244,9 +244,9 @@ Health endpoints must not disclose database credentials, file paths, model inter
 3. Apply database migrations through a one-time deployment step, not independently from every application worker.
 4. Establish database connectivity.
 5. Initialize required application modules.
-6. Initialize or verify the AI runtime and report its status independently.
-7. Mark the instance ready only when its required API dependencies are available.
-8. Register the instance with the proxy/load balancer.
+6. Start/verify the private AI inference process independently and publish its readiness separately.
+7. Mark the general API ready when its required API dependencies are available; do not block general readiness solely on AI inference.
+8. Register the API instance with the proxy/load balancer.
 
 ### Shutdown and restart
 
@@ -480,7 +480,7 @@ The RPO/RTO values remain targets until backup freshness and a timed recovery dr
 | DEP-04 | Application restarts automatically and shuts down cleanly | Restart and shutdown tests |
 | DEP-05 | Persistent data survives application/container replacement | Persistence test |
 | DEP-06 | Database is not publicly reachable | Network/security scan |
-| DEP-07 | Production database selection supports intended concurrency and tenancy | Architecture review and load test |
+| DEP-07 | PostgreSQL 18 migration, tenant isolation, and concurrent attendance writes meet pilot requirements | Migration evidence, isolation tests, and load-test report |
 | DEP-08 | Database migration is a one-time controlled release step | Deployment pipeline evidence |
 | DEP-09 | Backup cadence and encryption are automated | Backup job logs and encryption evidence |
 | DEP-10 | Restore meets RPO/RTO targets | Timed restore exercise |
@@ -519,7 +519,7 @@ All three referenced final diagrams were rendered and visually checked. The v1.1
 
 FigJam file: https://www.figma.com/board/jkGakErjj7kCn0JNPeAFmI
 
-## 22. References
+## 21. References
 
 - FastAPI deployment concepts: https://fastapi.tiangolo.com/deployment/concepts/
 - FastAPI server workers and per-process memory considerations: https://fastapi.tiangolo.com/deployment/server-workers/
@@ -537,7 +537,7 @@ FigJam file: https://www.figma.com/board/jkGakErjj7kCn0JNPeAFmI
 - Python pickle security warning: https://docs.python.org/3/library/pickle.html
 - OWASP Secrets Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
 
-## 23. Document status
+## 22. Document status
 
 HUD-02.5 is complete and accepted as an architecture baseline under ADR-HUD-002-003. The deployment decisions, target topology, environment strategy, database selection, AI process boundary, backup approach, monitoring baseline, release process, and go-live gates are now recorded.
 
