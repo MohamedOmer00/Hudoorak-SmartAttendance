@@ -510,6 +510,7 @@ The approved architecture does not authorize live rollout by itself. Before the 
 The following diagrams are stored in the existing Hudoorak FigJam file:
 
 - HUD-02.5 — On-Premises Pilot Application Topology (Reviewed v1.1) — approved reference for the pilot application request path.
+- The earlier HUD-02.5 — Deployment Topology v1.0 is marked SUPERSEDED; it reflects the pre-decision in-process AI baseline. Use the Reviewed v1.1 application topology.
 - HUD-02.5 — Environment Promotion Pipeline (Reviewed v1.1) — approved release flow.
 - HUD-02.5 — Backup and Disaster Recovery — approved backup/restore flow.
 - The original broad On-Premises Pilot Topology v1.0 is marked SUPERSEDED because its backup and file-storage edge labels visually overlapped. Use the Reviewed v1.1 application topology.
