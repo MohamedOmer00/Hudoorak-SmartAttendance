@@ -5,11 +5,11 @@
 | Project | Hudoorak — SmartAttendance |
 | Work item | HUD-02.5 |
 | Phase | HUD-02 — Engineering Architecture |
-| Document version | 0.1 |
-| Status | Engineering draft — review and decisions pending |
+| Document version | 1.0 |
+| Status | ACCEPTED — architecture baseline; implementation pending |
 | Date | 2026-12-11 |
 | Repository baseline reviewed | 6b727e71fe810b3cd096626c2e2e9d51744a4bb1 |
-| Related decisions | ADR-HUD-002-001, ADR-HUD-002-002 |
+| Related decisions | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
 | Related specification | HUD-02.3 Data Flow & Component Interaction |
 
 ## 1. Purpose
@@ -48,9 +48,9 @@ The following decisions constrain this design:
 1. Modular Monolith remains the backend architecture.
 2. Python and FastAPI remain the backend technologies.
 3. React and TypeScript are the approved web frontend direction; frontend implementation is not yet present.
-4. SQLite is the prototype database. The production database decision remains deferred.
-5. Physical separation of the AI engine remains deferred.
-6. Cloud and on-premises operation are both product goals; the first pilot deployment model has not been selected.
+4. SQLite remains for the existing prototype and local developer workflows. The pilot/production database baseline is PostgreSQL 18.7.
+5. Face inference will run as a separate private process on the same pilot host; attendance and identity business rules remain in the FastAPI Modular Monolith.
+6. The first pilot will be institution-hosted (on-premises) at Al-Arda campus. Cloud-hosted multi-institution operation remains a later deployment target.
 7. Biometric data is highly sensitive. Face consent, embeddings, attendance data, audit records, retention, and deletion must follow the previously accepted privacy requirements.
 8. Accepted recovery objectives are RPO no greater than 15 minutes and RTO no greater than 4 hours. The accepted backup design target is one full backup daily and incremental backups every 15 minutes, with a restore exercise at least quarterly.
 9. The 99.5% cloud availability objective is a design target, not a guarantee until an operational service and monitoring arrangements exist.
@@ -101,7 +101,7 @@ Each environment must have its own configuration, credentials, data stores, and 
 | Development | Developer work on local machines | Synthetic or explicitly approved local test data | Existing Windows/Python virtual environment can continue initially; frontend dev server will be added later |
 | CI / Automated Test | Repeatable automated validation | Ephemeral test database and fixtures | Clean environment, deterministic dependencies, mocked AI for ordinary unit tests |
 | Staging | Production-like release validation | Synthetic or sanitized data; no live biometric records by default | Same logical deployment topology and configuration shape as production |
-| Production | Live institutional operation | Real institutional records under approved privacy controls | Persistent storage, TLS, monitoring, backup, restricted administration, tested recovery |
+| Production / Pilot | Live institutional operation for the controlled first pilot | Real institutional records under approved privacy controls | One on-premises active host, cold spare, TLS, persistent storage, private data network, monitoring, encrypted off-site backup, restricted administration, tested recovery |
 
 Development, staging, and production must not share database credentials, signing keys, session secrets, storage buckets, or administrative accounts.
 
@@ -143,45 +143,45 @@ Rules:
 | Web frontend | React static assets and browser application | Planned; no frontend code in repository |
 | Reverse proxy / TLS edge | HTTPS termination, routing, security headers, request limits | Architecture component only |
 | FastAPI application | Modular Monolith API and business modules | Exists as a prototype |
-| AI runtime | Face model loading and inference | Currently loaded in the FastAPI process |
-| Database | Transactional application records | SQLite prototype |
-| Persistent model artifacts | Approved model files and runtime cache | Local runtime dependency; production placement not finalized |
+| AI inference runtime | Face model loading and inference | Current prototype loads it in FastAPI; target pilot uses a separate private process on the same host |
+| Database | Transactional application records | PostgreSQL 18.7 selected for pilot; SQLite retained for prototype/local development |
+| Persistent model artifacts | Approved model files and runtime cache | Versioned, integrity-checked persistent storage on the pilot host |
 | File/object storage | Future reports, uploads, controlled exports | Not implemented |
 | Background worker | Future outbox, notifications, and long-running tasks | Designed logically; not implemented as a separate runtime |
-| Backup destination | Encrypted backup copies separate from the primary failure domain | Not implemented |
+| Backup destination | Encrypted local and off-site backup repositories | Not implemented; pgBackRest selected for implementation |
 
 ### AI runtime boundary
 
-The current application loads the face model during FastAPI startup. This is the factual baseline. It does not mean that permanent physical co-location of AI and API has been approved.
+The current prototype loads the face model inside the FastAPI process during application startup. The approved pilot target changes this boundary:
 
-For the prototype and early controlled tests:
-- Keep the current in-process arrangement unless a measured reason requires a change.
-- Begin with one API process per host until model memory and inference concurrency are measured.
-- Do not increase Uvicorn worker count blindly. Each worker is a separate process and may load its own model copy, increasing memory consumption.
-- Provision approved model artifacts before application startup; do not rely on downloading model files on every production restart.
-- Track model name, version, checksum, runtime version, and configuration.
+- Run the inference engine as a separate private process/container on the same on-premises host and Docker Compose network.
+- Keep identity, consent, authorization, attendance rules, and all domain workflows inside the FastAPI Modular Monolith. The separate process is an inference runtime boundary, not a move to Microservices.
+- Do not publish the inference process port to the campus or public network. Only the FastAPI application may call it.
+- Keep model files in a persistent, versioned, integrity-checked model-artifact path. Do not download model artifacts on every restart.
+- Start with CPU inference. Add GPU acceleration only if measured pilot load tests fail the agreed latency/throughput requirements and a supported driver/runtime combination is validated.
+- Keep the FastAPI process independent of AI initialization. AI unavailability must mark only the biometric capability as degraded; unrelated API functions must remain available when their own dependencies are healthy.
+- Start with one FastAPI application process and one AI inference process. Increase process counts only after memory and concurrency measurements.
 
-Before production rollout, benchmark cold startup time, resident memory, inference latency, CPU/GPU behavior, and concurrent camera load. Revisit AI process isolation only after those measurements.
-
-A failure of the AI subsystem should be represented as an AI capability degradation. The architecture should avoid making unrelated platform functions unavailable solely because model initialization failed. Recognition endpoints must return an explicit unavailable response while non-AI endpoints remain available when their own dependencies are healthy. The exact implementation belongs to the backend foundation and AI integration tasks.
+The prototype may temporarily retain in-process AI while the new boundary is implemented. The production/pilot release must pass failure-isolation, startup, memory, and concurrency tests before go-live.
 
 ## 8. Database and persistent storage
 
-### 8.1 SQLite boundary
+### 8.1 Database decision
 
-SQLite remains appropriate for the existing prototype and local development. It must not be treated as a shared multi-host production database by default.
+PostgreSQL 18.7 is the selected database baseline for the controlled pilot and the first production release. PostgreSQL 18.7 was the current 18.x maintenance release at the decision date and receives upstream support through November 14, 2030. PostgreSQL 19.0 was released only on November 19, 2026; it is deliberately not selected for the first pilot because the project should validate on a mature supported major before adopting a newly released major.
 
-SQLite serializes write transactions: only one writer can write to a database file at a time. WAL mode improves reader/writer concurrency, but WAL requires all database processes to be on the same host and does not work over a network filesystem.
+At implementation time, install the latest available security/bug-fix minor release in the PostgreSQL 18 major line, pin its image/package version, and record the exact version in the deployment manifest. Major-version changes require a separate tested upgrade decision.
 
-Therefore:
-- If SQLite is retained for a single-node test or pilot, keep the database on persistent local storage on that same host.
+SQLite remains approved only for the existing prototype and isolated local/test workflows. It is not the pilot production database.
+
+SQLite serializes write transactions: only one writer can write to a database file at a time. WAL mode improves reader/writer concurrency, but WAL requires all database processes to be on the same host and does not work over a network filesystem. Therefore:
 - Do not place a WAL-mode SQLite database on NFS or another network filesystem.
-- Do not mount one SQLite file as a shared multi-host database for multiple API replicas.
-- Do not scale the API horizontally while assuming SQLite file sharing is safe.
-- Test actual concurrent attendance writes before deciding whether SQLite is adequate for any pilot.
-- Select and validate the production database before a production go-live decision.
+- Do not mount one SQLite file as a shared multi-host database.
+- Do not use SQLite for the live multi-user institutional pilot.
+- Migrate existing prototype records to PostgreSQL through a controlled, reviewed, auditable migration process; do not copy the live SQLite file as the production database.
+- Keep Alembic as the schema migration system and validate every migration against PostgreSQL, not SQLite alone.
 
-The production database engine, hosting location, high-availability topology, and migration plan remain open decisions. PostgreSQL may be evaluated as a candidate, but this document does not select it.
+The first pilot uses one PostgreSQL instance with persistent local storage on the active host. No database replica/HA cluster is introduced at pilot stage; the cold-spare host and tested restore process address host failure. This is a deliberate single-node availability trade-off, not an HA claim.
 
 ### 8.2 Persistence rules
 
@@ -214,8 +214,8 @@ Configuration is separated into:
 Rules:
 1. Local .env files may be used for developer convenience and must remain ignored by Git.
 2. Commit only a .env.example containing safe placeholders and descriptions.
-3. Production secrets must be injected by the deployment platform or a dedicated secrets manager; avoid embedding secrets in source code, container images, Docker build arguments, or Compose files.
-4. Prefer controlled secret-file or secret-manager delivery where the platform supports it. Environment variables are a fallback for secrets only when no better mechanism is available and process/log exposure has been assessed.
+3. For the on-premises Compose pilot, production secrets are stored in root-owned, permission-restricted files outside the Git checkout and mounted read-only using Compose secrets. Encrypt the host/backup storage and keep key recovery material separate. A managed secrets service may replace this when cloud deployment is selected.
+4. Keep secrets out of Compose YAML, image layers, build arguments, and committed environment files. Use environment files only for non-secret configuration; never print credential-bearing values.
 5. Use different secrets for every environment.
 6. Scope each credential to the minimum required service and permission.
 7. Define rotation, revocation, ownership, and incident procedures.
@@ -259,20 +259,20 @@ Health endpoints must not disclose database credentials, file paths, model inter
 
 ## 11. Build, release, and migration strategy
 
-Recommended pipeline:
+Approved release pipeline:
+1. Commit source to GitHub.
+2. Use GitHub Actions for CI: formatting, linting, type checks, security/dependency checks, and automated tests.
+3. Build immutable, versioned frontend/backend/AI artifacts and record their digests.
+4. Promote the same tested artifact to staging; do not rebuild different code for production.
+5. Run integration, smoke, security, migration, restore, and operational checks in staging.
+6. Require an explicit human release approval before production.
+7. Verify a recent backup and the ability to restore it.
+8. Apply production migrations once as a controlled job.
+9. Deploy the approved immutable artifact to the on-premises host.
+10. Verify liveness, readiness, AI readiness, API smoke tests, backup status, and operational metrics.
+11. Monitor the release; use a tested rollback or forward-fix procedure.
 
-1. Commit source to the repository.
-2. Run formatting, linting, type checks, and automated tests.
-3. Build versioned frontend and backend artifacts.
-4. Record artifact version and checksum.
-5. Deploy the same tested artifact to staging.
-6. Apply staging database migrations and run smoke, integration, security, and recovery checks.
-7. Obtain release approval.
-8. Take/verify a pre-deployment backup.
-9. Apply production migrations once as a controlled job.
-10. Deploy the approved artifact.
-11. Verify liveness, readiness, AI readiness, API smoke tests, and operational metrics.
-12. Monitor the release and use the defined rollback or forward-fix procedure.
+A commit to main must not automatically deploy to production. The first pilot uses a controlled maintenance window and manual release approval.
 
 ### Migration rules
 
@@ -300,8 +300,13 @@ The accepted targets are:
 | Incremental backup | Every 15 minutes |
 | Restore exercise | At least quarterly |
 
+Implementation decision: use pgBackRest for PostgreSQL backups, repository encryption, WAL archiving, backup verification, retention, and restore operations.
+
 Operational requirements:
-- Backups must be encrypted.
+- Run a daily full backup and an incremental backup every 15 minutes, preserving the previously accepted schedule.
+- Enable continuous WAL archiving to support point-in-time recovery between base/incremental backup points.
+- Keep one encrypted repository on a separate local physical disk for fast local recovery and a second encrypted repository in an S3-compatible off-site object store for site-loss recovery.
+- Use pgBackRest client-side repository encryption; keep the encryption passphrase/recovery material outside the backup repositories and under separate administrator control.
 - Store backups separately from the primary application host and primary database failure domain.
 - Restrict backup read, write, deletion, and key access.
 - Monitor backup success, age, size anomalies, and storage capacity.
@@ -311,7 +316,11 @@ Operational requirements:
 - Test restoration to an isolated environment and verify database integrity, migration compatibility, application readiness, and representative business workflows.
 - Record restore duration and measured recovery point; do not claim RPO/RTO compliance without evidence.
 
-For SQLite, use a database-consistent backup method and account for journal/WAL state. Do not rely on an ad hoc copy of a live database file as the sole backup process.
+A remote backup target and a tested network path are mandatory for certifying the 15-minute RPO. When off-site connectivity is interrupted, local backups may continue, but the system must alert on the remote-repository lag; the RPO target cannot be claimed during an unmeasured or extended off-site replication outage. The pilot must prove remote backup freshness under real campus connectivity.
+
+Keep a cold-spare host at the institution with the approved OS and deployment prerequisites prepared. Restore service on this spare during quarterly recovery exercises and demonstrate the four-hour RTO. Without the spare and a timed recovery test, the RTO target is not proven.
+
+For any remaining SQLite prototype data, use a database-consistent backup method and account for journal/WAL state. Do not rely on an ad hoc copy of a live database file as the sole backup process.
 
 ## 13. Logging, monitoring, and alerting
 
@@ -350,14 +359,17 @@ Monitor at minimum:
 
 Alerts should cover service unavailability, sustained high error rate, database failure, disk exhaustion, failed or stale backups, recovery objective risk, abnormal biometric service degradation, and unexpected device synchronization delay.
 
-Monitoring provider and log-retention duration remain to be selected.
+Monitoring decision: use self-hosted Prometheus for metrics and Grafana for dashboards/alerts on the pilot's restricted operations network. Emit structured JSON application logs to stdout/stderr and collect them through the host's journald/log-rotation facility. Do not add Loki or an external monitoring SaaS to the pilot unless measured log volume or operational requirements justify it.
+
+Keep security/audit events in the application's protected audit store, separate from operational logs. Apply the approved data-retention schedule and ensure log rotation does not erase required audit evidence.
 
 ## 14. Scaling and capacity constraints
 
 - Do not choose production CPU, RAM, GPU, storage, or worker counts from estimates alone.
 - Benchmark representative recognition requests and concurrent camera/device traffic.
-- Begin controlled prototype deployments with a single API process until AI model memory behavior is measured.
-- Every additional API worker may require another copy of the model in process memory.
+- Start the pilot with one FastAPI process and one private AI inference process. The AI process is separated specifically to prevent model startup/memory from taking down the general API.
+- Use CPU inference first. Add GPU only if a reproducible load test at the approved peak camera/device concurrency fails the acceptance thresholds; validate GPU driver and container-runtime compatibility before procurement.
+- Every additional API worker or AI process increases memory and CPU consumption; scale only after measurement.
 - SQLite write serialization is a hard constraint for concurrent writes; increasing API worker count does not remove the database write limitation.
 - Horizontal API scaling requires a production database topology that supports it, centralized/shared persistent storage where needed, consistent session handling, and explicitly designed background-task ownership.
 - Capacity objectives previously recorded are design targets and must be validated through load tests before production sizing or service-level claims.
@@ -383,22 +395,26 @@ The same logical application and release artifact should be usable in both deplo
 - Controlled administrative access and documented patching.
 - Local network reachability for approved attendance devices.
 
-The first pilot's cloud/on-premises choice remains open. A hybrid deployment is not automatically assumed.
+The first pilot deployment model is decided: on-premises at the institution's Al-Arda campus. The active system serves the campus LAN over HTTPS and does not depend on internet access for local browser-to-API traffic. Internet connectivity remains necessary for off-site backup replication, updates, and external notification providers.
+
+Cloud hosting remains the future deployment target for multi-institution expansion after the pilot proves the application, tenancy controls, operating model, and database migration. This is not a hybrid application runtime; only encrypted backups are copied off-site during the pilot.
 
 ## 16. Recommended implementation sequence
 
-1. Add reproducible dependency manifests and safe example configuration.
-2. Define typed application settings and environment validation.
-3. Separate liveness, readiness, and AI-readiness reporting.
-4. Remove production dependency on pickle-based student data.
-5. Define persistent data paths and backup-safe database access.
-6. Add structured logging and request correlation.
-7. Create a repeatable CI test/build pipeline.
-8. Create a staging deployment and smoke checks.
-9. Select and test the production database before live data migration.
-10. Implement automated encrypted backups and perform restore drills.
-11. Complete security, privacy, and legal readiness review.
-12. Deploy the controlled pilot only after release gates pass.
+Implementation order following this approved architecture:
+1. Add reproducible backend dependency manifests and safe example configuration.
+2. Define typed settings and environment validation.
+3. Implement liveness, readiness, and independent AI-readiness endpoints.
+4. Replace the production pickle dependency with PostgreSQL-backed biometric records and a validated model-artifact loading process.
+5. Implement the private AI inference process boundary.
+6. Complete the Alembic migration and test the schema against PostgreSQL 18.
+7. Build the React frontend, Nginx routing, and Docker Compose deployment.
+8. Add structured logging, Prometheus metrics, Grafana dashboards, and alerting.
+9. Implement pgBackRest local/off-site repositories and WAL archiving.
+10. Prepare the cold-spare host and complete a timed restore drill.
+11. Complete security, privacy, legal, and campus network reviews.
+12. Run capacity tests for the pilot camera/device profile and complete the release gates.
+13. Deploy the controlled pilot only after all gates pass.
 
 ## 17. Risks and mitigations
 
@@ -415,24 +431,44 @@ The first pilot's cloud/on-premises choice remains open. A hybrid deployment is 
 | Production topology chosen before load test | Under-sized or over-complicated infrastructure | Benchmark and make provider/database decisions with evidence |
 | Real biometric data in staging | Privacy exposure | Synthetic/sanitized data and access controls |
 
-## 18. Decisions and status
+## 18. Final deployment decisions
 
-| Decision | Status |
+The following choices are approved as the deployment baseline for HUD-02.5:
+
+| Area | Final decision |
 |---|---|
-| Modular Monolith and FastAPI | Approved by ADR-HUD-002-001 |
-| React + TypeScript frontend direction | Approved by ADR-HUD-002-002 |
-| SQLite for prototype | Approved |
-| Production database engine/provider | Deferred |
-| Physical AI service separation | Deferred |
-| Cloud or on-premises for first pilot | Deferred |
-| Linux-based server environment for production | Recommended; approval pending |
-| Container packaging | Recommended; approval pending |
-| Docker Compose for single-host staging/controlled pilot | Recommended; approval pending |
-| Reverse proxy product | Deferred |
-| Object/file storage provider | Deferred |
-| Monitoring/logging provider | Deferred |
-| GPU versus CPU production inference | Deferred pending benchmark |
-| Backup targets and cadence | Previously accepted design targets; implementation pending |
+| First pilot hosting | On-premises at Al-Arda campus; campus-local traffic stays on the LAN |
+| Future hosting | Cloud-hosted multi-institution deployment after pilot validation |
+| Host OS | Ubuntu Server 26.04.1 LTS, amd64, minimal/server installation |
+| Container runtime | Docker Engine with Docker Compose v2 |
+| Orchestration | Single-host Compose for the pilot; Kubernetes is not approved/needed at this stage |
+| Edge proxy | Nginx; only HTTPS is exposed to campus clients |
+| Backend | Python + FastAPI Modular Monolith |
+| Frontend | React static build served through the Nginx edge once implemented |
+| AI | Separate private inference process/container on the same host; business rules remain in FastAPI |
+| Inference compute | CPU-first; GPU only if measured capacity tests fail |
+| Pilot/production database | PostgreSQL 18.7 baseline; use the latest tested 18.x maintenance release at install time |
+| Prototype database | SQLite only for local prototype and isolated tests |
+| File persistence | Protected persistent host storage, mounted into the relevant containers; never inside ephemeral image layers |
+| Monitoring | Prometheus + Grafana, restricted to the operations network |
+| Operational logs | Structured JSON to stdout/stderr, collected via journald with bounded rotation |
+| Backup tool | pgBackRest with encrypted repositories and continuous WAL archiving |
+| Backup destinations | Separate local physical-disk repository plus encrypted off-site S3-compatible repository |
+| Release automation | GitHub Actions CI; immutable versioned artifacts; staging first; manual production approval |
+| Recovery readiness | Cold-spare host at the institution; quarterly timed restore exercise |
+| Secrets | Root-owned host files mounted read-only through Compose secrets; no production secrets in Git or image layers |
+
+### 18.1 Deliberately deferred procurement/measurement details
+
+These are not architecture indecisions. They require institution-specific evidence or procurement and must be closed before go-live:
+- Exact server CPU/RAM/storage capacity: selected from a documented load test, including the approved peak number of cameras and device requests.
+- GPU purchase: only if CPU-first load tests fail.
+- S3-compatible backup provider and region: choose after legal/data-residency review, connectivity test, and cost/procurement review.
+- Primary/secondary ISP and DNS/TLS certificate authority: choose after the campus network survey; the off-site backup path must demonstrate the 15-minute freshness target.
+- Exact Docker image digests and package patch versions: pinned after reproducible build and compatibility tests.
+- Future cloud provider and HA topology: a separate decision after the pilot.
+
+The RPO/RTO values remain targets until backup freshness and a timed recovery drill demonstrate compliance. The 99.5% cloud availability target applies only to a future cloud service and is not promised by the single-host campus pilot.
 
 ## 19. Acceptance criteria
 
@@ -455,31 +491,56 @@ The first pilot's cloud/on-premises choice remains open. A hybrid deployment is 
 
 No criterion is considered passed until the corresponding implementation test or operational evidence has been produced.
 
+### Pilot go-live gates
+
+The approved architecture does not authorize live rollout by itself. Before the institution uses real attendance records, all of the following must be evidenced:
+- PostgreSQL migration, referential integrity, tenant isolation, and concurrent attendance-write tests pass.
+- The app remains available for non-biometric workflows when the AI inference process is stopped or unavailable.
+- The private AI process cannot be reached from campus clients or the public network.
+- CPU-first performance tests pass for the agreed pilot camera/device workload; otherwise, the GPU decision is reopened with benchmark evidence.
+- The database and file stores survive container replacement and host restart.
+- Encrypted local and off-site backups run on schedule; the off-site repository remains within the 15-minute freshness target during the test window.
+- A restore on the cold-spare host completes within four hours and verifies representative application workflows.
+- Only the approved HTTPS ingress and restricted administration ports are reachable; database and internal AI ports remain private.
+- Secrets scanning, privacy review, biometric-consent controls, and legal approval for live biometric processing are complete.
+- Institution operations staff receive recovery, access, backup-monitoring, and incident-response instructions.
+
 ## 20. Related FigJam diagrams
 
 The following diagrams are stored in the existing Hudoorak FigJam file:
 
-- HUD-02.5 — Deployment Topology.
-- HUD-02.5 — Environment Promotion Pipeline (Reviewed v1.1). The first draft is marked SUPERSEDED; use v1.1.
-- HUD-02.5 — Backup and Disaster Recovery.
+- HUD-02.5 — On-Premises Pilot Application Topology (Reviewed v1.1) — approved reference for the pilot application request path.
+- HUD-02.5 — Environment Promotion Pipeline (Reviewed v1.1) — approved release flow.
+- HUD-02.5 — Backup and Disaster Recovery — approved backup/restore flow.
+- The original broad On-Premises Pilot Topology v1.0 is marked SUPERSEDED because its backup and file-storage edge labels visually overlapped. Use the Reviewed v1.1 application topology.
+- The first Environment Promotion Pipeline draft is marked SUPERSEDED. Use Reviewed v1.1.
 
-The deployment topology and backup/recovery diagrams were visually checked. The environment promotion flow was revised after the first visual review and the reviewed v1.1 version was checked.
+All three referenced final diagrams were rendered and visually checked. The v1.1 application topology has clear, non-overlapping paths for browser/device HTTPS, Nginx routing, FastAPI, AI inference, PostgreSQL, and persistent files.
 
 FigJam file: https://www.figma.com/board/jkGakErjj7kCn0JNPeAFmI
 
-## 21. References
+## 22. References
 
 - FastAPI deployment concepts: https://fastapi.tiangolo.com/deployment/concepts/
 - FastAPI server workers and per-process memory considerations: https://fastapi.tiangolo.com/deployment/server-workers/
 - Docker Compose production guidance: https://docs.docker.com/compose/how-tos/production/
 - Docker volumes and persistent data: https://docs.docker.com/engine/storage/volumes/
+- Docker Engine Ubuntu support and firewall considerations: https://docs.docker.com/engine/install/ubuntu/
+- Ubuntu 26.04 LTS release notes and support lifecycle: https://documentation.ubuntu.com/release-notes/26.04/
+- Nginx reverse proxy guide: https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
+- PostgreSQL version support policy: https://www.postgresql.org/support/versioning/
+- PostgreSQL 18 backup and continuous archiving guide: https://www.postgresql.org/docs/18/backup.html
+- pgBackRest user guide and repository encryption: https://pgbackrest.org/user-guide.html
+- Prometheus monitoring architecture: https://prometheus.io/docs/introduction/overview/
 - SQLite isolation and write serialization: https://www.sqlite.org/isolation.html
 - SQLite WAL constraints: https://www.sqlite.org/wal.html
 - Python pickle security warning: https://docs.python.org/3/library/pickle.html
 - OWASP Secrets Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
 
-## 22. Document status
+## 23. Document status
 
-This is a complete engineering draft for HUD-02.5. It records the current repository facts, inherited approved requirements, recommended deployment baseline, and decisions still awaiting approval.
+HUD-02.5 is complete and accepted as an architecture baseline under ADR-HUD-002-003. The deployment decisions, target topology, environment strategy, database selection, AI process boundary, backup approach, monitoring baseline, release process, and go-live gates are now recorded.
 
-It is not a declaration that Docker, CI/CD, staging, production services, monitoring, backup jobs, or restore automation have been installed or tested. HUD-02.5 remains open until the design is reviewed, open choices are accepted or explicitly deferred, diagrams are checked, and the final version is committed.
+This acceptance is architectural only. Docker, PostgreSQL, Nginx, the AI inference process, GitHub Actions, Prometheus, Grafana, pgBackRest, backup destinations, cold-spare host, and restore automation have not yet been installed or operationally tested. The future implementation phases must produce the evidence defined in the acceptance criteria before live deployment.
+
+The remaining provider, host-sizing, ISP, certificate, and package-patch details are deliberately deferred to procurement and evidence-based implementation gates as specified in Section 18.1.
