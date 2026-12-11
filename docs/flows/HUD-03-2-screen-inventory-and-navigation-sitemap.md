@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.4 |
-| Status | ACCEPTED — updated route inventory for HUD-03.16 profile and security workflows |
+| Version | 1.5 |
+| Status | ACCEPTED — updated route inventory for HUD-03.17 organization, branch, and membership workflows |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -90,6 +90,8 @@ These are the baseline route paths. The active membership, permissions, and reso
 |---|---|
 | `/platform/dashboard` | Platform overview |
 | `/platform/organizations` | Institution directory and institution details |
+| `/platform/organizations/new` | Create an institution through the authorized platform administration workflow |
+| `/platform/organizations/:organizationId` | Institution detail and permitted platform-level configuration |
 | `/platform/subscriptions` | Plans, subscriptions, entitlements, and renewal administration |
 | `/platform/users` | Platform-level account administration and authorized support access |
 | `/platform/system-health` | Application/service health and operational status |
@@ -105,7 +107,11 @@ Platform administration is the only workspace intended for genuinely platform-wi
 |---|---|
 | `/institution/dashboard` | Institution overview |
 | `/institution/branches` | Branch management |
+| `/institution/branches/new` | Create a branch within the active institution |
+| `/institution/branches/:branchId` | Branch details and permitted branch configuration |
 | `/institution/users` | Institution users, invitations, and memberships |
+| `/institution/users/invitations/new` | Create an invitation for an eligible staff member |
+| `/institution/users/:userId/memberships/:membershipId` | Review a user's institution membership and explicitly granted permissions |
 | `/institution/academic` | Academic structure management |
 | `/institution/courses` | Courses and subject management |
 | `/institution/rooms` | Rooms and facilities |
