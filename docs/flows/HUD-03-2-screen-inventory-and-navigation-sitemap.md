@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.1 |
-| Status | ACCEPTED — updated route inventory for HUD-03.11 reports and exports |
+| Version | 1.2 |
+| Status | ACCEPTED — updated route inventory for HUD-03.14 support workflows |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -73,7 +73,8 @@ All shared routes require an authenticated session and a verified active members
 | `/app/profile` | My profile | View/update permitted personal details |
 | `/app/security` | Account security | Password, MFA, sessions, and security settings |
 | `/app/notifications` | Notifications | Shared notification center |
-| `/app/help` | Help and support | Help resources and support entry |
+| `/app/help` | Help and support | Help articles, current support requests, and support entry |
+| `/app/help/new` | Create support request | Submit a support ticket under the authenticated user's account |
 | `/app/settings/language` | Language settings | Arabic/English preference and RTL/LTR display setting |
 
 The common shell includes the active user/account control, active organization/branch context where relevant, primary navigation, notification access, breadcrumbs, and a consistent error/loading region.
@@ -92,9 +93,10 @@ These are the baseline route paths. The active membership, permissions, and reso
 | `/platform/users` | Platform-level account administration and authorized support access |
 | `/platform/system-health` | Application/service health and operational status |
 | `/platform/audit` | Global platform audit and security-event review |
+| `/platform/support` | Support request queue for users with an explicit platform support grant |
 | `/platform/settings` | Platform-wide configuration |
 
-Platform administration is the only workspace intended for genuinely platform-wide operations. Support access to institution data must be purpose-limited, explicitly authorized, and audited.
+Platform administration is the only workspace intended for genuinely platform-wide operations. The support queue is available only to a user with an explicit support grant; its presence does not create a new default system role. Support access to institution data must be purpose-limited, explicitly authorized, least-privilege, and audited. A support grant does not imply full access to attendance or biometric data.
 
 ### 4.2 Institution administrator
 
