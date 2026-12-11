@@ -1,0 +1,320 @@
+# HUD-03.2 — Screen Inventory and Navigation Sitemap
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Phase | HUD-03 — User Flows and Experience Design |
+| Work item | HUD-03.2 |
+| Version | 1.0 |
+| Status | ACCEPTED — screen inventory and route design baseline |
+| Date | 2026-12-11 |
+| Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
+| Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
+| Related flow specification | HUD-03.1 — Identity and Onboarding User Flows |
+
+## 1. Purpose
+
+Define the screen inventory and navigation route catalogue for the Hudoorak web application. The design uses one web application with shared public/authentication routes and role-aware authenticated workspaces. It does not create separate applications for the six role groups.
+
+The route inventory is a UI navigation contract. A route name, hidden menu item, or frontend guard does not grant authorization. FastAPI remains authoritative for every protected resource and operation.
+
+## 2. Navigation principles
+
+1. One Hudoorak web application serves all six role groups.
+2. An authenticated user may have more than one membership or role context.
+3. The active organization and branch context must be visible wherever it affects the scope of the displayed data.
+4. Navigation is derived from the verified active membership and granted permissions, not from a role name supplied by the browser.
+5. Every API operation independently checks authentication, permission, organization scope, branch scope, and resource visibility in the backend.
+6. Directly opening a URL, changing a route parameter, or editing browser state cannot bypass backend authorization.
+7. Student self-service routes expose only the student's own records and permitted actions.
+8. Shared layouts, breadcrumbs, loading states, errors, and notification surfaces are reused across the application.
+9. Page components are loaded lazily by feature/route where appropriate.
+10. Route parameters identify requested resources; the backend validates that each resource belongs to the active authorized scope.
+
+## 3. Application route hierarchy
+
+The conceptual hierarchy is:
+
+- Public and onboarding routes.
+- Authentication and account recovery routes.
+- Invitation acceptance routes.
+- Shared authenticated shell.
+- Platform administration workspace.
+- Institution administration workspace.
+- Branch administration workspace.
+- Doctor workspace.
+- Supervisor workspace.
+- Student workspace.
+- System error and maintenance routes.
+
+### 3.1 Public, authentication, and shared routes
+
+| Route | Screen | Access and purpose |
+|---|---|---|
+| `/auth/sign-in` | Sign in | Public; authenticate using email or phone and password |
+| `/auth/forgot-password` | Forgot password | Public; start approved account recovery |
+| `/auth/reset-password` | Reset password | Public through a valid recovery challenge |
+| `/auth/verify-contact` | Verify contact | Public through a valid verification challenge |
+| `/auth/mfa` | Multi-factor verification | Public only within a valid pending authentication challenge |
+| `/invite/:token` | Accept invitation | Public entry point; backend validates one-time invitation token |
+| `/register/student` | Student registration | Public; submit a student registration request or begin preloaded-record linking |
+| `/register/student/status` | Registration status | Applicant access after verifying the required contact/challenge |
+| `/403` | Access denied | Shared error route |
+| `/404` | Not found | Shared error route |
+| `/maintenance` | Maintenance | Shared service-state route |
+
+### 3.2 Shared authenticated routes
+
+All shared routes require an authenticated session and a verified active membership context appropriate to the requested operation.
+
+| Route | Screen | Purpose |
+|---|---|---|
+| `/app` | Role-aware dashboard entry | Redirect to the default dashboard allowed by the active membership; do not show an unscoped generic data view |
+| `/app/profile` | My profile | View/update permitted personal details |
+| `/app/security` | Account security | Password, MFA, sessions, and security settings |
+| `/app/notifications` | Notifications | Shared notification center |
+| `/app/help` | Help and support | Help resources and support entry |
+| `/app/settings/language` | Language settings | Arabic/English preference and RTL/LTR display setting |
+
+The common shell includes the active user/account control, active organization/branch context where relevant, primary navigation, notification access, breadcrumbs, and a consistent error/loading region.
+
+## 4. Role-specific screen inventory
+
+These are the baseline route paths. The active membership, permissions, and resource scope determine whether an item appears in navigation and whether the backend grants the requested operation.
+
+### 4.1 Platform administrator
+
+| Route | Screen |
+|---|---|
+| `/platform/dashboard` | Platform overview |
+| `/platform/organizations` | Institution directory and institution details |
+| `/platform/subscriptions` | Plans, subscriptions, entitlements, and renewal administration |
+| `/platform/users` | Platform-level account administration and authorized support access |
+| `/platform/system-health` | Application/service health and operational status |
+| `/platform/audit` | Global platform audit and security-event review |
+| `/platform/settings` | Platform-wide configuration |
+
+Platform administration is the only workspace intended for genuinely platform-wide operations. Support access to institution data must be purpose-limited, explicitly authorized, and audited.
+
+### 4.2 Institution administrator
+
+| Route | Screen |
+|---|---|
+| `/institution/dashboard` | Institution overview |
+| `/institution/branches` | Branch management |
+| `/institution/users` | Institution users, invitations, and memberships |
+| `/institution/academic` | Academic structure management |
+| `/institution/courses` | Courses and subject management |
+| `/institution/rooms` | Rooms and facilities |
+| `/institution/schedules` | Academic timetables and scheduling |
+| `/institution/attendance` | Institution attendance oversight |
+| `/institution/devices` | Approved devices and camera management |
+| `/institution/reports` | Institution reports and exports |
+| `/institution/audit` | Institution-scoped audit review |
+| `/institution/announcements` | Institution announcements |
+| `/institution/settings` | Institution settings and policies |
+
+All data and actions must remain within the active institution and branches the administrator is authorized to manage.
+
+### 4.3 Branch administrator
+
+| Route | Screen |
+|---|---|
+| `/branch/dashboard` | Branch overview |
+| `/branch/users` | Branch-scoped users and staff membership administration |
+| `/branch/rooms` | Branch rooms and facilities |
+| `/branch/devices` | Branch devices and cameras |
+| `/branch/schedules` | Branch timetable view and permitted scheduling operations |
+| `/branch/attendance` | Branch attendance oversight |
+| `/branch/reports` | Branch reports |
+| `/branch/settings` | Branch settings |
+
+A branch administrator must not obtain institution-wide access merely because a route exists in the frontend. The backend must restrict the branch scope.
+
+### 4.4 Doctor
+
+| Route | Screen |
+|---|---|
+| `/doctor/dashboard` | Doctor overview |
+| `/doctor/my-schedule` | Doctor's assigned timetable |
+| `/doctor/courses` | Assigned courses |
+| `/doctor/lectures/:lectureId` | Lecture detail |
+| `/doctor/lectures/:lectureId/students` | Authorized lecture roster |
+| `/doctor/lectures/:lectureId/attendance` | Lecture attendance |
+| `/doctor/lectures/:lectureId/close` | Confirm lecture completion/closure |
+
+The doctor can confirm lecture closure according to assigned permissions. There is no per-lecture student checkout route or action. Institution gate entry/exit remains separate.
+
+### 4.5 Supervisor
+
+| Route | Screen |
+|---|---|
+| `/supervisor/dashboard` | Supervisor overview |
+| `/supervisor/gate` | Institution gate monitoring |
+| `/supervisor/gate/events` | Entry/exit event history |
+| `/supervisor/manual-verification` | Authorized manual identity/attendance verification |
+| `/supervisor/exceptions` | Attendance and gate exceptions |
+| `/supervisor/devices` | Assigned device status |
+| `/supervisor/synchronization` | Offline synchronization status and pending/conflict review |
+
+Manual attendance is a restricted operation. It requires a granted backend permission, an approved identity-verification method, a reason, and an audit record. Viewing the page does not grant the action.
+
+### 4.6 Student
+
+| Route | Screen |
+|---|---|
+| `/student/dashboard` | Student overview |
+| `/student/profile` | Student profile |
+| `/student/schedule` | Student timetable |
+| `/student/attendance` | Student's own attendance records |
+| `/student/requests` | Student requests |
+| `/student/excuses` | Absence excuses and supporting submissions |
+| `/student/biometric-consent` | Optional face consent, enrollment status, and withdrawal |
+| `/student/notifications` | Student notifications |
+| `/student/security` | Account security and sessions |
+
+Student pages must never expose other students' records, class rosters, face embeddings, staff-only notes, or institution-wide reports.
+
+## 5. Route and layout behavior
+
+### 5.1 Layouts
+
+| Layout | Use |
+|---|---|
+| PublicLayout | Public informational/registration routes |
+| AuthLayout | Sign-in, contact verification, recovery, and MFA |
+| InvitationLayout | Invitation acceptance and invite validation |
+| AppShell | Authenticated pages with active membership context |
+| Workspace navigation | Role/permission-aware menus inside AppShell |
+| ErrorLayout | 403, 404, and unexpected application errors |
+| MaintenanceLayout | Planned maintenance or service interruption |
+| Loading fallback | Lazy-loaded page and route-level loading experience |
+
+A role-specific page may use a common AppShell and a role-aware navigation configuration. Do not duplicate the whole application shell for every role.
+
+### 5.2 Route parameters
+
+- `:lectureId` identifies a lecture requested by the browser. The backend must verify lecture ownership, assigned doctor, institution, branch, and access permission.
+- `:token` is an invitation token. It must be one-time, expiring, revocable, and validated server-side; it must not act as a permanent account credential.
+- Any later `:studentId`, `:branchId`, or other resource identifier follows the same rule: identifier possession is not authorization.
+
+### 5.3 Fallback and redirect behavior
+
+- Unauthenticated access to a private route redirects to sign-in while preserving only a safe return path.
+- An authenticated user without a valid active membership must select or resolve an eligible membership before entering a scoped workspace.
+- A user with multiple memberships may switch context only among verified active memberships.
+- An unavailable or unauthorized resource returns a safe 404/403 response according to the backend's resource-disclosure policy.
+- The `/app` entry route selects a default dashboard based on the active membership's actual grants; it does not trust a client-supplied role string.
+- Unknown routes resolve to `/404`; invalid sessions are handled through the authentication flow.
+
+## 6. Navigation structure
+
+### 6.1 Primary navigation
+
+Each workspace uses a small number of primary navigation groups rather than exposing every route at the same level.
+
+- Platform administrator: Overview, Institutions, Subscriptions, Users, System Health, Audit, Settings.
+- Institution administrator: Overview, Organization, Academic, Rooms and Schedules, Attendance and Devices, Reports and Governance, Settings.
+- Branch administrator: Overview, Users, Facilities, Schedules, Attendance, Reports, Settings.
+- Doctor: Overview, My Schedule, Courses/Lectures.
+- Supervisor: Overview, Gate, Manual Verification, Exceptions, Devices, Synchronization.
+- Student: Overview, Profile, Schedule, Attendance, Requests/Excuses, Biometric Consent, Notifications, Security.
+
+Menus may be further filtered by granular permissions. These groups are navigation aids, not permission bundles.
+
+### 6.2 Active context selector
+
+When a user belongs to more than one institution or branch, provide an explicit context selector. Changing context must:
+1. Ask the backend to validate the target membership.
+2. Update the server-side session/context according to the authentication design.
+3. Invalidate cached organization/branch-scoped queries in the frontend.
+4. Reload context-dependent navigation and data.
+5. Never preserve data from the previous tenant in a newly selected context.
+
+## 7. Global screen states
+
+Every data-driven screen must define the following states:
+
+| State | Required behavior |
+|---|---|
+| Loading | Skeleton or progress indicator without false data |
+| Success | Display current authorized data |
+| Empty | Explain that no records match and provide a permitted next action |
+| Validation error | Map field/domain errors to accessible messages |
+| Unauthenticated / 401 | Restore session only through the approved backend flow or return to sign-in |
+| Forbidden / 403 | Show access denied; do not rely only on hiding navigation |
+| Not found / 404 | Show safe not-found state without exposing cross-tenant existence |
+| Conflict / 409 | Explain that the requested operation conflicts with current state |
+| Rate limited / 429 | Show retry guidance without rapid automatic retries |
+| Network loss / timeout | Show connection status and safe retry; don't imply unsaved operations succeeded |
+| Server unavailable / 5xx | Show recoverable error and correlation reference where safe |
+| Maintenance | Show maintenance status and safe return guidance |
+
+## 8. Accessibility and responsive behavior
+
+- Support Arabic and English with RTL/LTR direction.
+- Target WCAG 2.2 AA.
+- Provide semantic headings, labels, focus indicators, keyboard navigation, and screen-reader status announcements.
+- Status must not be communicated by color alone.
+- Test layouts at phone, tablet, and desktop widths.
+- Large admin tables need a deliberate small-screen behavior (responsive columns, row cards, or contained scrolling).
+- Student and supervisor workflows should remain usable on a phone; administration tables may be optimized for wider screens without removing essential access.
+
+## 9. Acceptance criteria
+
+| ID | Acceptance criterion | Expected evidence |
+|---|---|---|
+| HUD-NAV-01 | All listed public and authentication routes resolve | Route smoke tests |
+| HUD-NAV-02 | Each of the six role groups has a defined workspace route inventory | Route inventory review |
+| HUD-NAV-03 | Shared authenticated routes require a valid session | Authentication route tests |
+| HUD-NAV-04 | Multi-membership context selection is validated by backend | Integration test |
+| HUD-NAV-05 | Organization/branch-scoped queries are invalidated on context switch | Frontend integration test |
+| HUD-NAV-06 | Hiding a menu item does not bypass backend authorization | API authorization test |
+| HUD-NAV-07 | Student routes expose only the student's own data | Tenant/ownership test |
+| HUD-NAV-08 | Doctor closure route does not create a lecture checkout | Domain contract test |
+| HUD-NAV-09 | Manual verification requires permission, reason, and audit | Authorization/audit test |
+| HUD-NAV-10 | Invalid lecture or invitation parameters are safely rejected | Route/API tests |
+| HUD-NAV-11 | Global loading, empty, 401, 403, 404, 409, 422, 429, 5xx, and offline states are defined | Component and E2E tests |
+| HUD-NAV-12 | Arabic/English and RTL/LTR work across all layouts | Locale and visual tests |
+| HUD-NAV-13 | Critical paths are operable by keyboard and screen readers | Accessibility test report |
+| HUD-NAV-14 | All role workspaces are usable on supported screen widths | Responsive test report |
+
+These are implementation acceptance criteria. They are not claims that route code or browser tests have already been implemented.
+
+## 10. Figma sitemap and route diagrams
+
+Figma file: https://www.figma.com/board/jkGakErjj7kCn0JNPeAFmI
+
+Reviewed maps:
+- Public, Authentication and Shared Routes (Reviewed v1.1).
+- Platform Administrator Route Detail.
+- Institution Administrator Route Detail.
+- Branch Administrator Route Detail.
+- Doctor Route Detail.
+- Supervisor Route Detail.
+- Student Route Detail.
+
+Two wider diagrams are retained as overview summaries:
+- Administration and Institution Routes (Overview Summary; see role detail maps).
+- Academic, Student and Operations Routes (Overview Summary; see role detail maps).
+
+The summary diagrams are not the primary review reference; the six role-level maps provide the detailed route inventory.
+
+## 11. Scope boundaries and deferred implementation decisions
+
+This document specifies a navigational screen inventory. It does not:
+- Create React route files, components, or page layouts.
+- Implement API endpoints or backend permissions.
+- Define the full visual design system or final page content.
+- Define every granular permission key or all possible custom institutional roles.
+- Claim that every listed route is present in the current FastAPI backend.
+
+Before implementation, the frontend route catalogue must be reconciled with the approved permission matrix and backend OpenAPI contracts. If the backend design reveals a route naming adjustment, update this catalogue and diagrams in the same change.
+
+## 12. Completion status
+
+HUD-03.2 — Screen Inventory and Navigation Sitemap is complete and accepted as a design baseline.
+
+The public/shared route map and six role-level maps were visually reviewed. The two wide diagrams are explicitly identified as overview summaries. The route inventory and acceptance criteria are documented.
+
+This approval covers route and navigation design only. It does not mean the frontend has been implemented or that the listed routes currently exist in the backend.
