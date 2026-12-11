@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.3 |
-| Status | ACCEPTED — updated route inventory for HUD-03.15 excuse workflows |
+| Version | 1.4 |
+| Status | ACCEPTED — updated route inventory for HUD-03.16 profile and security workflows |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -71,7 +71,8 @@ All shared routes require an authenticated session and a verified active members
 |---|---|---|
 | `/app` | Role-aware dashboard entry | Redirect to the default dashboard allowed by the active membership; do not show an unscoped generic data view |
 | `/app/profile` | My profile | View/update permitted personal details |
-| `/app/security` | Account security | Password, MFA, sessions, and security settings |
+| `/app/security` | Account security | Password, MFA, contact verification, and security settings |
+| `/app/security/sessions` | Active sessions | Review and revoke the user's own authenticated sessions |
 | `/app/notifications` | Notifications | Shared notification center |
 | `/app/help` | Help and support | Help articles, current support requests, and support entry |
 | `/app/help/new` | Create support request | Submit a support ticket under the authenticated user's account |
