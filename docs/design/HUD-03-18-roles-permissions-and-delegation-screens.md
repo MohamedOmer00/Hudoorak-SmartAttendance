@@ -10,7 +10,7 @@
 | Date | 2026-12-11 |
 | Figma file | https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7 |
 | Figma page | Components & Screens |
-| Related navigation | HUD-03.2 — Screen Inventory and Navigation Sitemap v1.6 |
+| Related navigation | HUD-03.2 — Screen Inventory and Navigation Sitemap v1.7 |
 | Related identity | HUD-03.1 — Identity and Onboarding User Flows |
 | Related administration | HUD-03.17 — Organization, Branch and Membership Administration Screens |
 | Related audit | HUD-03.12 — Audit, Security Events and Change Detail Screens |
@@ -42,11 +42,12 @@ This work item is a Figma design baseline. It does not implement role CRUD, perm
 | Screen ID | Screen | Route | Figma frame |
 |---|---|---|---|
 | ROLE-01 | Role Catalog | `/institution/access-control/roles` | `62:1137` |
-| ROLE-02 | Role Permission Matrix | `/institution/access-control/roles/:roleId` and catalogue review workspace | `62:1245` |
+| ROLE-02 | Role Permission Matrix | `/institution/access-control/matrix` | `62:1245` |
 | ROLE-03 | Membership Access Assignment | `/institution/users/:userId/memberships/:membershipId/permissions` | `62:1444` |
 | ROLE-04 | Permission Delegation Center | `/institution/access-control/delegations` | `62:1527` |
 
-Additional route patterns recorded in HUD-03.2 v1.6:
+Additional route patterns recorded in HUD-03.2 v1.7:
+- `/institution/access-control/roles/:roleId` — review a single role's permission template and change history.
 - `/institution/access-control/delegations/new` — submit a permission-delegation request.
 - `/institution/access-control/delegations/:delegationId` — inspect, review, or revoke a delegation within the caller's authority.
 
