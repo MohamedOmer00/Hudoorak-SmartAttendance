@@ -42,7 +42,7 @@ Pages:
 
 The file contains:
 - 6 variable collections.
-- 167 variables in total.
+- 181 variables in total.
 - 92 semantic color variables, all aliased to primitive color variables.
 - 20 text styles.
 - 3 effect styles for elevation.
