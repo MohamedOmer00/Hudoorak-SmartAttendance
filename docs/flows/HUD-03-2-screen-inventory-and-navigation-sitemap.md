@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.7 |
-| Status | ACCEPTED — corrected matrix route and expanded HUD-03.18 role and delegation navigation |
+| Version | 1.8 |
+| Status | ACCEPTED — expanded HUD-03.19 room and facility management routes |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -122,6 +122,9 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/academic` | Academic structure management |
 | `/institution/courses` | Courses and subject management |
 | `/institution/rooms` | Rooms and facilities |
+| `/institution/rooms/new` | Create a room within an authorized institution branch |
+| `/institution/rooms/:roomId` | Room details, status, capacity, equipment, and schedule associations |
+| `/institution/rooms/:roomId/edit` | Edit room attributes after backend scope and schedule-conflict validation |
 | `/institution/schedules` | Academic timetables and scheduling |
 | `/institution/attendance` | Institution attendance oversight |
 | `/institution/attendance/excuses` | Review attendance-excuse requests for memberships with an explicit review permission |
@@ -135,6 +138,20 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/settings` | Institution settings and policies |
 
 All data and actions must remain within the active institution and branches the administrator is authorized to manage. Role and permission management is also permission-based: role names and job titles do not automatically grant capabilities; membership assignments must be explicitly scoped, and the backend calculates and enforces effective permissions. The institution role matrix is a reviewable policy artefact and must not become operational until formally approved. Delegation is limited to permissions and scopes the grantor is explicitly allowed to delegate; a grantor cannot extend their own authority by delegating. Platform-level roles and privileges are managed separately and are not part of the institution role matrix. The excuse-review route is capability/permission-based: its presence does not grant every institution administrator or a new default role the right to approve excuses. Only an explicitly authorized reviewer may list or decide requests within the granted scope.
+
+
+
+### 4.2.1 Room and facility management flow (HUD-03.19)
+
+The room-management journey consists of three connected screens:
+
+1. `/institution/rooms` — search and filter rooms by code/name, branch, building/floor, and operational status; show capacity and current status.
+2. `/institution/rooms/new` and `/institution/rooms/:roomId/edit` — create or update room code, name, branch, location, capacity, equipment, and operational status.
+3. `/institution/rooms/:roomId` — inspect room details and schedule-derived availability.
+
+Every room belongs to one institution and one branch. The backend must validate branch ownership, caller scope, code uniqueness, positive capacity, maintenance state, and timetable conflicts. Availability is derived from reservations and operational status; it is not an independently editable flag. Deactivation must preserve historical schedules, lectures, and attendance. Sample values in the Figma screens are illustrative, not live room inventory.
+
+Figma frames: `65:1392` (directory), `65:1488` (create/edit), `65:1584` (details/availability). Full design specification: `docs/design/HUD-03-19-room-and-facility-management-screens.md`.
 
 ### 4.3 Branch administrator
 
