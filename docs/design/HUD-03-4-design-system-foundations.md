@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.4 |
-| Version | 1.0 |
+| Version | 1.1 |
 | Status | ACCEPTED — design foundation baseline |
 | Date | 2026-12-11 |
 | Figma file | https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7 |
@@ -43,7 +43,7 @@ Pages:
 The file contains:
 - 6 variable collections.
 - 167 variables in total.
-- 78 semantic color variables, all aliased to primitive color variables.
+- 92 semantic color variables, all aliased to primitive color variables.
 - 20 text styles.
 - 3 effect styles for elevation.
 - Two visually reviewed documentation frames.
@@ -55,12 +55,12 @@ The Figma Starter plan available to this file supports one mode per collection. 
 | Collection | Variables | Mode | Purpose |
 |---|---:|---|---|
 | Primitives | 52 | Value | Raw brand, neutral, and status color values |
-| Color Light | 39 | Value | Light-theme semantic color aliases |
-| Color Dark | 39 | Value | Dark-theme semantic color aliases |
+| Color Light | 46 | Value | Light-theme semantic color aliases |
+| Color Dark | 46 | Value | Dark-theme semantic color aliases |
 | Spacing | 11 | Value | Layout gaps and padding scale |
 | Radius | 7 | Value | Corner-radius scale |
 | Typography | 19 | Value | Font families, weights, and font-size scale |
-| **Total** | **167** | | |
+| **Total** | **181** | | |
 
 All variables have explicit scopes and WEB code syntax. Primitive colors are hidden from property pickers; components should use semantic colors. Semantic color values are aliases, not duplicated raw hex values. The validation found no broken aliases, missing WEB code syntax, or ALL_SCOPES assignments.
 
@@ -191,8 +191,15 @@ Use semantic variables in components. The primitive mapping below is the approve
 | `color/action/primary-bg` | `navy/700` | `teal/400` |
 | `color/action/primary-text` | `white/1000` | `gray/900` |
 | `color/action/primary-hover` | `navy/800` | `teal/300` |
+| `color/action/primary-pressed` | `navy/900` | `teal/600` |
+| `color/action/primary-pressed-text` | `white/1000` | `white/1000` |
 | `color/action/secondary-bg` | `teal/50` | `teal/900` |
 | `color/action/secondary-text` | `teal/700` | `teal/100` |
+| `color/action/secondary-hover` | `teal/100` | `teal/800` |
+| `color/action/secondary-pressed` | `teal/200` | `teal/700` |
+| `color/action/danger-bg` | `danger/500` | `danger/700` |
+| `color/action/danger-hover` | `danger/700` | `danger/500` |
+| `color/action/danger-text` | `white/1000` | `white/1000` |
 | `color/status/present/bg` | `success/50` | `success/700` |
 | `color/status/present/text` | `success/700` | `success/50` |
 | `color/status/present/border` | `success/500` | `success/500` |
@@ -222,6 +229,10 @@ Contrast values below were calculated from the exact primitive hex values using 
 | Late status text on status background | 9.22:1 | 11.25:1 |
 | Absent status text on status background | 7.79:1 | 7.79:1 |
 | Excused status text on status background | 7.70:1 | 7.70:1 |
+| Primary pressed text on pressed background | 17.08:1 | 6.57:1 |
+| Secondary hover text on hover background | 7.20:1 | 9.66:1 |
+| Secondary pressed text on pressed background | 5.85:1 | 7.20:1 |
+| Danger action text on danger background | 6.57:1 | 8.91:1 |
 
 The lowest checked text pair is Light muted text at 4.55:1. It is above the WCAG 2.2 AA minimum of 4.5:1 for normal text, but has little safety margin. Do not lower its contrast through opacity, tinting, or a different background without recalculating it.
 
@@ -342,14 +353,14 @@ Use subtle elevation for small floating surfaces, medium for popovers/dialogs th
 
 ## 12. Validation evidence
 
-The Figma audit returned:
+The Figma audit was repeated after adding the six additional Light/Dark action semantics and the independent primary-pressed text token. The updated audit returned:
 
 | Check | Result |
 |---|---|
 | Collections | 6 expected collections present |
-| Total variables | 167 |
-| Variable counts | 52 / 39 / 39 / 11 / 7 / 19 — all expected counts matched |
-| Semantic aliases | 78 |
+| Total variables | 181 |
+| Variable counts | 52 / 46 / 46 / 11 / 7 / 19 — all expected counts matched |
+| Semantic aliases | 92 |
 | Broken aliases | 0 |
 | Missing WEB code syntax | 0 |
 | ALL_SCOPES assignments | 0 |
