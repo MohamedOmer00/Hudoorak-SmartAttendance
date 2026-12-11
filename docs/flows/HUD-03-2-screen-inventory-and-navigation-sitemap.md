@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.2 |
-| Status | ACCEPTED — updated route inventory for HUD-03.14 support workflows |
+| Version | 1.3 |
+| Status | ACCEPTED — updated route inventory for HUD-03.15 excuse workflows |
 | Date | 2026-12-11 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
@@ -110,6 +110,7 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/rooms` | Rooms and facilities |
 | `/institution/schedules` | Academic timetables and scheduling |
 | `/institution/attendance` | Institution attendance oversight |
+| `/institution/attendance/excuses` | Review attendance-excuse requests for memberships with an explicit review permission |
 | `/institution/devices` | Approved devices and camera management |
 | `/institution/reports` | Institution reports and exports entry point |
 | `/institution/reports/attendance` | Attendance analytics, date/branch/attendance-type filters, and status summaries |
@@ -119,7 +120,7 @@ Platform administration is the only workspace intended for genuinely platform-wi
 | `/institution/announcements` | Institution announcements |
 | `/institution/settings` | Institution settings and policies |
 
-All data and actions must remain within the active institution and branches the administrator is authorized to manage.
+All data and actions must remain within the active institution and branches the administrator is authorized to manage. The excuse-review route is capability/permission-based: its presence does not grant every institution administrator or a new default role the right to approve excuses. Only an explicitly authorized reviewer may list or decide requests within the granted scope.
 
 ### 4.3 Branch administrator
 
@@ -173,7 +174,8 @@ Manual attendance is a restricted operation. It requires a granted backend permi
 | `/student/schedule` | Student timetable |
 | `/student/attendance` | Student's own attendance records |
 | `/student/requests` | Student requests |
-| `/student/excuses` | Absence excuses and supporting submissions |
+| `/student/excuses` | Student excuse list, statuses, and supporting submissions |
+| `/student/excuses/new` | Submit an absence/late-arrival excuse linked to an eligible attendance record or lecture |
 | `/student/biometric-consent` | Optional face consent, enrollment status, and withdrawal |
 | `/student/notifications` | Student notifications |
 | `/student/security` | Account security and sessions |
