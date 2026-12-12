@@ -58,7 +58,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Hudoorak API",
     description="Smart Attendance Management System",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan
 )
 
@@ -108,7 +108,7 @@ async def health(request: Request):
     return {
         "status": service_status,
         "service": "Hudoorak API",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "ai_engine": ai_status,
         "database": database_status
     }

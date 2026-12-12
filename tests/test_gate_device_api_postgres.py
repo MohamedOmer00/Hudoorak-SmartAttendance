@@ -719,6 +719,28 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_openapi_31_lists_device_gate_manual_correction_and_hold_routes(self):
+        schema = self.app.openapi()
+        self.assertTrue(schema["openapi"].startswith("3.1"))
+        expected = {
+            "/api/v1/attendance/gate-events",
+            "/api/v1/attendance/gate-events:sync",
+            "/api/v1/admin/attendance/points",
+            "/api/v1/admin/attendance/devices",
+            "/api/v1/admin/attendance/devices/{device_id}:rotate",
+            "/api/v1/admin/attendance/devices/{device_id}:revoke",
+            "/api/v1/admin/attendance/gate-events:manual",
+            "/api/v1/admin/attendance/gate-state:correct",
+            "/api/v1/admin/attendance/retention-holds",
+            "/api/v1/admin/attendance/retention-holds/{hold_id}:release",
+        }
+        self.assertTrue(expected.issubset(set(schema["paths"])))
+        manual_operation = schema["paths"]["/api/v1/admin/attendance/gate-events:manual"]["post"]
+        self.assertEqual(
+            manual_operation["x-authz"],
+            "attendance.gate.manual; staff identity and institution/branch scope from trusted auth context",
+        )
+
     def test_batch_limit_is_enforced(self):
         events = [self.payload(sequence=i + 1) for i in range(101)]
         response = self.client.post(
