@@ -11,7 +11,7 @@ info:
   contact:
     name: Hudoorak Engineering
 servers:
-  - url: https://{host}/api/v1
+  - url: https://{host}
     description: Proposed production base URL; host and TLS deployment remain environment configuration.
     variables:
       host:
@@ -135,6 +135,8 @@ paths:
     put:
       tags: [Memberships]
       operationId: selectMyMembershipContext
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Select and revalidate the active membership context
       x-logical-interface-id: IF-AUTH-003
       x-requirement-ids: [REQ-003, HUD-FR-AUTH-002, HUD-FR-TEN-007]
@@ -344,6 +346,8 @@ paths:
     delete:
       tags: [Sessions]
       operationId: revokeMySession
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Revoke one session owned by the current User
       x-logical-interface-id: IF-AUTH-008
       x-requirement-ids: [REQ-015, HUD-FR-AUTH-011, HUD-FR-AUTH-013]
@@ -362,6 +366,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: revokeOtherMySessions
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Revoke all other sessions owned by the current User
       x-logical-interface-id: IF-AUTH-008
       x-requirement-ids: [REQ-015, HUD-FR-AUTH-011, HUD-FR-AUTH-013]
@@ -428,6 +434,8 @@ paths:
     put:
       tags: [Authentication]
       operationId: changeMyPassword
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Change the current User password
       x-logical-interface-id: IF-AUTH-009
       x-requirement-ids: [REQ-016, HUD-FR-AUTH-012, HUD-FR-AUTH-013]
@@ -466,6 +474,8 @@ paths:
     post:
       tags: [Authentication]
       operationId: startMfaEnrollment
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Start a pending MFA factor enrollment
       x-logical-interface-id: IF-AUTH-009
       x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
@@ -509,6 +519,8 @@ paths:
     post:
       tags: [Authentication]
       operationId: verifyMfaEnrollment
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Verify and activate a pending MFA factor
       x-logical-interface-id: IF-AUTH-009
       x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
@@ -553,6 +565,8 @@ paths:
     delete:
       tags: [Authentication]
       operationId: removeMyMfaFactor
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Remove an MFA factor after required step-up verification
       x-logical-interface-id: IF-AUTH-009
       x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
@@ -574,6 +588,8 @@ paths:
     post:
       tags: [Student Identity]
       operationId: claimPreloadedStudentAdmission
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Resolve and claim a preloaded admission record after ownership proof
       x-logical-interface-id: IF-IDENTITY-001
       x-requirement-ids: [REQ-007, HUD-FR-USER-001, HUD-FR-USER-004, HUD-FR-TEN-008, HUD-FR-TEN-009, HUD-FR-TEN-010]
@@ -612,6 +628,8 @@ paths:
     post:
       tags: [Student Identity]
       operationId: submitStudentRegistration
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Submit a pending student self-registration request
       x-logical-interface-id: IF-IDENTITY-002
       x-requirement-ids: [REQ-008, HUD-FR-USER-002, HUD-FR-USER-004]
@@ -659,6 +677,9 @@ paths:
     post:
       tags: [Student Identity]
       operationId: decideStudentRegistration
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Approve or reject a pending student registration
       x-logical-interface-id: IF-IDENTITY-003
       x-requirement-ids: [REQ-009, HUD-FR-USER-002, HUD-FR-USER-004, HUD-FR-AUD-002]
@@ -702,6 +723,9 @@ paths:
     post:
       tags: [Staff Invitations]
       operationId: createStaffInvitation
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Create an invitation for a staff member within permitted scope
       x-logical-interface-id: IF-IDENTITY-004
       x-requirement-ids: [REQ-010, HUD-FR-USER-003, HUD-FR-SEC-006, HUD-FR-AUD-003]
@@ -752,6 +776,8 @@ paths:
     post:
       tags: [Staff Invitations]
       operationId: acceptStaffInvitation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Accept a valid staff invitation after contact ownership verification
       x-logical-interface-id: IF-IDENTITY-005
       x-requirement-ids: [REQ-011, HUD-FR-USER-003, HUD-FR-AUTH-004, HUD-FR-AUTH-013]
@@ -808,6 +834,8 @@ paths:
     patch:
       tags: [Profile]
       operationId: updateMyProfile
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Update permitted account profile and pending contact changes
       x-logical-interface-id: IF-USER-002
       x-requirement-ids: [REQ-013, HUD-FR-AUTH-004, HUD-FR-USER-004, HUD-FR-USER-005, HUD-FR-AUD-002]
@@ -908,6 +936,9 @@ paths:
     post:
       tags: [Memberships]
       operationId: proposeMembershipRemoval
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Proposed membership removal without deleting the global User
       x-logical-interface-id: IF-MEM-002-PROPOSAL
       x-requirement-ids: [HUD-FR-LIFE-002]
@@ -1020,6 +1051,9 @@ paths:
     post:
       tags: [Authorization]
       operationId: assignRoleToMembership
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Request a scoped role assignment subject to approved authorization policy
       x-logical-interface-id: IF-RBAC-003
       x-requirement-ids: [REQ-024, HUD-FR-SEC-006, HUD-FR-SEC-026, HUD-FR-AUD-003]
@@ -1095,6 +1129,9 @@ paths:
     post:
       tags: [Delegations]
       operationId: requestPermissionDelegation
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
       summary: Request a permission delegation without exceeding grantor scope
       x-logical-interface-id: IF-RBAC-004
       x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
@@ -1152,6 +1189,10 @@ paths:
     post:
       tags: [Delegations]
       operationId: decidePermissionDelegation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Approve or reject a scoped delegation request
       x-logical-interface-id: IF-RBAC-004
       x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
@@ -1193,6 +1234,8 @@ paths:
     post:
       tags: [Delegations]
       operationId: revokePermissionDelegation
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Revoke a delegation within the caller's approved authority
       x-logical-interface-id: IF-RBAC-004
       x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
@@ -1251,6 +1294,12 @@ components:
       required: false
       schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
       description: Proposed pagination bounds only; confirm before Stage 3.
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string, minLength: 16 }
+      description: Required for cookie-authenticated state-changing operations; exact token issuance/validation policy remains AUTH-OPEN-14.
     IdempotencyKey:
       name: Idempotency-Key
       in: header
