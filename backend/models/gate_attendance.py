@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
-    Integer, String, func,
+    BigInteger, Integer, String, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,7 +13,7 @@ from backend.database import Base
 
 
 class GateAttendanceEvent(Base):
-    """Append-only ledger row for one accepted gate entry/exit event."""
+    """Accepted event ledger row; DB append-only privileges are a deployment control."""
 
     __tablename__ = "gate_attendance_events"
 
@@ -33,6 +33,7 @@ class GateAttendanceEvent(Base):
         CheckConstraint("event_type IN ('ENTRY', 'EXIT')", name="ck_gate_events_type"),
         CheckConstraint("device_sequence > 0", name="ck_gate_events_sequence_positive"),
         CheckConstraint("length(event_id) BETWEEN 1 AND 64", name="ck_gate_events_event_id_length"),
+        CheckConstraint("length(payload_digest) = 64", name="ck_gate_events_digest_length"),
         Index(
             "ix_gate_events_scope_student_time",
             "organization_id", "branch_id", "student_id", "occurred_at",
@@ -50,7 +51,7 @@ class GateAttendanceEvent(Base):
     device_id: Mapped[str] = mapped_column(String(128), nullable=False)
     attendance_point_id: Mapped[str] = mapped_column(String(128), nullable=False)
     event_type: Mapped[str] = mapped_column(String(10), nullable=False)
-    device_sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    device_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     payload_digest: Mapped[str] = mapped_column(String(64), nullable=False)

@@ -87,12 +87,21 @@ class RecordGateEventService:
             raise ValidationError("event_id, student_id and device_id are required.")
         if len(command.event_id) > 64:
             raise ValidationError("event_id must not exceed 64 characters.")
+        if command.event_id != command.event_id.strip():
+            raise ValidationError("event_id must not contain leading or trailing whitespace.")
+        if len(command.device_id) > 128:
+            raise ValidationError("device_id must not exceed 128 characters.")
         if not isinstance(command.event_type, GateEventType):
             raise ValidationError("event_type is not supported.")
         if not isinstance(command.device_proof, bytes) or not command.device_proof:
             raise ValidationError("A non-empty opaque device proof is required.")
-        if not isinstance(command.device_sequence, int) or command.device_sequence < 1:
-            raise ValidationError("device_sequence must be a positive integer.")
+        if (
+            isinstance(command.device_sequence, bool)
+            or not isinstance(command.device_sequence, int)
+            or command.device_sequence < 1
+            or command.device_sequence > (2**63 - 1)
+        ):
+            raise ValidationError("device_sequence must be a positive signed 64-bit integer.")
         if not isinstance(command.occurred_at, datetime) or not RecordGateEventService._is_aware(command.occurred_at):
             raise ValidationError("occurred_at must include a timezone offset.")
 

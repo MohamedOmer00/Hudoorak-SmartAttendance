@@ -1,4 +1,7 @@
-"""Shared append-only audit evidence model stored in a dedicated PostgreSQL schema."""
+"""Shared audit evidence model in a dedicated PostgreSQL schema.
+
+Database-level append-only privileges and off-site replication are deployment controls.
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -28,6 +31,7 @@ class AuditEvent(Base):
             "organization_id", "branch_id", "recorded_at",
         ),
         Index("ix_audit_events_action_recorded", "action", "recorded_at"),
+        Index("ix_audit_events_target", "target_type", "target_id"),
         {"schema": "audit"},
     )
 
