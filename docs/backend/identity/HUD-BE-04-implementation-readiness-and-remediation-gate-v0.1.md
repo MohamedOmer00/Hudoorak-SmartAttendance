@@ -68,7 +68,7 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 | Gate | Scope | Current result | Reason |
 |---|---|---|---|
 | RG-00 | Requirements and design baseline | PASS | All five HUD-BE-03 stages accepted |
-| RG-01 | Contract integrity and CI coverage | IN PROGRESS | Strict duplicate-key/project-specific checker added; current-commit workflow evidence pending |
+| RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
 | RG-02 | Isolated domain/port/fake test scaffolding | NOT STARTED | May begin after RG-01 passes and this gate is accepted; must remain outside runtime wiring |
 | RG-03 | Screen/workflow completeness | BLOCKED | Student-registration reviewer screen and membership-removal workflow unresolved |
 | RG-04 | Identity domain and persistence design | BLOCKED | AUTH-OPEN-07, 10, 11 and 13 plus ERD/tenant/audit constraints need decisions |
@@ -116,10 +116,10 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P0 — contract safety |
-| Status | IMPLEMENTED; CURRENT-COMMIT CI PENDING |
+| Status | IMPLEMENTED AND VERIFIED |
 | Work | Added `.github/scripts/validate_identity_openapi_contract.py`; added duplicate YAML key rejection, OpenAPI 3.1 validation, unique operationId check, expected 34-operation baseline, required interface and requirement annotations, idempotency/CSRF reference checks, and explicit protection of the unapproved IF-MEM-002 proposal |
 | Workflow repair | Trigger validation for identity feature branches and for checker-script changes on both push and pull_request events |
-| Acceptance evidence | GitHub Actions run on the exact latest commit must pass both the project-specific checker and OpenAPI validator |
+| Acceptance evidence | Both steps passed in GitHub Actions run #16 on commit `10e89f2cfcb7774ce298fa4c63ab354aac6663bb`: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48952831267. The later HEAD change `961c93d` added only this readiness document; validator, workflow and OpenAPI YAML were unchanged |
 | Restriction | Any intentional contract operation/interface-count change must be reviewed and the expected baseline updated in the same reviewed change |
 
 ### R-02 — Close the student-registration reviewer-screen gap
@@ -246,7 +246,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 | Gate | Entry evidence | Exit evidence | Current state |
 |---|---|---|---|
 | RG-00 Accepted design | Accepted SRS, ADRs and five HUD-BE-03 documents | Review status and canonical IDs reconciled | PASS |
-| RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Exact current-commit CI succeeds for strict checker + OpenAPI 3.1 validator | PENDING |
+| RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
 | RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; unit/contract tests green; no runtime imports or production adapters | NOT STARTED |
 | RG-03 UI and workflow completeness | Approved screen design + lifecycle decisions | REQ-009 reviewer path and membership-removal path traced through screen→action→interface→test | BLOCKED |
 | RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 decisions | ERD, constraints, audit and migration design reviewed | BLOCKED |
@@ -280,6 +280,6 @@ Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/w
 
 ## 11. Current hand-off
 
-Immediate next item is RG-01: wait for the GitHub Actions run triggered by this branch's strict contract checker and workflow changes. If it fails, repair the checker/workflow against the actual OpenAPI file and rerun it; do not advance to RG-02 until it passes.
+RG-01 passed. The strict contract checker and OpenAPI 3.1 validator both succeeded in GitHub Actions run #16. The tested checker, workflow and OpenAPI YAML were not modified by the later documentation-only commit.
 
-After RG-01 succeeds and this gate is accepted, begin RG-02 with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
+After this gate is accepted, begin RG-02 with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
