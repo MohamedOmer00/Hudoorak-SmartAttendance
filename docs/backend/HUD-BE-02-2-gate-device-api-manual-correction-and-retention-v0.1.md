@@ -4,8 +4,8 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Work item | HUD-BE-02.2 |
-| Version | 0.1 |
-| Status | IMPLEMENTED ON FEATURE BRANCH — final CI verification pending |
+| Version | 0.2 |
+| Status | IMPLEMENTED AND VERIFIED ON FEATURE BRANCH — not merged or deployed |
 | Branch | feature/hudoorak-gate-attendance-core |
 | Database | PostgreSQL 18 pilot schema |
 | API | /api/v1 |
@@ -33,6 +33,7 @@ A newly provisioned device receives a one-time bearer token:
 - Generated from 256 bits of cryptographically random material.
 - Returned once by the device issue/rotation response.
 - Only the SHA-256 digest is persisted.
+- Expiration timestamp is mandatory when issuing or rotating a credential; no default lifetime is invented. The issuing administrator must select an expiry under the institution's approved device policy.
 - Credential rotation invalidates the previous token in the same database transaction.
 - Revocation disables device authentication immediately.
 - Device authorization derives institution, branch, attendance point and allowed ENTRY/EXIT directions from server-side records.
@@ -131,7 +132,11 @@ The CI workflow runs:
 3. alembic check to detect ORM/schema drift.
 4. Application unit and PostgreSQL integration tests.
 
-The latest code commit and its final CI totals will be recorded after both push and pull-request workflows complete successfully.
+Verified on code commit 306f03622b599f581d258d12ed4e18731df788b1. Both GitHub Actions runs succeeded:
+- Push: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48946804868
+- Pull request: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48946808905
+
+The PostgreSQL 18.7 migration chain completed, Alembic reported no metadata drift, Python compilation passed, and all 47 tests passed (18 application unit tests and 29 PostgreSQL/API integration tests).
 
 No live institution data, local SQLite migration, production database or real gate device was used during these tests.
 
@@ -139,7 +144,7 @@ No live institution data, local SQLite migration, production database or real ga
 
 - Identity, membership and role provider must be implemented and wired to attendance_admin_authorizer.
 - Institutional approval of retention periods and legal-hold policy is still required before retention automation.
-- Device credential expiry/rotation interval must be approved; an explicit expiry can be set at provisioning, but no default duration has been imposed.
+- The default credential lifetime/rotation interval still requires an institution-approved policy. This implementation requires an explicit expiry timestamp on every issue/rotation and does not impose an undocumented default.
 - Rate limiting and security telemetry for device authentication must be configured at the production edge/application layer.
 - The device-clock drift and device-sequence ordering policy remains open; this slice validates positive 64-bit sequence values but does not enforce monotonic sequence ordering.
 - Actual device enrollment, secret delivery, revocation drills, camera/network outage drills, and operational restore exercises must be completed before go-live.
