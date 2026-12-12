@@ -280,6 +280,8 @@ Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/w
 
 ## 11. Current hand-off
 
-RG-01 passed. The strict contract checker and OpenAPI 3.1 validator both succeeded in GitHub Actions run #16. The tested checker, workflow and OpenAPI YAML were not modified by the later documentation-only commit.
+- RG-01 passed: strict contract checker and OpenAPI 3.1 validator succeeded.
+- RG-02 implementation verification passed: GitHub Actions run #48969990299 executed the contract checks, OpenAPI 3.1 validator, compile step and 38 identity unit/architecture tests successfully.
+- RG-02 is submitted for separate owner acceptance in HUD-BE-04.2. The exact implementation and test inventory is recorded in `HUD-BE-04.2-isolated-identity-test-scaffolding-v0.1.md`.
 
-After this gate was accepted, RG-02 may begin with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
+The next engineering gate is RG-03: resolve the missing REQ-009 student-registration reviewer screen and the membership-removal lifecycle/interface/workflow. This work belongs in the approved Figma design inventory and traceability. Do not start RG-04 identity persistence or real identity adapters until their component-specific security and data-design gates pass.
