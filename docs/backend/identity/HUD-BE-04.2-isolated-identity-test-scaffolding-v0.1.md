@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-04 implementation readiness |
 | Gate | RG-02 — safe test scaffolding |
 | Version | 0.1 |
-| Status | VERIFIED — TEST SCAFFOLDING ONLY; OWNER REVIEW REQUIRED |
+| Status | ACCEPTED — RG-02 CLOSED FOR ISOLATED TEST SCAFFOLDING |
 | Branch | feature/hudoorak-identity-test-scaffolding |
 | Design authority | Accepted HUD-BE-03.1 through HUD-BE-03.5 and HUD-BE-04 |
 | Validation commit | `f44d8b0ea3d3d3f183a4e7b8315ee3734c531faf` |
@@ -179,11 +179,11 @@ AUTH-OPEN-01..16 remain open under HUD-BE-03.5. The reviewer-screen gap (REQ-009
 - [x] OpenAPI invariant and OpenAPI 3.1 validation remain green in the same workflow.
 - [x] Exact validation evidence is recorded; 38 tests passed.
 - [x] No identity production routes, models, migrations or database changes were introduced.
-- [ ] Owner review and acceptance of RG-02.
+- [x] Project owner accepted RG-02; stage closed for the documented isolated test-scaffolding scope.
 
 ## 9. Next gate
 
-After RG-02 acceptance, the next design work is **RG-03 — screen and workflow completeness**:
+RG-02 has been accepted and closed for the documented isolated test-scaffolding scope. The next design work is **RG-03 — screen and workflow completeness**:
 1. resolve the missing student-registration reviewer screen or formally approved workspace mapping;
 2. define the membership-removal lifecycle and corresponding UI/API workflow without deleting the global User.
 
