@@ -1,0 +1,25 @@
+name: Backend Attendance Unit Tests
+
+on:
+  push:
+    branches:
+      - main
+      - feature/hudoorak-gate-attendance-core
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  attendance-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile attendance module
+        run: python -m compileall -q backend/modules/attendance
+      - name: Run standard-library unit tests
+        run: python -m unittest discover -s tests -v
