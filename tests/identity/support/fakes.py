@@ -119,28 +119,51 @@ class FakeMembershipContext:
 
 
 class FakeAuthorization:
-    """Explicit allow-list fake. Missing policy always fails closed."""
+    """Explicit permission-and-scope allow-list fake; missing policy fails closed."""
 
     def __init__(self) -> None:
         self._permissions: dict[str, frozenset[str]] | None = None
         self._delegable: dict[str, frozenset[str]] | None = None
+        self._scope_grants: dict[str, frozenset[tuple[str, str | None]]] | None = None
+        self._delegation_scope_grants: dict[
+            str, frozenset[tuple[str, str | None]]
+        ] | None = None
 
     def configure(
         self,
         permissions: Mapping[str, frozenset[str]],
         delegable: Mapping[str, frozenset[str]] | None = None,
+        scopes: Mapping[str, frozenset[tuple[str, str | None]]] | None = None,
+        delegation_scopes: Mapping[
+            str, frozenset[tuple[str, str | None]]
+        ] | None = None,
     ) -> None:
         self._permissions = dict(permissions)
         self._delegable = dict(delegable) if delegable is not None else None
+        self._scope_grants = dict(scopes) if scopes is not None else None
+        self._delegation_scope_grants = (
+            dict(delegation_scopes) if delegation_scopes is not None else None
+        )
+
+    @staticmethod
+    def _scope_key(scope: ResourceScope) -> tuple[str, str | None]:
+        return (
+            scope.organization_id.value,
+            scope.branch_id.value if scope.branch_id is not None else None,
+        )
 
     def require(
         self, principal: UserPrincipal, permission_key: str, scope: ResourceScope
     ) -> AuthorizationDecision:
-        if self._permissions is None:
-            raise PolicyUnavailable("Authorization policy is not configured in this test.")
-        allowed = permission_key in self._permissions.get(principal.user_id.value, frozenset())
-        if not allowed:
-            raise Forbidden("Permission is not granted in the configured test policy.")
+        if self._permissions is None or self._scope_grants is None:
+            raise PolicyUnavailable(
+                "Permission or resource-scope policy is not configured in this test."
+            )
+        user_id = principal.user_id.value
+        allowed_permission = permission_key in self._permissions.get(user_id, frozenset())
+        allowed_scope = self._scope_key(scope) in self._scope_grants.get(user_id, frozenset())
+        if not allowed_permission or not allowed_scope:
+            raise Forbidden("Permission or resource scope is not granted in the test policy.")
         return AuthorizationDecision(True, "TEST_POLICY_ALLOW")
 
     def can_delegate(
@@ -149,11 +172,15 @@ class FakeAuthorization:
         permission_set: frozenset[str],
         scope: ResourceScope,
     ) -> AuthorizationDecision:
-        if self._delegable is None:
+        if self._delegable is None or self._delegation_scope_grants is None:
             raise PolicyUnavailable("Delegation policy is not configured in this test.")
-        ceiling = self._delegable.get(grantor.user_id.value, frozenset())
-        if not permission_set.issubset(ceiling):
-            raise Forbidden("Requested delegation exceeds the configured grantor ceiling.")
+        user_id = grantor.user_id.value
+        ceiling = self._delegable.get(user_id, frozenset())
+        allowed_scope = self._scope_key(scope) in self._delegation_scope_grants.get(
+            user_id, frozenset()
+        )
+        if not permission_set.issubset(ceiling) or not allowed_scope:
+            raise Forbidden("Delegation exceeds the configured permission or scope ceiling.")
         return AuthorizationDecision(True, "TEST_DELEGATION_WITHIN_CEILING")
 
 
