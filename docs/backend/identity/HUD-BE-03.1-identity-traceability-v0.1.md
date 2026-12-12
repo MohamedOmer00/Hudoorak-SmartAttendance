@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-03 — Identity and Membership Foundation |
 | Stage | 1 of 5 — Screen/action/requirement/interface traceability |
 | Version | 0.1 |
-| Status | PROPOSED — REVIEW REQUIRED; NO PRODUCTION CODE |
+| Status | ACCEPTED — TRACEABILITY BASELINE; NO PRODUCTION CODE |
 | Parent baseline | HUD-SRS-001 v1.0; HUD-BE-01 traceability baseline |
 | Related designs | HUD-03.6, HUD-03.16, HUD-03.17, HUD-03.18 |
 | Branch | feature/hudoorak-identity-foundation-spec |
@@ -143,12 +143,12 @@ Existing SEC-TBD-01 and SEC-TBD-11 records remain open and authoritative; this i
 | Role-permission matrix treated as operational | NO |
 | Production code or database schema changed by this work item | NO |
 
-Stage 1 is complete as an identity/membership-specific traceability proposal. Stage 2 (detailed OpenAPI 3.1 contracts), Stage 3 (Given/When/Then and test plan), Stage 4 (ports/fakes/test-first skeleton) and Stage 5 (security deferred-decision integration) must follow their own review gates. No production identity code is authorized by this document.
+Stage 1 is accepted as the identity/membership-specific traceability baseline. Stages 2–5 have subsequently been completed and separately accepted. The REQ-009 reviewer-screen and membership-removal interface gaps remain open and are tracked by HUD-BE-03.5/HUD-BE-04. No production identity code is authorized by this document.
 
-## 9. Next required engineering order
+## 9. Subsequent engineering order
 
-1. Review and approve this 21-action traceability mapping, including the REQ-009 student-review screen gap and the missing membership-removal operation.
-2. Produce operation-specific OpenAPI 3.1 contracts using IF-AUTH-001..009, IF-IDENTITY-001..005 and IF-USER-001..002; preserve the existing logical IDs.
-3. Bind Given/When/Then acceptance criteria and negative/security tests to each interface.
-4. Only after the identity contract and required security decisions are approved, create persistence models, migrations, ports and production services.
-5. Keep admin attendance endpoints fail-closed until a trusted, approved AuthorizationPort supplies identity, membership scope and effective permissions.
+1. HUD-BE-03.2 through HUD-BE-03.5 are completed and accepted as design/specification artifacts.
+2. HUD-BE-04 establishes the readiness gate, resolves documentation drift, ranks outstanding design/security blockers, and defines what limited test-first scaffolding is permitted.
+3. Resolve the REQ-009 reviewer-screen and membership-removal interface/workflow gaps before claiming complete end-to-end UI coverage for those actions.
+4. Resolve each AUTH-OPEN decision before implementing its real security-sensitive adapter or enabling its affected flow.
+5. Keep Gate Attendance administration fail-closed until a trusted, approved AuthorizationPort supplies identity, membership scope and effective permissions.
