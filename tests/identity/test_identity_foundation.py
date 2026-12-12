@@ -137,7 +137,10 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
 
     def test_unknown_permission_is_denied_under_explicit_policy(self) -> None:
         fake = FakeAuthorization()
-        fake.configure({"user-001": frozenset({"profile.read"})})
+        fake.configure(
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", None)})},
+        )
         with self.assertRaises(Forbidden):
             fake.require(
                 UserPrincipal(ref("user-001"), "test"),
@@ -145,9 +148,29 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
                 ResourceScope(ref("org-001")),
             )
 
+    def test_authorization_grant_is_bound_to_its_explicit_tenant_scope(self) -> None:
+        fake = FakeAuthorization()
+        fake.configure(
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", "branch-001")})},
+        )
+        principal = UserPrincipal(ref("user-001"), "test")
+        fake.require(
+            principal, "profile.read",
+            ResourceScope(ref("org-001"), ref("branch-001")),
+        )
+        with self.assertRaises(Forbidden):
+            fake.require(
+                principal, "profile.read",
+                ResourceScope(ref("org-002"), ref("branch-001")),
+            )
+
     def test_delegation_fails_closed_when_delegation_policy_is_not_configured(self) -> None:
         fake = FakeAuthorization()
-        fake.configure({"user-001": frozenset({"profile.read"})})
+        fake.configure(
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", None)})},
+        )
         with self.assertRaises(PolicyUnavailable):
             fake.can_delegate(
                 UserPrincipal(ref("user-001"), "test"),
@@ -160,6 +183,8 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         fake.configure(
             {"user-001": frozenset({"profile.read", "profile.update"})},
             {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", "branch-001")})},
+            delegation_scopes={"user-001": frozenset({("org-001", "branch-001")})},
         )
         with self.assertRaises(Forbidden):
             fake.can_delegate(
