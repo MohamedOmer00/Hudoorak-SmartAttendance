@@ -1,0 +1,1 @@
+"""Test-only support and fake adapters; never imported by runtime code."""
