@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Work item | HUD-BE-02.1 |
-| Version | 0.2 |
+| Version | 0.3 |
 | Status | IMPLEMENTED AND VERIFIED ON FEATURE BRANCH — not merged or deployed |
 | Branch | feature/hudoorak-gate-attendance-core |
 | Migration | 20261211_gate01 (after e24deb8c7079) |
