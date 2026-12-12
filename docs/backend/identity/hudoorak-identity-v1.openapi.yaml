@@ -600,6 +600,8 @@ paths:
     post:
       tags: [Authentication]
       operationId: regenerateMyRecoveryCodes
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       summary: Regenerate account recovery codes after step-up verification
       x-logical-interface-id: IF-AUTH-009
       x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
