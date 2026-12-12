@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.models import (
     AttendanceDevice, AttendancePoint, Branch, GateAttendanceCorrection,
-    GateAttendanceManualEvent, Organization, Student,
+    GateAttendanceManualEvent, Organization, RetentionHold, Student,
 )
 from backend.models.audit_event import AuditEvent
 from backend.models.gate_attendance import GateAttendanceEvent, GateAttendanceState
@@ -156,6 +156,11 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
             connection.execute(
                 delete(AttendancePoint).where(
                     AttendancePoint.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(RetentionHold).where(
+                    RetentionHold.organization_id == self.organization_id
                 )
             )
             connection.execute(
@@ -628,6 +633,78 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
             },
         )
         self.assertEqual(missing_reason.status_code, 422)
+
+    def test_retention_hold_can_be_placed_and_released_with_audit(self):
+        event = self.client.post(
+            "/api/v1/attendance/gate-events",
+            json=self.payload(),
+            headers=self.auth_headers(),
+        )
+        self.assertEqual(event.status_code, 200, event.text)
+        event_id = event.json()["event_id"]
+
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="privacy-officer",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({"retention.holds.manage"}),
+        )
+        placed = self.client.post(
+            "/api/v1/admin/attendance/retention-holds",
+            json={
+                "record_type": "GATE_EVENT",
+                "record_id": event_id,
+                "reason": "Preserve this record for an active institutional review.",
+            },
+        )
+        self.assertEqual(placed.status_code, 200, placed.text)
+        hold_id = placed.json()["hold_id"]
+        duplicate = self.client.post(
+            "/api/v1/admin/attendance/retention-holds",
+            json={
+                "record_type": "GATE_EVENT",
+                "record_id": event_id,
+                "reason": "Duplicate hold should be rejected.",
+            },
+        )
+        self.assertEqual(duplicate.status_code, 409)
+
+        released = self.client.post(
+            f"/api/v1/admin/attendance/retention-holds/{hold_id}:release",
+            json={"reason": "Institutional review is closed; hold may be released."},
+        )
+        self.assertEqual(released.status_code, 200, released.text)
+        self.assertIsNotNone(released.json()["released_at"])
+        with self.SessionFactory() as session:
+            hold = session.get(RetentionHold, hold_id)
+            self.assertIsNotNone(hold.released_at)
+            actions = session.scalars(
+                select(AuditEvent.action).where(
+                    AuditEvent.organization_id == self.organization_id,
+                    AuditEvent.action.in_([
+                        "retention.legal_hold.placed",
+                        "retention.legal_hold.released",
+                    ]),
+                )
+            ).all()
+            self.assertEqual(len(actions), 2)
+
+    def test_retention_hold_is_scoped_and_requires_explicit_permission(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="limited-admin",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset(),
+        )
+        denied = self.client.post(
+            "/api/v1/admin/attendance/retention-holds",
+            json={
+                "record_type": "GATE_EVENT",
+                "record_id": str(uuid4()),
+                "reason": "A legal retention reason.",
+            },
+        )
+        self.assertEqual(denied.status_code, 403)
 
     def test_admin_api_enforces_explicit_permission(self):
         self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(

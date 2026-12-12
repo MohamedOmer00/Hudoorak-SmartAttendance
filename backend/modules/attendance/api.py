@@ -14,6 +14,10 @@ from backend.modules.attendance.application.gate_state_correction import (
     CorrectGateStateCommand,
     correct_gate_state,
 )
+from backend.modules.attendance.application.retention_holds import (
+    place_retention_hold,
+    release_retention_hold,
+)
 from backend.modules.attendance.application.manual_gate_attendance import (
     ManualGateEventCommand,
     record_manual_gate_event,
@@ -86,6 +90,29 @@ class AttendanceDeviceCredentialOutput(BaseModel):
     token: str
     credential_version: int
     token_delivery: Literal["one_time"] = "one_time"
+
+
+class RetentionHoldCreateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    record_type: Literal[
+        "GATE_EVENT", "GATE_MANUAL_EVENT", "GATE_CORRECTION", "AUDIT_EVENT"
+    ]
+    record_id: str = Field(min_length=1, max_length=128)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class RetentionHoldOutput(BaseModel):
+    hold_id: str
+    record_type: str
+    record_id: str
+    reason: str
+    placed_at: datetime
+    released_at: datetime | None = None
+
+
+class RetentionHoldReleaseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class CorrectGateStateInput(BaseModel):
@@ -435,6 +462,93 @@ def sync_gate_events(
         rejected=sum(item.outcome == "rejected" for item in items),
         items=items,
     )
+
+
+@admin_router.post(
+    "/retention-holds",
+    response_model=RetentionHoldOutput,
+    openapi_extra={"x-authz": "retention.holds.manage; institution/branch scope from trusted auth context"},
+)
+def place_retention_hold_api(
+    payload: RetentionHoldCreateInput,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("retention.holds.manage")
+    ),
+):
+    try:
+        hold = place_retention_hold(
+            SessionLocal,
+            record_type=payload.record_type,
+            record_id=payload.record_id,
+            organization_id=actor.organization_id,
+            branch_id=actor.branch_id,
+            actor_id=actor.user_id,
+            reason=payload.reason,
+        )
+        return RetentionHoldOutput(
+            hold_id=hold.hold_id,
+            record_type=hold.record_type,
+            record_id=hold.record_id,
+            reason=hold.reason,
+            placed_at=hold.placed_at,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Retention service is temporarily unavailable.",
+        ) from exc
+
+
+@admin_router.post(
+    "/retention-holds/{hold_id}:release",
+    response_model=RetentionHoldOutput,
+    openapi_extra={"x-authz": "retention.holds.manage; institution/branch scope from trusted auth context"},
+)
+def release_retention_hold_api(
+    hold_id: str,
+    payload: RetentionHoldReleaseInput,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("retention.holds.manage")
+    ),
+):
+    try:
+        hold = release_retention_hold(
+            SessionLocal,
+            hold_id=hold_id,
+            organization_id=actor.organization_id,
+            branch_id=actor.branch_id,
+            actor_id=actor.user_id,
+            reason=payload.reason,
+        )
+        return RetentionHoldOutput(
+            hold_id=hold.hold_id,
+            record_type=hold.record_type,
+            record_id=hold.record_id,
+            reason=hold.reason,
+            placed_at=hold.placed_at,
+            released_at=hold.released_at,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Retention service is temporarily unavailable.",
+        ) from exc
 
 
 @admin_router.post(
