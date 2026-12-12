@@ -29,6 +29,12 @@ class Student(TimestampMixin, Base):
             "student_code",
             name="uq_students_org_code",
         ),
+        UniqueConstraint(
+            "organization_id",
+            "branch_id",
+            "id",
+            name="uq_students_org_branch_id_id",
+        ),
         CheckConstraint(
             "status IN ('active', 'inactive', 'graduated', 'suspended')",
             name="ck_students_status",

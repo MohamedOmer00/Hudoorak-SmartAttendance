@@ -73,7 +73,7 @@ class RecordGateEventService:
             "device_id": principal.device_id,
             "attendance_point_id": principal.attendance_point_id,
             "device_sequence": command.device_sequence,
-            "occurred_at": command.occurred_at.isoformat(),
+            "occurred_at": command.occurred_at.astimezone(timezone.utc).isoformat(),
         }
         encoded = json.dumps(
             canonical_payload, sort_keys=True, separators=(",", ":")
@@ -85,6 +85,8 @@ class RecordGateEventService:
         required = (command.event_id, command.student_id, command.device_id)
         if any(not isinstance(value, str) or not value.strip() for value in required):
             raise ValidationError("event_id, student_id and device_id are required.")
+        if len(command.event_id) > 64:
+            raise ValidationError("event_id must not exceed 64 characters.")
         if not isinstance(command.event_type, GateEventType):
             raise ValidationError("event_type is not supported.")
         if not isinstance(command.device_proof, bytes) or not command.device_proof:
@@ -164,8 +166,8 @@ class RecordGateEventService:
                 replayed=False,
             )
 
-            # All three writes belong to one database transaction. Production adapter
-            # must lock/recheck the student gate-state row and enforce event_id uniqueness.
+            # All writes share one database transaction. The PostgreSQL adapter
+            # takes an advisory event-key lock and a row lock on the student's gate state.
             uow.attendance.append(event)
             uow.audit.append(
                 actor_type="DEVICE",

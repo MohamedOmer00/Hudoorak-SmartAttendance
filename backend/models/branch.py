@@ -24,6 +24,11 @@ class Branch(TimestampMixin, Base):
             "code",
             name="uq_branches_org_code"
         ),
+        UniqueConstraint(
+            "organization_id",
+            "id",
+            name="uq_branches_org_id_id",
+        ),
         CheckConstraint(
             "status IN ('active', 'inactive', 'suspended')",
             name="ck_branches_status"
