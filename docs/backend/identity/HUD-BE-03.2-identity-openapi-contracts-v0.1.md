@@ -121,7 +121,7 @@ This Stage 2 catalogue records a **proposed, non-approved** operation:
 
 ### 3.2 Student registration reviewer-screen gap
 
-The contact-verification start/confirm operations allow either a public challenge flow or a session-bound contact-change flow; the server requires CSRF validation for the latter. The API for REQ-009 is documented because the requirement already exists in the accepted SRS and Stage 1 mapping. It is not implementation-ready until the action is mapped to a newly approved reviewer screen or a formally approved existing workspace. Do not treat API design as closure of the screen gap.
+The API for REQ-009 is documented because the requirement already exists in the accepted SRS and Stage 1 mapping. It is not implementation-ready until the action is mapped to a newly approved reviewer screen or a formally approved existing workspace. Do not treat API design as closure of the screen gap.
 
 ## 4. Operation-level contract rules
 
@@ -153,7 +153,7 @@ The contact-verification start/confirm operations allow either a public challeng
 - Start request identifies channel, value and purpose. Purposes are limited to registration, contact change or invitation acceptance.
 - Confirm request supplies the proof. A channel becomes verified only after server-side proof validation.
 - A student phone is required and verified; student email may be absent. Staff/admin email and phone must both be verified before activation.
-- Provider, code format/lifetime, resend and retry/rate-limit limits remain open.
+- Provider, code format/lifetime, resend and retry/rate-limit limits remain open. The start/confirm operations support either a public challenge flow or a session-bound contact-change flow; the server requires CSRF validation for the latter.
 
 ### 4.2 Identity onboarding and staff invitations
 
