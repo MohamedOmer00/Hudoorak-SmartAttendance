@@ -10,6 +10,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from backend.modules.attendance.application.manual_gate_attendance import (
+    ManualGateEventCommand,
+    record_manual_gate_event,
+)
 from backend.modules.attendance.application.device_provisioning import (
     DeviceProvisioningError,
     create_attendance_point,
@@ -78,6 +82,23 @@ class AttendanceDeviceCredentialOutput(BaseModel):
     token: str
     credential_version: int
     token_delivery: Literal["one_time"] = "one_time"
+
+
+class ManualGateEventInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    manual_event_id: str = Field(min_length=1, max_length=64)
+    student_id: str = Field(min_length=1, max_length=64)
+    event_type: Literal["ENTRY", "EXIT"]
+    verification_method: Literal["UNIVERSITY_CARD", "STUDENT_NUMBER"]
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ManualGateEventOutput(BaseModel):
+    manual_event_id: str
+    student_id: str
+    event_type: str
+    occurred_at: datetime
+    replayed: bool
 
 
 class AttendanceDeviceRevokeOutput(BaseModel):
@@ -393,6 +414,54 @@ def sync_gate_events(
         rejected=sum(item.outcome == "rejected" for item in items),
         items=items,
     )
+
+
+@admin_router.post(
+    "/gate-events:manual",
+    response_model=ManualGateEventOutput,
+    openapi_extra={"x-authz": "attendance.gate.manual; staff identity and institution/branch scope from trusted auth context"},
+)
+def record_manual_gate_event_api(
+    payload: ManualGateEventInput,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("attendance.gate.manual")
+    ),
+):
+    command = ManualGateEventCommand(
+        manual_event_id=payload.manual_event_id,
+        student_id=payload.student_id,
+        event_type=GateEventType(payload.event_type),
+        verification_method=payload.verification_method,
+        reason=payload.reason,
+    )
+    try:
+        result = record_manual_gate_event(
+            SessionLocal,
+            command=command,
+            actor_id=actor.user_id,
+            organization_id=actor.organization_id,
+            branch_id=actor.branch_id,
+        )
+        return ManualGateEventOutput(
+            manual_event_id=result.manual_event_id,
+            student_id=result.student_id,
+            event_type=result.event_type.value,
+            occurred_at=result.occurred_at,
+            replayed=result.replayed,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Attendance storage is temporarily unavailable.",
+        ) from exc
 
 
 class _SystemClock:

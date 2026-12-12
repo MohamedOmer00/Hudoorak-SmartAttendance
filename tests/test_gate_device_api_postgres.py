@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
 
 from backend.models import (
-    AttendanceDevice, AttendancePoint, Branch, Organization, Student,
+    AttendanceDevice, AttendancePoint, Branch, GateAttendanceManualEvent, Organization, Student,
 )
 from backend.models.audit_event import AuditEvent
 from backend.models.gate_attendance import GateAttendanceEvent, GateAttendanceState
@@ -155,6 +155,11 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
             connection.execute(
                 delete(AttendancePoint).where(
                     AttendancePoint.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(GateAttendanceManualEvent).where(
+                    GateAttendanceManualEvent.organization_id == self.organization_id
                 )
             )
             connection.execute(
@@ -396,6 +401,135 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
         self.assertEqual(revoked_response.status_code, 200, revoked_response.text)
         with self.assertRaises(DeviceAuthenticationError):
             self.authenticator.authenticate(_auth_request(issued["device_id"], rotated["token"]))
+
+    def test_manual_gate_route_records_verified_staff_event_and_replays(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="manual-supervisor-01",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({"attendance.gate.manual"}),
+        )
+        event_id = str(uuid4())
+        body = {
+            "manual_event_id": event_id,
+            "student_id": str(self.student_id),
+            "event_type": "ENTRY",
+            "verification_method": "UNIVERSITY_CARD",
+            "reason": "Face verification unavailable; student card matched.",
+        }
+        first = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json=body,
+        )
+        replay = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json=body,
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertFalse(first.json()["replayed"])
+        self.assertTrue(replay.json()["replayed"])
+        with self.SessionFactory() as session:
+            rows = session.scalars(
+                select(GateAttendanceManualEvent).where(
+                    GateAttendanceManualEvent.organization_id == self.organization_id
+                )
+            ).all()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0].actor_id, "manual-supervisor-01")
+            self.assertEqual(rows[0].verification_method, "UNIVERSITY_CARD")
+            self.assertEqual(rows[0].reason, body["reason"])
+
+    def test_manual_gate_route_requires_reason_and_scoped_student(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="manual-supervisor-01",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({"attendance.gate.manual"}),
+        )
+        missing_reason = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+            },
+        )
+        unknown_student = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": "99999999",
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+                "reason": "Student number verified against active roster.",
+            },
+        )
+        self.assertEqual(missing_reason.status_code, 422)
+        self.assertEqual(unknown_student.status_code, 404)
+
+    def test_manual_gate_route_checks_state_and_audits_both_directions(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="manual-supervisor-01",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({"attendance.gate.manual"}),
+        )
+        now = str(uuid4())
+        entry = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": now,
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+                "reason": "Student number matched the official student register.",
+            },
+        )
+        duplicate_entry = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+                "reason": "Second entry should not be accepted.",
+            },
+        )
+        exit_event = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "EXIT",
+                "verification_method": "UNIVERSITY_CARD",
+                "reason": "Student card rechecked at the exit point.",
+            },
+        )
+        self.assertEqual(entry.status_code, 200, entry.text)
+        self.assertEqual(duplicate_entry.status_code, 409)
+        self.assertEqual(exit_event.status_code, 200, exit_event.text)
+        with self.SessionFactory() as session:
+            state = session.get(
+                GateAttendanceState,
+                (self.organization_id, self.branch_id, self.student_id),
+            )
+            count = len(session.scalars(
+                select(GateAttendanceManualEvent).where(
+                    GateAttendanceManualEvent.organization_id == self.organization_id
+                )
+            ).all())
+            audit_count = len(session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.organization_id == self.organization_id,
+                    AuditEvent.action == "attendance.gate_event.manual_recorded",
+                )
+            ).all())
+            self.assertEqual(state.state, "OUTSIDE")
+            self.assertIsNone(state.last_event_id)
+            self.assertEqual(count, 2)
+            self.assertEqual(audit_count, 2)
 
     def test_admin_api_enforces_explicit_permission(self):
         self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
