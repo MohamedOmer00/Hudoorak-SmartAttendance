@@ -285,3 +285,28 @@ Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/w
 - RG-02 is submitted for separate owner acceptance in HUD-BE-04.2. The exact implementation and test inventory is recorded in `HUD-BE-04.2-isolated-identity-test-scaffolding-v0.1.md`.
 
 The next engineering gate is RG-03: resolve the missing REQ-009 student-registration reviewer screen and the membership-removal lifecycle/interface/workflow. This work belongs in the approved Figma design inventory and traceability. Do not start RG-04 identity persistence or real identity adapters until their component-specific security and data-design gates pass.
+
+## 12. RG-02 local verification and RG-03 proposal update — 2026-12-12
+
+### RG-02 local verification
+
+The project owner executed the following checks locally on branch `feature/hudoorak-identity-test-scaffolding` at the previously reviewed head `0f46e7f`:
+
+| Check | Local result |
+|---|---|
+| `compileall -q backend/modules/identity tests/identity` | PASS |
+| `unittest discover -s tests -p "test_identity_*.py" -t . -v` | PASS — 38/38 tests |
+| Project-specific identity OpenAPI checker | PASS — 34 unique operations and 22 logical interface identifiers; requirement, idempotency and CSRF declarations checked |
+| Independent OpenAPI 3.1 validator | PASS — contract file reported OK |
+| Git working tree | CLEAN; local branch tracked the corresponding origin branch |
+
+The OpenAPI validator dependencies were installed in a temporary validation virtual environment under the user's TEMP directory, not in the Hudoorak project virtual environment. The local verification did not change tracked project files, the SQLite database, migrations or production configuration.
+
+**Interpretation:** RG-02 is locally verified and remains ACCEPTED AND CLOSED for isolated domain/port/fake test scaffolding. These results do not test real identity routes, authentication, authorization, persistence, PostgreSQL integration, UI, accessibility or production security behavior.
+
+### RG-03 proposal update
+
+The RG-03 branch now includes a separate non-operative proposal document:
+`docs/backend/identity/HUD-BE-04.3-rg03-reviewer-read-contract-and-membership-lifecycle-proposals-v0.1.md`.
+
+It documents candidate reviewer queue/detail read operations, the missing admission-record-resolution contract, security-decision links and membership lifecycle options. The accepted OpenAPI document remains unchanged; candidate routes, operation names and logical identifiers remain unapproved. AUTH-OPEN-09, AUTH-OPEN-10 and AUTH-OPEN-12 remain open, and RG-03 remains PARTIAL.
