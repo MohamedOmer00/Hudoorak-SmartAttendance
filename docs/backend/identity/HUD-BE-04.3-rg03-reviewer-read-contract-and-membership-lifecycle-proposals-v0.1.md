@@ -264,7 +264,7 @@ These remain within AUTH-OPEN-10 and the associated institution/security review.
 
 ### 7.4 Required follow-on design and tests
 
-A source-management screen or an approved extension of institutional settings must be added to Figma. Its actions must be mapped to a server-side configuration contract, requirements, authorization decisions and tests before it is accepted.
+A candidate source-management screen has now been added to Figma: Admission Data Sources — Institution Admin / RTL, node `86:1882`. It is a design proposal only; owner review, English LTR review and action-to-contract-to-requirement-to-security-to-test mapping remain outstanding before acceptance.
 
 Proposed acceptance/test obligations:
 - **SRC-01:** an institution may configure file import, academic integration, or both without a code change.
@@ -282,4 +282,4 @@ These are proposal-local test IDs, not canonical test identifiers. No import ser
 
 The admission-source strategy is now **partially decided**: both file import and academic-system integration are supported, and source configuration must be adjustable by authorized institutional administrators.
 
-RG-03 remains **PARTIAL — NOT READY TO CLOSE**. AUTH-OPEN-10 remains open for authoritative source selection, eligible statuses, stable identifiers, collision handling and exception authority. The source-management screen and its contract/permission/test traceability are also still required.
+RG-03 remains **PARTIAL — NOT READY TO CLOSE**. AUTH-OPEN-10 remains open for authoritative source selection, eligible statuses, stable identifiers, collision handling and exception authority. The candidate source-management screen now exists at Figma node `86:1882`; owner review, LTR review and contract/permission/test traceability remain outstanding.
