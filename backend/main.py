@@ -6,7 +6,10 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.database import engine
 from backend.recognition import FaceRecognizer
-from backend.modules.attendance.api import router as gate_attendance_router
+from backend.modules.attendance.api import (
+    admin_router as attendance_admin_router,
+    router as gate_attendance_router,
+)
 
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -60,6 +63,7 @@ app = FastAPI(
 )
 
 app.include_router(gate_attendance_router)
+app.include_router(attendance_admin_router)
 
 
 @app.get("/")

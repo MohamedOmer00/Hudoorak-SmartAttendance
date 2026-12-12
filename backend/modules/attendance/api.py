@@ -1,12 +1,22 @@
 """Versioned API for device-originated gate attendance and offline sync."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from inspect import isawaitable
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from backend.modules.attendance.application.device_provisioning import (
+    DeviceProvisioningError,
+    create_attendance_point,
+    issue_device_credential,
+    revoke_device,
+    rotate_device_credential,
+)
 
 from backend.database import SessionLocal
 from backend.modules.attendance.application.record_gate_event import (
@@ -30,6 +40,200 @@ from backend.modules.attendance.infrastructure.sqlalchemy_uow import (
 
 
 router = APIRouter(prefix="/api/v1/attendance", tags=["Attendance - Gate"])
+
+
+@dataclass(frozen=True, slots=True)
+class AttendanceAdminPrincipal:
+    """Server-resolved administrator scope; never constructed from request fields."""
+
+    user_id: str
+    organization_id: int
+    branch_id: int
+    permissions: frozenset[str]
+
+
+class AttendancePointCreateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class AttendancePointOutput(BaseModel):
+    attendance_point_id: str
+    code: str
+    name: str
+    status: str
+
+
+class AttendanceDeviceIssueInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attendance_point_id: str = Field(min_length=1, max_length=64)
+    allows_entry: bool = True
+    allows_exit: bool = True
+    expires_at: datetime | None = None
+
+
+class AttendanceDeviceCredentialOutput(BaseModel):
+    device_id: str
+    token: str
+    credential_version: int
+    token_delivery: Literal["one_time"] = "one_time"
+
+
+class AttendanceDeviceRevokeOutput(BaseModel):
+    device_id: str
+    status: Literal["revoked"] = "revoked"
+
+
+admin_router = APIRouter(
+    prefix="/api/v1/admin/attendance",
+    tags=["Attendance - Device Administration"],
+)
+
+
+def _require_admin_permission(permission: str):
+    async def dependency(request: Request) -> AttendanceAdminPrincipal:
+        # The repository's account/membership/role authorization module is still
+        # separate. Until that trusted resolver is wired, these endpoints fail closed.
+        resolver = getattr(request.app.state, "attendance_admin_authorizer", None)
+        if resolver is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Administrative identity and authorization are not configured.",
+            )
+        principal = resolver(request)
+        if isawaitable(principal):
+            principal = await principal
+        if not isinstance(principal, AttendanceAdminPrincipal):
+            raise HTTPException(status_code=401, detail="Administrative authentication is required.")
+        if permission not in principal.permissions:
+            raise HTTPException(status_code=403, detail="This administrative permission is required.")
+        if principal.organization_id < 1 or principal.branch_id < 1 or not principal.user_id:
+            raise HTTPException(status_code=403, detail="Administrative scope is incomplete.")
+        return principal
+    return dependency
+
+
+@admin_router.post(
+    "/points",
+    response_model=AttendancePointOutput,
+    openapi_extra={"x-authz": "attendance.points.manage; institution/branch scope from trusted auth context"},
+)
+def create_point_api(
+    payload: AttendancePointCreateInput,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("attendance.points.manage")
+    ),
+):
+    try:
+        with SessionLocal.begin() as session:
+            point = create_attendance_point(
+                session,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                code=payload.code,
+                name=payload.name,
+                actor_id=actor.user_id,
+            )
+            result = AttendancePointOutput(
+                attendance_point_id=point.attendance_point_id,
+                code=point.code,
+                name=point.name,
+                status=point.status,
+            )
+        return result
+    except DeviceProvisioningError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="Attendance point code already exists in this branch.") from exc
+
+
+@admin_router.post(
+    "/devices",
+    response_model=AttendanceDeviceCredentialOutput,
+    openapi_extra={"x-authz": "attendance.devices.manage; institution/branch scope from trusted auth context"},
+)
+def issue_device_api(
+    payload: AttendanceDeviceIssueInput,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("attendance.devices.manage")
+    ),
+):
+    try:
+        with SessionLocal.begin() as session:
+            issued = issue_device_credential(
+                session,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                attendance_point_id=payload.attendance_point_id,
+                actor_id=actor.user_id,
+                allows_entry=payload.allows_entry,
+                allows_exit=payload.allows_exit,
+                expires_at=payload.expires_at,
+            )
+        return AttendanceDeviceCredentialOutput(
+            device_id=issued.device_id,
+            token=issued.token,
+            credential_version=issued.credential_version,
+        )
+    except DeviceProvisioningError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="Device could not be registered.") from exc
+
+
+@admin_router.post(
+    "/devices/{device_id}:rotate",
+    response_model=AttendanceDeviceCredentialOutput,
+    openapi_extra={"x-authz": "attendance.devices.manage; institution/branch scope from trusted auth context"},
+)
+def rotate_device_api(
+    device_id: str,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("attendance.devices.manage")
+    ),
+):
+    try:
+        with SessionLocal.begin() as session:
+            issued = rotate_device_credential(
+                session,
+                device_id=device_id,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                actor_id=actor.user_id,
+            )
+        return AttendanceDeviceCredentialOutput(
+            device_id=issued.device_id,
+            token=issued.token,
+            credential_version=issued.credential_version,
+        )
+    except DeviceProvisioningError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@admin_router.post(
+    "/devices/{device_id}:revoke",
+    response_model=AttendanceDeviceRevokeOutput,
+    openapi_extra={"x-authz": "attendance.devices.manage; institution/branch scope from trusted auth context"},
+)
+def revoke_device_api(
+    device_id: str,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("attendance.devices.manage")
+    ),
+):
+    try:
+        with SessionLocal.begin() as session:
+            revoke_device(
+                session,
+                device_id=device_id,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                actor_id=actor.user_id,
+            )
+        return AttendanceDeviceRevokeOutput(device_id=device_id)
+    except DeviceProvisioningError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 class GateEventInput(BaseModel):
