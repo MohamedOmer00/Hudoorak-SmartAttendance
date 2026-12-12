@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.20 |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | ACCEPTED — design baseline; policy values remain subject to approved requirements |
 | Date | 2026-12-12 |
 | Related work | HUD-03.17 Organization/Branch/Membership Administration; HUD-03.18 Roles and Permissions; HUD-03.19 Rooms and Facilities |
