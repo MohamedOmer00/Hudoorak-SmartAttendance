@@ -188,6 +188,6 @@ This decision establishes source flexibility, not an automatic merge policy. Sta
 
 The actual academic-system vendor/protocol, per-field authoritative source, eligible admission statuses, stable cross-source key, conflict-resolution authority and freshness/retention limits remain open under AUTH-OPEN-10. Student number alone remains insufficient proof.
 
-A source-management/settings screen is now a required RG-03 design gap. It must be added to Figma and mapped through screen → action → interface → requirements → security decisions → tests. The proposed SRC-01..SRC-08 obligations in HUD-BE-04.3 are not yet executed tests or canonical test IDs.
+A candidate source-management/settings screen has been added to Figma at node `86:1882` (Admission Data Sources — Institution Admin / RTL). It remains proposed pending owner review, English LTR review and mapping through screen → action → interface → requirements → security decisions → tests. The proposed SRC-01..SRC-08 obligations in HUD-BE-04.3 are not executed tests or canonical test IDs.
 
 No accepted OpenAPI operation, production code, database schema, migration, source connector or permission grant is introduced by this addendum. RG-03 remains PARTIAL.
