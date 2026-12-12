@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | Identity, Account, Membership and Authorization |
 | Version | 0.1 |
-| Status | PROPOSED — OWNER REVIEW REQUIRED |
+| Status | ACCEPTED — READINESS AND REMEDIATION BASELINE |
 | Branch | feature/hudoorak-identity-readiness-gate |
 | Baselines | HUD-SRS-001 v1.0; HUD-BE-03.1..03.5; ADR-HUD-002-001..003; HUD-03.6, HUD-03.16, HUD-03.17, HUD-03.18 |
 | Related implementation | Gate Attendance PR #1; Identity specification PR #2 |
@@ -268,9 +268,9 @@ A gate may be passed independently for a limited capability, but no downstream c
 
 ## 10. Review decision
 
-**PROPOSED — OWNER REVIEW REQUIRED.**
+**ACCEPTED — READINESS AND REMEDIATION BASELINE.**
 
-Requested acceptance is for:
+The project owner accepted:
 1. the component-scoped gate model;
 2. the remediation order R-00 through R-08;
 3. the limited safe-work boundary in Section 4;
@@ -282,4 +282,4 @@ Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/w
 
 RG-01 passed. The strict contract checker and OpenAPI 3.1 validator both succeeded in GitHub Actions run #16. The tested checker, workflow and OpenAPI YAML were not modified by the later documentation-only commit.
 
-After this gate is accepted, begin RG-02 with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
+After this gate was accepted, RG-02 may begin with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
