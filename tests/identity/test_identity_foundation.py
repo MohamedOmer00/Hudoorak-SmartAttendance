@@ -1,0 +1,409 @@
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timezone
+
+from backend.modules.identity.domain.errors import (
+    ChallengeExpired,
+    ChallengeInvalid,
+    Conflict,
+    Forbidden,
+    NotFoundOrOutOfScope,
+    PolicyUnavailable,
+    RateLimited,
+    Unauthenticated,
+    ValidationFailed,
+)
+from backend.modules.identity.domain.value_objects import (
+    AuditEvent,
+    MembershipSummary,
+    OpaqueReference,
+    RateLimitDecision,
+    RegistrationSubmission,
+    ResourceScope,
+    UserPrincipal,
+)
+from backend.modules.identity.ports.contracts import (
+    AuditWriterPort,
+    AuthorizationPort,
+    ContactVerificationPort,
+    CsrfPolicyPort,
+    IdentityContextPort,
+    InvitationTokenPort,
+    MfaVerifierPort,
+    MembershipContextPort,
+    PasswordHasherPort,
+    RateLimitPolicyPort,
+    RegistrationReviewPort,
+    SessionStorePort,
+    UnitOfWorkPort,
+)
+from tests.identity.support.fakes import (
+    FakeAuditWriter,
+    FakeAuthorization,
+    FakeContactVerification,
+    FakeCsrfPolicy,
+    FakeIdentityContext,
+    FakeInvitationTokens,
+    FakeMembershipContext,
+    FakeMfaVerifier,
+    FakePasswordHasher,
+    FakeRateLimitPolicy,
+    FakeRegistrationReview,
+    FakeSessionStore,
+    FakeUnitOfWork,
+)
+
+
+def ref(value: str) -> OpaqueReference:
+    return OpaqueReference(value)
+
+
+class OpaqueReferenceTests(unittest.TestCase):
+    def test_identifier_remains_opaque_and_does_not_assume_uuid_or_integer(self) -> None:
+        self.assertEqual(ref("STU-00017").value, "STU-00017")
+        self.assertEqual(ref("user_external/ref:7").value, "user_external/ref:7")
+
+    def test_empty_reference_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            ref("")
+
+    def test_whitespace_only_reference_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            ref("   ")
+
+    def test_reference_is_not_silently_trimmed(self) -> None:
+        with self.assertRaises(ValueError):
+            ref(" user-001 ")
+
+
+class IdentityAndMembershipFakeTests(unittest.TestCase):
+    def test_identity_context_fails_closed_when_user_missing(self) -> None:
+        with self.assertRaises(Unauthenticated):
+            FakeIdentityContext().current_user()
+
+    def test_identity_context_returns_explicit_test_principal(self) -> None:
+        principal = UserPrincipal(ref("user-001"), "test-assurance")
+        self.assertEqual(FakeIdentityContext(user=principal).current_user(), principal)
+
+    def test_membership_list_is_scoped_to_owning_user(self) -> None:
+        fake = FakeMembershipContext()
+        fake.add(MembershipSummary(
+            ref("membership-001"), ref("user-001"), ref("org-001"),
+            ref("branch-001"), "active", ("Display only",),
+        ))
+        self.assertEqual(len(fake.list_for_user("user-001")), 1)
+        self.assertEqual(fake.list_for_user("user-002"), ())
+
+    def test_membership_resolution_rejects_another_users_membership(self) -> None:
+        fake = FakeMembershipContext()
+        fake.add(MembershipSummary(
+            ref("membership-001"), ref("user-001"), ref("org-001"),
+            ref("branch-001"), "active",
+        ))
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.resolve_active("user-002", "membership-001")
+
+    def test_inactive_membership_cannot_be_resolved_as_active(self) -> None:
+        fake = FakeMembershipContext()
+        fake.add(MembershipSummary(
+            ref("membership-001"), ref("user-001"), ref("org-001"),
+            ref("branch-001"), "suspended",
+        ))
+        with self.assertRaises(Forbidden):
+            fake.resolve_active("user-001", "membership-001")
+
+    def test_membership_scope_rejects_cross_organization_or_branch(self) -> None:
+        fake = FakeMembershipContext()
+        fake.add(MembershipSummary(
+            ref("membership-001"), ref("user-001"), ref("org-001"),
+            ref("branch-001"), "active",
+        ))
+        context = fake.resolve_active("user-001", "membership-001")
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.assert_scope(context, ResourceScope(ref("org-002"), ref("branch-001")))
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.assert_scope(context, ResourceScope(ref("org-001"), ref("branch-002")))
+
+
+class SecurityBoundaryFakeTests(unittest.TestCase):
+    def test_authorization_fails_closed_when_policy_is_not_configured(self) -> None:
+        fake = FakeAuthorization()
+        with self.assertRaises(PolicyUnavailable):
+            fake.require(
+                UserPrincipal(ref("user-001"), "test"),
+                "attendance.devices.manage",
+                ResourceScope(ref("org-001")),
+            )
+
+    def test_unknown_permission_is_denied_under_explicit_policy(self) -> None:
+        fake = FakeAuthorization()
+        fake.configure(
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", None)})},
+        )
+        with self.assertRaises(Forbidden):
+            fake.require(
+                UserPrincipal(ref("user-001"), "test"),
+                "unregistered.permission",
+                ResourceScope(ref("org-001")),
+            )
+
+    def test_authorization_grant_is_bound_to_its_explicit_tenant_scope(self) -> None:
+        fake = FakeAuthorization()
+        fake.configure(
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", "branch-001")})},
+        )
+        principal = UserPrincipal(ref("user-001"), "test")
+        fake.require(
+            principal, "profile.read",
+            ResourceScope(ref("org-001"), ref("branch-001")),
+        )
+        with self.assertRaises(Forbidden):
+            fake.require(
+                principal, "profile.read",
+                ResourceScope(ref("org-002"), ref("branch-001")),
+            )
+
+    def test_delegation_fails_closed_when_delegation_policy_is_not_configured(self) -> None:
+        fake = FakeAuthorization()
+        fake.configure(
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", None)})},
+        )
+        with self.assertRaises(PolicyUnavailable):
+            fake.can_delegate(
+                UserPrincipal(ref("user-001"), "test"),
+                frozenset({"profile.read"}),
+                ResourceScope(ref("org-001")),
+            )
+
+    def test_delegation_cannot_exceed_grantor_ceiling(self) -> None:
+        fake = FakeAuthorization()
+        fake.configure(
+            {"user-001": frozenset({"profile.read", "profile.update"})},
+            {"user-001": frozenset({"profile.read"})},
+            scopes={"user-001": frozenset({("org-001", "branch-001")})},
+            delegation_scopes={"user-001": frozenset({("org-001", "branch-001")})},
+        )
+        with self.assertRaises(Forbidden):
+            fake.can_delegate(
+                UserPrincipal(ref("user-001"), "test"),
+                frozenset({"profile.read", "attendance.devices.manage"}),
+                ResourceScope(ref("org-001"), ref("branch-001")),
+            )
+
+    def test_password_fake_is_explicitly_test_only_and_never_verifies_wrong_value(self) -> None:
+        fake = FakePasswordHasher()
+        encoded = fake.hash("synthetic-password")
+        self.assertTrue(encoded.value.startswith("TEST_ONLY_"))
+        self.assertTrue(fake.verify("synthetic-password", encoded))
+        self.assertFalse(fake.verify("different-password", encoded))
+        self.assertFalse(fake.needs_rehash(encoded))
+        self.assertTrue(fake.needs_rehash(type(encoded)("not-issued-by-this-fake")))
+
+    def test_contact_challenge_is_bound_to_user_channel_and_purpose(self) -> None:
+        fake = FakeContactVerification()
+        challenge = fake.issue("user-001", "phone", "student-onboarding")
+        proof = fake.proof_for_test(challenge.challenge_id.value)
+        with self.assertRaises(ChallengeInvalid):
+            fake.verify(
+                challenge.challenge_id.value, proof, "user-002", "phone", "student-onboarding"
+            )
+        result = fake.verify(
+            challenge.challenge_id.value, proof, "user-001", "phone", "student-onboarding"
+        )
+        self.assertTrue(result.verified)
+
+    def test_contact_challenge_is_one_time_and_expiry_is_explicit_in_test(self) -> None:
+        fake = FakeContactVerification()
+        challenge = fake.issue("user-001", "email", "contact-change")
+        proof = fake.proof_for_test(challenge.challenge_id.value)
+        fake.verify(challenge.challenge_id.value, proof, "user-001", "email", "contact-change")
+        with self.assertRaises(ChallengeInvalid):
+            fake.verify(challenge.challenge_id.value, proof, "user-001", "email", "contact-change")
+
+        expired = fake.issue("user-001", "email", "recovery")
+        expired_proof = fake.proof_for_test(expired.challenge_id.value)
+        fake.expire_for_test(expired.challenge_id.value)
+        with self.assertRaises(ChallengeExpired):
+            fake.verify(expired.challenge_id.value, expired_proof, "user-001", "email", "recovery")
+
+    def test_mfa_challenge_is_bound_and_single_use(self) -> None:
+        fake = FakeMfaVerifier()
+        challenge = fake.begin("user-001", "authentication", "test")
+        proof = fake.proof_for_test(challenge.challenge_id.value)
+        with self.assertRaises(ChallengeInvalid):
+            fake.verify(challenge.challenge_id.value, proof, "user-002", "authentication")
+        result = fake.verify(challenge.challenge_id.value, proof, "user-001", "authentication")
+        self.assertTrue(result.verified)
+        with self.assertRaises(ChallengeInvalid):
+            fake.verify(challenge.challenge_id.value, proof, "user-001", "authentication")
+
+    def test_session_listing_and_revocation_are_owner_scoped(self) -> None:
+        fake = FakeSessionStore()
+        own = fake.create("user-001", "test")
+        other = fake.create("user-002", "test")
+        self.assertEqual(len(fake.list_active("user-001")), 1)
+        with self.assertRaises(Forbidden):
+            fake.revoke("user-001", other.session_id.value)
+        self.assertIsNotNone(fake.get_current(own.session_id.value))
+        self.assertTrue(fake.revoke("user-001", own.session_id.value).consumed)
+        self.assertIsNone(fake.get_current(own.session_id.value))
+
+    def test_session_revoke_all_can_preserve_explicit_current_session(self) -> None:
+        fake = FakeSessionStore()
+        first = fake.create("user-001", "test")
+        second = fake.create("user-001", "test")
+        fake.revoke_all("user-001", except_session_id=second.session_id.value)
+        self.assertIsNone(fake.get_current(first.session_id.value))
+        self.assertIsNotNone(fake.get_current(second.session_id.value))
+
+    def test_invitation_is_single_use_and_bound_to_invitee(self) -> None:
+        fake = FakeInvitationTokens()
+        issued = fake.issue({"email": "person@example.test", "scope": "branch-01"})
+        mismatch = fake.validate(issued.secret, {"email": "other@example.test"})
+        self.assertFalse(mismatch.valid)
+        valid = fake.validate(issued.secret, {"email": "person@example.test"})
+        self.assertTrue(valid.valid)
+        fake.consume(issued.secret, "user-001")
+        self.assertEqual(
+            fake.validate(issued.secret, {"email": "person@example.test"}).reason_code,
+            "CONSUMED",
+        )
+
+    def test_invitation_cannot_be_consumed_before_invitee_validation(self) -> None:
+        fake = FakeInvitationTokens()
+        issued = fake.issue({"email": "person@example.test"})
+        with self.assertRaises(ChallengeInvalid):
+            fake.consume(issued.secret, "user-001")
+
+    def test_invitation_expiry_and_revocation_are_explicit_test_states(self) -> None:
+        fake = FakeInvitationTokens()
+        issued = fake.issue({"email": "person@example.test"})
+        fake.expire_for_test(issued.secret)
+        self.assertEqual(fake.validate(issued.secret, {}).reason_code, "EXPIRED")
+        another = fake.issue({"email": "person@example.test"})
+        fake.revoke(another.invitation_id.value, UserPrincipal(ref("admin-001"), "test"))
+        self.assertEqual(fake.validate(another.secret, {}).reason_code, "REVOKED")
+
+    def test_registration_is_pending_until_explicit_decision(self) -> None:
+        fake = FakeRegistrationReview()
+        request = fake.submit(RegistrationSubmission(ref("user-001"), ref("org-001")))
+        pending = fake.get_pending(
+            request.request_id.value, ResourceScope(ref("org-001"))
+        )
+        self.assertEqual(pending.status, "pending")
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.get_pending(request.request_id.value, ResourceScope(ref("org-002")))
+
+    def test_registration_rejection_requires_reason_and_is_not_repeatable(self) -> None:
+        fake = FakeRegistrationReview()
+        request = fake.submit(RegistrationSubmission(ref("user-001"), ref("org-001")))
+        with self.assertRaises(ValidationFailed):
+            fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "reject", "  ")
+        result = fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "reject", "Not eligible")
+        self.assertEqual(result.status, "rejected")
+        with self.assertRaises(Conflict):
+            fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "approve", "later")
+
+    def test_audit_fake_rejects_sensitive_metadata_keys(self) -> None:
+        fake = FakeAuditWriter()
+        event = AuditEvent(
+            action="profile.updated",
+            actor_id=ref("user-001"),
+            resource_type="user",
+            resource_id=ref("user-001"),
+            occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            metadata={"password": "must-not-be-recorded"},
+        )
+        with self.assertRaises(ValidationFailed):
+            fake.append(event)
+        self.assertEqual(fake.events, [])
+
+    def test_audit_fake_accepts_safe_metadata(self) -> None:
+        fake = FakeAuditWriter()
+        event = AuditEvent(
+            action="membership.reviewed",
+            actor_id=ref("reviewer-001"),
+            resource_type="registration",
+            resource_id=ref("registration-001"),
+            occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            metadata={"decision": "rejected", "reason_code": "ineligible"},
+        )
+        fake.append(event)
+        self.assertEqual(len(fake.events), 1)
+
+    def test_rate_limit_policy_fails_closed_when_not_configured(self) -> None:
+        fake = FakeRateLimitPolicy()
+        with self.assertRaises(PolicyUnavailable):
+            fake.check("user-001", "sign-in", {})
+
+    def test_rate_limit_policy_uses_only_explicit_test_decisions(self) -> None:
+        fake = FakeRateLimitPolicy()
+        fake.configure("user-001", "sign-in", RateLimitDecision(allowed=False, retry_after_seconds=10))
+        with self.assertRaises(RateLimited):
+            fake.check("user-001", "sign-in", {})
+        fake.configure("user-002", "sign-in", RateLimitDecision(allowed=True))
+        self.assertTrue(fake.check("user-002", "sign-in", {}).allowed)
+        fake.record_failure("user-002", "sign-in", {"source": "test"})
+        self.assertEqual(len(fake.failures), 1)
+
+    def test_unit_of_work_rolls_back_uncommitted_state(self) -> None:
+        state: dict[str, object] = {"existing": 1}
+        with FakeUnitOfWork(state) as uow:
+            uow.state["new"] = 2
+        self.assertEqual(state, {"existing": 1})
+
+    def test_unit_of_work_rolls_back_on_exception(self) -> None:
+        state: dict[str, object] = {"existing": 1}
+        with self.assertRaises(RuntimeError):
+            with FakeUnitOfWork(state) as uow:
+                uow.state["new"] = 2
+                raise RuntimeError("synthetic failure")
+        self.assertEqual(state, {"existing": 1})
+
+    def test_unit_of_work_commit_preserves_state(self) -> None:
+        state: dict[str, object] = {}
+        with FakeUnitOfWork(state) as uow:
+            uow.state["committed"] = True
+            uow.commit()
+        self.assertEqual(state, {"committed": True})
+
+    def test_csrf_policy_fails_closed_when_unconfigured_and_rejects_mismatch(self) -> None:
+        fake = FakeCsrfPolicy()
+        with self.assertRaises(PolicyUnavailable):
+            fake.validate("session-001", "token", "https://app.example.test")
+        fake.configure("session-001", "test-token", "https://app.example.test")
+        fake.validate("session-001", "test-token", "https://app.example.test")
+        with self.assertRaises(Forbidden):
+            fake.validate("session-001", "wrong-token", "https://app.example.test")
+        with self.assertRaises(Forbidden):
+            fake.validate("session-001", "test-token", "https://evil.example.test")
+
+
+class PortShapeTests(unittest.TestCase):
+    def test_test_fakes_structurally_implement_all_thirteen_ports(self) -> None:
+        fixtures = [
+            (FakeIdentityContext(), IdentityContextPort),
+            (FakeMembershipContext(), MembershipContextPort),
+            (FakeAuthorization(), AuthorizationPort),
+            (FakePasswordHasher(), PasswordHasherPort),
+            (FakeContactVerification(), ContactVerificationPort),
+            (FakeMfaVerifier(), MfaVerifierPort),
+            (FakeSessionStore(), SessionStorePort),
+            (FakeInvitationTokens(), InvitationTokenPort),
+            (FakeRegistrationReview(), RegistrationReviewPort),
+            (FakeAuditWriter(), AuditWriterPort),
+            (FakeRateLimitPolicy(), RateLimitPolicyPort),
+            (FakeUnitOfWork(), UnitOfWorkPort),
+            (FakeCsrfPolicy(), CsrfPolicyPort),
+        ]
+        for fake, protocol in fixtures:
+            with self.subTest(port=protocol.__name__):
+                self.assertIsInstance(fake, protocol)
+
+
+if __name__ == "__main__":
+    unittest.main()

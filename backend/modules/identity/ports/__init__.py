@@ -1,0 +1,1 @@
+"""Identity service ports (protocols only; no production adapters)."""

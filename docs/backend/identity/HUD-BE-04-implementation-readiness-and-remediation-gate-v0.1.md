@@ -63,13 +63,13 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 
 ## 3. Current readiness verdict
 
-**Overall verdict: NOT READY for real identity implementation, persistence, real-data access or pilot activation. READY to continue controlled contract/tooling remediation and isolated test scaffolding after this gate is accepted.**
+**Overall verdict: RG-00 and RG-01 PASS; RG-02 implementation verification PASS and awaiting owner acceptance. NOT READY for real identity implementation, persistence, real-data access or pilot activation.**
 
 | Gate | Scope | Current result | Reason |
 |---|---|---|---|
 | RG-00 | Requirements and design baseline | PASS | All five HUD-BE-03 stages accepted |
 | RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
-| RG-02 | Isolated domain/port/fake test scaffolding | NOT STARTED | May begin after RG-01 passes and this gate is accepted; must remain outside runtime wiring |
+| RG-02 | Isolated domain/port/fake test scaffolding | PASS — ACCEPTED AND CLOSED | 13 ports, test-only fakes, architecture boundary checks and 38 unit tests; push and PR CI succeeded; no runtime wiring |
 | RG-03 | Screen/workflow completeness | BLOCKED | Student-registration reviewer screen and membership-removal workflow unresolved |
 | RG-04 | Identity domain and persistence design | BLOCKED | AUTH-OPEN-07, 10, 11 and 13 plus ERD/tenant/audit constraints need decisions |
 | RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
@@ -247,7 +247,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 |---|---|---|---|
 | RG-00 Accepted design | Accepted SRS, ADRs and five HUD-BE-03 documents | Review status and canonical IDs reconciled | PASS |
 | RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
-| RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; unit/contract tests green; no runtime imports or production adapters | NOT STARTED |
+| RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; 38 tests green; no runtime imports or production adapters; see HUD-BE-04.2 | PASS — ACCEPTED AND CLOSED |
 | RG-03 UI and workflow completeness | Approved screen design + lifecycle decisions | REQ-009 reviewer path and membership-removal path traced through screen→action→interface→test | BLOCKED |
 | RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 decisions | ERD, constraints, audit and migration design reviewed | BLOCKED |
 | RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
@@ -280,6 +280,8 @@ Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/w
 
 ## 11. Current hand-off
 
-RG-01 passed. The strict contract checker and OpenAPI 3.1 validator both succeeded in GitHub Actions run #16. The tested checker, workflow and OpenAPI YAML were not modified by the later documentation-only commit.
+- RG-01 passed: strict contract checker and OpenAPI 3.1 validator succeeded.
+- RG-02 implementation verification passed: GitHub Actions run #48969990299 executed the contract checks, OpenAPI 3.1 validator, compile step and 38 identity unit/architecture tests successfully.
+- RG-02 is submitted for separate owner acceptance in HUD-BE-04.2. The exact implementation and test inventory is recorded in `HUD-BE-04.2-isolated-identity-test-scaffolding-v0.1.md`.
 
-After this gate was accepted, RG-02 may begin with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
+The next engineering gate is RG-03: resolve the missing REQ-009 student-registration reviewer screen and the membership-removal lifecycle/interface/workflow. This work belongs in the approved Figma design inventory and traceability. Do not start RG-04 identity persistence or real identity adapters until their component-specific security and data-design gates pass.

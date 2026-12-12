@@ -1,0 +1,1 @@
+"""Pure identity-domain types; no framework or infrastructure imports."""

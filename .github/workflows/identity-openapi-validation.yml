@@ -1,4 +1,4 @@
-name: Identity OpenAPI Contract Validation
+name: Identity Contract and Foundation Tests
 
 on:
   push:
@@ -8,6 +8,9 @@ on:
       - "docs/backend/identity/**/*.yaml"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
+      - "backend/modules/identity/**"
+      - "tests/identity/**"
+      - "tests/__init__.py"
   pull_request:
     branches:
       - main
@@ -17,6 +20,9 @@ on:
       - "docs/backend/identity/**/*.yaml"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
+      - "backend/modules/identity/**"
+      - "tests/identity/**"
+      - "tests/__init__.py"
 
 permissions:
   contents: read
@@ -41,3 +47,7 @@ jobs:
         run: python .github/scripts/validate_identity_openapi_contract.py
       - name: Validate OpenAPI 3.1 document
         run: openapi-spec-validator docs/backend/identity/hudoorak-identity-v1.openapi.yaml
+      - name: Compile identity module and tests
+        run: python -m compileall -q backend/modules/identity tests/identity
+      - name: Run identity foundation unit tests
+        run: python -m unittest discover -s tests -p "test_identity_*.py" -t . -v
