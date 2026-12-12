@@ -1,0 +1,38 @@
+name: Identity OpenAPI Contract Validation
+
+on:
+  push:
+    branches:
+      - feature/hudoorak-identity-foundation-spec
+    paths:
+      - "docs/backend/identity/**/*.yaml"
+      - ".github/workflows/identity-openapi-validation.yml"
+  pull_request:
+    branches:
+      - main
+      - feature/hudoorak-gate-attendance-core
+    paths:
+      - "docs/backend/identity/**/*.yaml"
+      - ".github/workflows/identity-openapi-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: identity-openapi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install OpenAPI validator
+        run: python -m pip install "openapi-spec-validator>=0.7,<1"
+      - name: Validate OpenAPI 3.1 document
+        run: openapi-spec-validator docs/backend/identity/hudoorak-identity-v1.openapi.yaml
