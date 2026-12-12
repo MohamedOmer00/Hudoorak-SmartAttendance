@@ -37,6 +37,7 @@ from backend.modules.identity.domain.value_objects import (
     PasswordHash,
     RateLimitDecision,
     RegistrationDecision,
+    RegistrationSubmission,
     ResourceScope,
     SessionDescriptor,
     SessionPrincipal,
@@ -437,13 +438,13 @@ class FakeInvitationTokens:
         self._records[reference]["accepted_by"] = user_id
         return ConsumeOutcome(consumed=True)
 
-    def revoke(self, invitation_id: str, actor_id: str) -> None:
+    def revoke(self, invitation_id: str, actor: UserPrincipal) -> None:
         for record in self._records.values():
             if record["invitation_id"] == invitation_id:
                 if record["consumed"]:
                     raise Conflict("A consumed invitation cannot be revoked in this fake.")
                 record["revoked"] = True
-                record["revoked_by"] = actor_id
+                record["revoked_by"] = actor.user_id.value
                 return
         raise NotFoundOrOutOfScope("Invitation is not visible.")
 
@@ -462,12 +463,12 @@ class FakeRegistrationReview:
         self._requests: dict[str, StudentRegistrationRequest] = {}
         self.decisions: list[RegistrationDecision] = []
 
-    def submit(self, user_id: str, organization_id: str) -> StudentRegistrationRequest:
+    def submit(self, request: RegistrationSubmission) -> StudentRegistrationRequest:
         self._sequence += 1
         request = StudentRegistrationRequest(
             request_id=_make_ref(f"test-registration-{self._sequence:04d}"),
-            user_id=_make_ref(user_id),
-            organization_id=_make_ref(organization_id),
+            user_id=request.user_id,
+            organization_id=request.organization_id,
             status="pending",
         )
         self._requests[request.request_id.value] = request
@@ -500,7 +501,7 @@ class FakeRegistrationReview:
         self._requests[request_id] = replace(request, status=status)
         result = RegistrationDecision(
             request_id=request.request_id,
-            reviewer_id=_make_ref(reviewer_id),
+            reviewer_id=reviewer.user_id,
             decision=normalized,
             status=status,
         )
