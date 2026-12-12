@@ -16,6 +16,7 @@ on:
     paths:
       - "docs/backend/identity/**/*.yaml"
       - ".github/workflows/identity-openapi-validation.yml"
+      - ".github/scripts/**"
 
 permissions:
   contents: read
