@@ -17,7 +17,12 @@ from backend.models import (
 )
 from backend.models.audit_event import AuditEvent
 from backend.models.gate_attendance import GateAttendanceEvent, GateAttendanceState
-from backend.modules.attendance.api import get_gate_event_service, router
+from backend.modules.attendance.api import (
+    AttendanceAdminPrincipal,
+    admin_router,
+    get_gate_event_service,
+    router,
+)
 from backend.modules.attendance.application.device_provisioning import (
     DeviceProvisioningError,
     create_attendance_point,
@@ -131,6 +136,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
         )
         self.app = FastAPI()
         self.app.include_router(router)
+        self.app.include_router(admin_router)
         self.app.dependency_overrides[get_gate_event_service] = lambda: self.service
         self.client = TestClient(self.app)
 
@@ -334,6 +340,75 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
         self.assertEqual(response.json()["accepted"], 1)
         self.assertEqual(response.json()["rejected"], 1)
         self.assertEqual(response.json()["items"][1]["http_status"], 409)
+
+    def test_device_administration_routes_fail_closed_without_identity_provider(self):
+        response = self.client.post(
+            "/api/v1/admin/attendance/points",
+            json={"code": "UNAUTHORIZED", "name": "Must not be created"},
+        )
+        self.assertEqual(response.status_code, 503)
+
+    def test_admin_api_creates_point_issues_rotates_and_revokes_device(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="integration-admin",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({
+                "attendance.points.manage",
+                "attendance.devices.manage",
+            }),
+        )
+        point_response = self.client.post(
+            "/api/v1/admin/attendance/points",
+            json={"code": f"API-{self.suffix}", "name": "API Side Gate"},
+        )
+        self.assertEqual(point_response.status_code, 200, point_response.text)
+        point_id = point_response.json()["attendance_point_id"]
+
+        issue_response = self.client.post(
+            "/api/v1/admin/attendance/devices",
+            json={
+                "attendance_point_id": point_id,
+                "allows_entry": True,
+                "allows_exit": False,
+            },
+        )
+        self.assertEqual(issue_response.status_code, 200, issue_response.text)
+        issued = issue_response.json()
+        self.assertTrue(issued["token"].startswith("hud_dev_"))
+        principal = self.authenticator.authenticate(
+            _auth_request(issued["device_id"], issued["token"])
+        )
+        self.assertEqual(principal.allowed_event_types, frozenset({GateEventType.ENTRY}))
+
+        rotated_response = self.client.post(
+            f"/api/v1/admin/attendance/devices/{issued['device_id']}:rotate"
+        )
+        self.assertEqual(rotated_response.status_code, 200, rotated_response.text)
+        rotated = rotated_response.json()
+        with self.assertRaises(DeviceAuthenticationError):
+            self.authenticator.authenticate(_auth_request(issued["device_id"], issued["token"]))
+        self.authenticator.authenticate(_auth_request(issued["device_id"], rotated["token"]))
+
+        revoked_response = self.client.post(
+            f"/api/v1/admin/attendance/devices/{issued['device_id']}:revoke"
+        )
+        self.assertEqual(revoked_response.status_code, 200, revoked_response.text)
+        with self.assertRaises(DeviceAuthenticationError):
+            self.authenticator.authenticate(_auth_request(issued["device_id"], rotated["token"]))
+
+    def test_admin_api_enforces_explicit_permission(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="limited-admin",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset(),
+        )
+        response = self.client.post(
+            "/api/v1/admin/attendance/points",
+            json={"code": "DENIED", "name": "Permission denied"},
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_batch_limit_is_enforced(self):
         events = [self.payload(sequence=i + 1) for i in range(101)]
