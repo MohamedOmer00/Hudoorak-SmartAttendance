@@ -13,7 +13,8 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
 
 from backend.models import (
-    AttendanceDevice, AttendancePoint, Branch, GateAttendanceManualEvent, Organization, Student,
+    AttendanceDevice, AttendancePoint, Branch, GateAttendanceCorrection,
+    GateAttendanceManualEvent, Organization, Student,
 )
 from backend.models.audit_event import AuditEvent
 from backend.models.gate_attendance import GateAttendanceEvent, GateAttendanceState
@@ -155,6 +156,11 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
             connection.execute(
                 delete(AttendancePoint).where(
                     AttendancePoint.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(GateAttendanceCorrection).where(
+                    GateAttendanceCorrection.organization_id == self.organization_id
                 )
             )
             connection.execute(
@@ -530,6 +536,98 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
             self.assertIsNone(state.last_event_id)
             self.assertEqual(count, 2)
             self.assertEqual(audit_count, 2)
+
+    def test_gate_state_correction_is_append_only_audited_and_idempotent(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="attendance-corrector",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({
+                "attendance.gate.manual",
+                "attendance.gate.correct",
+            }),
+        )
+        manual = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "UNIVERSITY_CARD",
+                "reason": "Student card matched; recording manual gate entry.",
+            },
+        )
+        self.assertEqual(manual.status_code, 200, manual.text)
+
+        correction = {
+            "correction_id": str(uuid4()),
+            "student_id": str(self.student_id),
+            "corrected_state": "OUTSIDE",
+            "reason": "Supervisor confirmed the entry was recorded in error.",
+        }
+        first = self.client.post(
+            "/api/v1/admin/attendance/gate-state:correct",
+            json=correction,
+        )
+        replay = self.client.post(
+            "/api/v1/admin/attendance/gate-state:correct",
+            json=correction,
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertEqual(first.json()["previous_state"], "INSIDE")
+        self.assertEqual(first.json()["corrected_state"], "OUTSIDE")
+        self.assertTrue(replay.json()["replayed"])
+
+        with self.SessionFactory() as session:
+            state = session.get(
+                GateAttendanceState,
+                (self.organization_id, self.branch_id, self.student_id),
+            )
+            rows = session.scalars(
+                select(GateAttendanceCorrection).where(
+                    GateAttendanceCorrection.organization_id == self.organization_id
+                )
+            ).all()
+            self.assertEqual(state.state, "OUTSIDE")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0].actor_id, "attendance-corrector")
+
+    def test_gate_state_correction_requires_permission_and_reason(self):
+        no_permission_actor = AttendanceAdminPrincipal(
+            user_id="limited-staff",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset(),
+        )
+        self.app.state.attendance_admin_authorizer = lambda request: no_permission_actor
+        denied = self.client.post(
+            "/api/v1/admin/attendance/gate-state:correct",
+            json={
+                "correction_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "corrected_state": "INSIDE",
+                "reason": "Authorized correction required.",
+            },
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="attendance-corrector",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({"attendance.gate.correct"}),
+        )
+        missing_reason = self.client.post(
+            "/api/v1/admin/attendance/gate-state:correct",
+            json={
+                "correction_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "corrected_state": "INSIDE",
+                "reason": "",
+            },
+        )
+        self.assertEqual(missing_reason.status_code, 422)
 
     def test_admin_api_enforces_explicit_permission(self):
         self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(

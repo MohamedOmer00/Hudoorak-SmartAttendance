@@ -10,6 +10,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from backend.modules.attendance.application.gate_state_correction import (
+    CorrectGateStateCommand,
+    correct_gate_state,
+)
 from backend.modules.attendance.application.manual_gate_attendance import (
     ManualGateEventCommand,
     record_manual_gate_event,
@@ -82,6 +86,23 @@ class AttendanceDeviceCredentialOutput(BaseModel):
     token: str
     credential_version: int
     token_delivery: Literal["one_time"] = "one_time"
+
+
+class CorrectGateStateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    correction_id: str = Field(min_length=1, max_length=64)
+    student_id: str = Field(min_length=1, max_length=64)
+    corrected_state: Literal["INSIDE", "OUTSIDE"]
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class CorrectGateStateOutput(BaseModel):
+    correction_id: str
+    student_id: str
+    previous_state: str
+    corrected_state: str
+    created_at: datetime
+    replayed: bool
 
 
 class ManualGateEventInput(BaseModel):
@@ -414,6 +435,54 @@ def sync_gate_events(
         rejected=sum(item.outcome == "rejected" for item in items),
         items=items,
     )
+
+
+@admin_router.post(
+    "/gate-state:correct",
+    response_model=CorrectGateStateOutput,
+    openapi_extra={"x-authz": "attendance.gate.correct; authenticated staff and institution/branch scope from trusted auth context"},
+)
+def correct_gate_state_api(
+    payload: CorrectGateStateInput,
+    actor: AttendanceAdminPrincipal = Depends(
+        _require_admin_permission("attendance.gate.correct")
+    ),
+):
+    command = CorrectGateStateCommand(
+        correction_id=payload.correction_id,
+        student_id=payload.student_id,
+        corrected_state=payload.corrected_state,
+        reason=payload.reason,
+    )
+    try:
+        result = correct_gate_state(
+            SessionLocal,
+            command=command,
+            actor_id=actor.user_id,
+            organization_id=actor.organization_id,
+            branch_id=actor.branch_id,
+        )
+        return CorrectGateStateOutput(
+            correction_id=result.correction_id,
+            student_id=result.student_id,
+            previous_state=result.previous_state.value,
+            corrected_state=result.corrected_state.value,
+            created_at=result.created_at,
+            replayed=result.replayed,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Attendance storage is temporarily unavailable.",
+        ) from exc
 
 
 @admin_router.post(
