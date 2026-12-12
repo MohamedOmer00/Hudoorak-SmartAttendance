@@ -112,7 +112,7 @@ The route catalogue does not imply that these endpoints or screens have been imp
 - All text and shape content remains editable in Figma.
 - The Figma version was saved as “HUD-03.20 Institution and Branch Settings”.
 
-The screens use editable native Figma nodes. The design-system search did not return matching library assets for this task; no claim is made that these new frames use imported library component instances.
+The screens use editable native Figma nodes and were subsequently refactored to reuse the file's local NavigationItem, Card, and Alert component instances. The resulting counts are 13 instances in Institution Settings, 12 in Attendance and Privacy Policies, and 12 in Branch Settings. Semantic variables are bound for canvas, header surface, and sidebar brand backgrounds. No shared component-set definitions were modified; appearance differences are scoped to the relevant instances.
 
 ## 10. Open decisions and non-goals
 
