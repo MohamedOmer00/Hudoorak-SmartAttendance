@@ -93,7 +93,7 @@ Errors use the same shape:
 | IF-AUTH-006 | REQ-006 | `POST /auth/contact-verifications`, `POST /auth/contact-verifications/{verification_id}/confirm` | Start and confirm a purpose-bound phone/email ownership challenge | Proposed; provider and challenge policy open |
 | IF-AUTH-007 | REQ-014 | `GET /me/sessions` | List only sessions owned by the current User, never their secrets | Proposed |
 | IF-AUTH-008 | REQ-015 | `DELETE /me/sessions/{session_id}`, `POST /me/sessions:revoke-others` | Revoke one owned session or all other owned sessions | Proposed; propagation policy open |
-| IF-AUTH-009 | REQ-016 | `GET /me/security`, `PUT /me/security/password`, MFA enrollment/factor operations | Account security summary, password change, and MFA/recovery management | Partial contract; MFA/recovery details open |
+| IF-AUTH-009 | REQ-016 | `GET /me/security`, password change, MFA enrollment/factor operations, `POST /me/security/recovery-codes:regenerate` | Account security summary, password change, and recovery-code rotation | Partial contract; MFA/recovery details open |
 | IF-IDENTITY-001 | REQ-007 | `POST /student-admission-claims` | Resolve and claim a preloaded admission record only after ownership proof | Proposed; eligibility/collision policy open |
 | IF-IDENTITY-002 | REQ-008 | `POST /student-registration-requests` | Submit student self-registration as pending; no active membership yet | Proposed |
 | IF-IDENTITY-003 | REQ-009 | `POST /student-registration-requests/{registration_id}/decision` | Authorized review decision for a pending student registration | API contract proposed; reviewer-screen gap remains open |
@@ -121,7 +121,7 @@ This Stage 2 catalogue records a **proposed, non-approved** operation:
 
 ### 3.2 Student registration reviewer-screen gap
 
-The API for REQ-009 is documented because the requirement already exists in the accepted SRS and Stage 1 mapping. It is not implementation-ready until the action is mapped to a newly approved reviewer screen or a formally approved existing workspace. Do not treat API design as closure of the screen gap.
+The contact-verification start/confirm operations allow either a public challenge flow or a session-bound contact-change flow; the server requires CSRF validation for the latter. The API for REQ-009 is documented because the requirement already exists in the accepted SRS and Stage 1 mapping. It is not implementation-ready until the action is mapped to a newly approved reviewer screen or a formally approved existing workspace. Do not treat API design as closure of the screen gap.
 
 ## 4. Operation-level contract rules
 
