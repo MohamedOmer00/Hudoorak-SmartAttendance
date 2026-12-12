@@ -102,7 +102,8 @@ def run_migrations_online():
             target_metadata=target_metadata,
             compare_type=True,
             render_as_batch=DATABASE_URL.startswith("sqlite"),
-            include_name=include_name
+            include_name=include_name,
+            include_schemas=True,
         )
 
         with context.begin_transaction():
