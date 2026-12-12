@@ -131,6 +131,12 @@ class ConsumeOutcome:
 
 
 @dataclass(frozen=True, slots=True)
+class RegistrationSubmission:
+    user_id: OpaqueReference
+    organization_id: OpaqueReference
+
+
+@dataclass(frozen=True, slots=True)
 class StudentRegistrationRequest:
     request_id: OpaqueReference
     user_id: OpaqueReference
