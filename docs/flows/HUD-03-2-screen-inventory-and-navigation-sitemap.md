@@ -429,3 +429,14 @@ The proposed reviewer screen addresses the visual gap for REQ-009 / IF-IDENTITY-
 The proposed membership lifecycle dialog extends the existing user/membership administration context. It displays unresolved lifecycle decisions and leaves final confirmation disabled. `IF-MEM-001` remains list/read only; `IF-MEM-002-PROPOSAL` and `proposeMembershipRemoval` remain explicitly proposed and non-executable until the lifecycle, session, authorization, audit and historical-data semantics are approved.
 
 This delta does not change the accepted HUD-03.2 route inventory, does not assign a final route URL, does not create a new canonical REQ/IF identifier, and does not authorize backend or frontend implementation. See `docs/design/HUD-03-23-rg03-student-review-and-membership-lifecycle-ui-proposal-v0.1.md` for screen-to-action-to-interface-to-test traceability and the remaining RG-03 exit blockers.
+
+## 13.1. RG-03 admission-source management screen — owner-approved direction, UI proposal
+
+Following the owner decision on 2026-12-12, the design now includes a candidate screen:
+- Admission Data Sources — Institution Admin / RTL (Figma node `86:1882`): https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7/?node-id=86-1882
+
+The screen presents the two approved source types: institution-authorized CSV/XLSX import and integration with an existing academic/admissions system. Either may be enabled separately or both may be configured concurrently. It also surfaces institution/branch scope, per-field source precedence, stable source identifiers and conflict quarantine.
+
+The frame is a **proposal**, not an accepted route or executable permission. No canonical route URL or IF identifier is assigned. The academic-system vendor/protocol, source authority by field, eligible admission statuses, stable cross-source matching key and exception authority remain open under AUTH-OPEN-10. The English LTR state, owner visual acceptance, action contracts, security mapping and UI tests remain outstanding.
+
+This is an additive proposal only. The accepted HUD-03.2 screen/route baseline and the accepted OpenAPI contract are unchanged. No backend/frontend runtime behavior is authorized.
