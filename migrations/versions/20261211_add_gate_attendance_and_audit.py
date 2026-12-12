@@ -17,6 +17,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    if bind.dialect.name != "postgresql":
+        raise RuntimeError(
+            "The gate attendance persistence migration is PostgreSQL-only. "
+            "Keep the local SQLite prototype at its existing revision."
+        )
+
     # These composite candidate keys let child rows prove tenant and branch scope.
     op.create_unique_constraint(
         "uq_branches_org_id_id", "branches", ["organization_id", "id"]
@@ -38,7 +45,7 @@ def upgrade() -> None:
         sa.Column("device_id", sa.String(length=128), nullable=False),
         sa.Column("attendance_point_id", sa.String(length=128), nullable=False),
         sa.Column("event_type", sa.String(length=10), nullable=False),
-        sa.Column("device_sequence", sa.Integer(), nullable=False),
+        sa.Column("device_sequence", sa.BigInteger(), nullable=False),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("received_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("payload_digest", sa.String(length=64), nullable=False),
@@ -57,6 +64,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "length(event_id) BETWEEN 1 AND 64",
             name="ck_gate_events_event_id_length",
+        ),
+        sa.CheckConstraint(
+            "length(payload_digest) = 64",
+            name="ck_gate_events_digest_length",
         ),
         sa.ForeignKeyConstraint(
             ["organization_id"],
@@ -191,10 +202,19 @@ def upgrade() -> None:
         ["action", "recorded_at"],
         schema="audit",
     )
+    op.create_index(
+        "ix_audit_events_target",
+        "audit_events",
+        ["target_type", "target_id"],
+        schema="audit",
+    )
 
 
 def downgrade() -> None:
     # Preserve the audit schema itself; other modules may own additional objects.
+    op.drop_index(
+        "ix_audit_events_target", table_name="audit_events", schema="audit"
+    )
     op.drop_index(
         "ix_audit_events_action_recorded", table_name="audit_events", schema="audit"
     )
