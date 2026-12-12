@@ -272,6 +272,12 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
             "CONSUMED",
         )
 
+    def test_invitation_cannot_be_consumed_before_invitee_validation(self) -> None:
+        fake = FakeInvitationTokens()
+        issued = fake.issue({"email": "person@example.test"})
+        with self.assertRaises(ChallengeInvalid):
+            fake.consume(issued.secret, "user-001")
+
     def test_invitation_expiry_and_revocation_are_explicit_test_states(self) -> None:
         fake = FakeInvitationTokens()
         issued = fake.issue({"email": "person@example.test"})
