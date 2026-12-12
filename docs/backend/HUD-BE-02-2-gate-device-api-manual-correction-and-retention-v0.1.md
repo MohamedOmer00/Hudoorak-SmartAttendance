@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Work item | HUD-BE-02.2 |
-| Version | 0.2 |
+| Version | 0.3 |
 | Status | IMPLEMENTED AND VERIFIED ON FEATURE BRANCH — not merged or deployed |
 | Branch | feature/hudoorak-gate-attendance-core |
 | Database | PostgreSQL 18 pilot schema |
@@ -73,7 +73,7 @@ Supported verification methods:
 - UNIVERSITY_CARD
 - STUDENT_NUMBER
 
-A valid request includes the student, ENTRY/EXIT, a verification method and a non-empty reason. The actor is the authenticated staff identity resolved by the administrative authorization provider. The server supplies the event timestamp. Manual events are stored separately from device events and update the locked gate-state projection in the same transaction as the manual event and audit evidence.
+A valid request includes the student, ENTRY/EXIT, a verification method and a non-empty reason. The actor is the authenticated staff identity resolved by the administrative authorization provider. The server supplies the event timestamp. Manual events are stored separately from device events and update the locked gate-state projection in the same transaction as the manual event and audit evidence. For STUDENT_NUMBER verification, the submitted number is matched to the selected student's registered student_code; the number itself is not copied into the audit metadata. For UNIVERSITY_CARD verification, the authorized staff member visually checks the card against the selected student record and records the verification method, actor and reason.
 
 ### Gate-state correction
 
@@ -132,11 +132,11 @@ The CI workflow runs:
 3. alembic check to detect ORM/schema drift.
 4. Application unit and PostgreSQL integration tests.
 
-Verified on code commit 306f03622b599f581d258d12ed4e18731df788b1. Both GitHub Actions runs succeeded:
-- Push: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48946804868
-- Pull request: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48946808905
+Verified on code commit d2c5a4700b77be99af2c8835f0bf4eb000f7dac9. Both GitHub Actions runs succeeded:
+- Push: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48947092661
+- Pull request: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48947096040
 
-The PostgreSQL 18.7 migration chain completed, Alembic reported no metadata drift, Python compilation passed, and all 47 tests passed (18 application unit tests and 29 PostgreSQL/API integration tests).
+The PostgreSQL 18.7 migration chain completed, Alembic reported no metadata drift, Python compilation passed, and all 48 tests passed (18 application unit tests and 30 PostgreSQL/API integration tests). The tests include a valid/mismatched registered student number and a required verification number when STUDENT_NUMBER is selected.
 
 No live institution data, local SQLite migration, production database or real gate device was used during these tests.
 
