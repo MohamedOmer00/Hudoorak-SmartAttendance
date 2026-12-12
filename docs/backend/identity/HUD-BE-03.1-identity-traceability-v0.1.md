@@ -96,16 +96,16 @@ The existing logical interface IDs are retained. The paths below are current scr
 | Control / port | Applies to | Required invariant |
 |---|---|---|
 | IdentityContextPort | All authenticated actions | Resolve immutable User ID and authentication assurance from a verified server-side session; never trust a User ID in the request body. |
-| MembershipContextPort | REQ-003, 007..013 and institution-scoped operations | Resolve active membership and organization/branch scope from trusted storage. |
-| AuthorizationPort | REQ-003, 009, 010, 013, 016 and all protected APIs | Use explicit approved permission keys and resource scope. Keep `x-authz: TBD` until the permission catalogue and role mappings are approved. |
+| MembershipContextPort | REQ-003, 007..013, 021, 024..025 and institution-scoped operations | Resolve active membership and organization/branch scope from trusted storage; membership deactivation must not delete the User account. |
+| AuthorizationPort | REQ-003, 009, 010, 013, 016, 021..025 and all protected APIs | Use explicit approved permission keys and resource scope. Keep `x-authz: TBD` until the permission catalogue and role mappings are approved. Role template labels do not grant permission. |
 | ContactVerificationPort | REQ-006..011, 013 | Verify phone/email ownership without logging challenge codes or revealing account existence. |
-| PasswordHasherPort | REQ-001, 005, 016 | Argon2id; minimum 12-character password; parameter calibration and rehash strategy remain open. |
+| PasswordHasherPort | REQ-001, 005, 016 | Argon2id; minimum 12 characters; reject common/known-compromised values and do not silently truncate; parameter calibration and rehash strategy remain open. |
 | MfaVerifierPort | REQ-002, 016 | Complete only a purpose-bound pending MFA challenge; protect shared secrets and recovery codes. |
 | SessionStorePort | REQ-001..003, 014..016 | Server-side revocable sessions; membership context bound to session only after validation; enforce central expiry and revocation policy. |
 | InvitationTokenPort | REQ-010..011 | Store a verifier/digest rather than a raw long-lived secret; single-use, expiring and revocable. |
 | RegistrationReviewPort | REQ-008..009 | Pending student request cannot activate membership until authorized review resolves the student record and identity ownership. |
-| AuditWriterPort | REQ-009..016 and all sensitive identity mutations | Atomic audit evidence for approval/rejection, invitation, linking, contact, password, MFA and session actions; no passwords, OTPs, MFA secrets, cookies or tokens. |
-| RateLimitPolicyPort | REQ-001..006, 010..011 | Centralized throttling/abuse controls; exact thresholds and lockout semantics remain open. |
+| AuditWriterPort | REQ-009..016, 021..025 and all sensitive identity mutations | Atomic audit evidence for approval/rejection, invitation, linking, contact, membership changes, role assignment, delegation, password, MFA and session actions; no passwords, OTPs, MFA secrets, cookies or tokens. |
+| RateLimitPolicyPort | REQ-001..006, 010..011 | Enforce anti-brute-force and rate-limit controls; exact thresholds, lockout/recovery and alert policy remain open. |
 | CsrfPolicyPort | Cookie-authenticated state-changing requests | Cookie transport must include a separately verified CSRF control; exact token pattern and same-site policy remain open. |
 
 ## 7. Open gaps and security decisions — must not be guessed
