@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Mapping
 
 from backend.modules.identity.domain.errors import (
+    ChallengeExpired,
     ChallengeInvalid,
     Conflict,
     Forbidden,
@@ -22,6 +23,7 @@ from backend.modules.identity.domain.errors import (
     ValidationFailed,
 )
 from backend.modules.identity.domain.value_objects import (
+    OpaqueReference,
     ActiveMembershipContext,
     AuditEvent,
     AuthorizationDecision,
@@ -129,7 +131,7 @@ class FakeAuthorization:
         delegable: Mapping[str, frozenset[str]] | None = None,
     ) -> None:
         self._permissions = dict(permissions)
-        self._delegable = dict(delegable) if delegable is not None else {}
+        self._delegable = dict(delegable) if delegable is not None else None
 
     def require(
         self, principal: UserPrincipal, permission_key: str, scope: ResourceScope
@@ -194,7 +196,7 @@ class FakeContactVerification:
             "consumed": False,
             "expired": False,
         }
-        return ChallengeReference.from_value(challenge_id)  # type: ignore[attr-defined]
+        return ChallengeReference(__ref(challenge_id))
 
     def proof_for_test(self, challenge_reference: str) -> str:
         record = self._records.get(challenge_reference)
@@ -220,7 +222,6 @@ class FakeContactVerification:
         if record is None:
             raise ChallengeInvalid("Challenge does not exist.")
         if record["expired"]:
-            from backend.modules.identity.domain.errors import ChallengeExpired
             raise ChallengeExpired("Challenge was expired explicitly by the test.")
         if record["consumed"]:
             raise ChallengeInvalid("Challenge has already been consumed.")
@@ -586,7 +587,5 @@ class FakeCsrfPolicy:
             raise Forbidden("CSRF test token or origin did not match.")
 
 
-def __ref(value: str):
-    # Local import keeps the fake visibly dependent on the domain's opaque type.
-    from backend.modules.identity.domain.value_objects import OpaqueReference
+def __ref(value: str) -> OpaqueReference:
     return OpaqueReference(value)
