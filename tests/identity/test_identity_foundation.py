@@ -263,7 +263,7 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
             request.request_id.value, ResourceScope(ref("org-001"))
         )
         self.assertEqual(pending.status, "pending")
-        with self.assertRaises(Conflict):
+        with self.assertRaises(NotFoundOrOutOfScope):
             fake.get_pending(request.request_id.value, ResourceScope(ref("org-002")))
 
     def test_registration_rejection_requires_reason_and_is_not_repeatable(self) -> None:
