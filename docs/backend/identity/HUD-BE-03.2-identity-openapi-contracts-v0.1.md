@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-03 — Identity and Membership Foundation |
 | Stage | 2 of 5 — Detailed API contracts |
 | Version | 0.1 |
-| Status | PROPOSED — REVIEW REQUIRED; NO PRODUCTION CODE |
+| Status | ACCEPTED — OPENAPI CONTRACT BASELINE; NO PRODUCTION CODE |
 | Parent | HUD-BE-03.1 Stage 1 traceability (accepted by project owner) |
 | Contract format | OpenAPI 3.1 |
 | API base | `/api/v1` |
@@ -275,16 +275,16 @@ Before Stage 2 can be accepted, verify:
 - Draft contract catalogue created for 21 logical interfaces.
 - Additional membership-removal endpoint recorded only as an unapproved gap proposal.
 - No identity code, database model, migration or route changed.
-- Automated OpenAPI parser/linter validation has **not yet been run** in this documentation-only pass.
-- Stage 2 remains **PROPOSED — REVIEW REQUIRED** until syntax validation and owner acceptance.
+- OpenAPI 3.1 validation workflow passed on the reviewed branch commit; latest confirmed run: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48952174473.
+- Project owner accepted Stage 2. Contract validation does not prove runtime implementation or runtime behavior.
 
-## 8. Required review decisions before Stage 3
+## 8. Acceptance record and remaining design gaps
 
-The owner review should focus on:
-1. Whether proposed resource paths and operation grouping match the accepted screens and intended product flows.
-2. Whether the proposed cursor pagination defaults (25/100) should be accepted or changed.
-3. Whether the generic contact/MFA challenge abstractions are sufficient while provider/factor decisions remain open.
-4. Whether membership removal should be represented by proposed IF-MEM-002 and what exact lifecycle behavior it should trigger.
-5. Whether REQ-009 reviewer action should receive a new Figma screen or be assigned to a formally named existing workspace.
+Stage 2 has been accepted by the project owner. The following are not silently approved by that acceptance and remain tracked in HUD-BE-03.5/HUD-BE-04:
+1. The operation grouping and contract details are the accepted design baseline; any later incompatible changes require versioned review.
+2. Cursor pagination remains at the documented proposed bounds (default 25, max 100) as an accepted contract convention; production implementation must enforce the contract and tests.
+3. MFA/contact challenge abstractions are accepted as boundary contracts only; real factors, providers, expiry and retry policies remain open.
+4. Membership removal remains a separate proposed IF-MEM-002 operation; its lifecycle, user/session effects and UI require explicit design.
+5. REQ-009 student-registration review still needs a dedicated or formally mapped reviewer screen.
 
-Stage 3 must not begin until this Stage 2 contract baseline is accepted. Stage 4 production skeleton work must not begin merely because the YAML exists.
+The accepted OpenAPI document is a contract, not an implemented API, authorization policy, security configuration or runtime test result.
