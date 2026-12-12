@@ -13,7 +13,7 @@
 
 ## 1. Purpose and boundary
 
-This document closes the first identity-workstream deliverable only: trace the approved identity/account/membership actions to their canonical requirements, designed screens or identified screen gaps, logical backend interface IDs, and server-side business invariants.
+This document covers Stage 1 for the identity and membership foundation: trace authentication, onboarding, profile, session, membership and access-control actions to canonical requirements, designed screens or explicit gaps, existing logical interface IDs, and server-side invariants.
 
 It does not approve endpoint paths or request/response schemas, data types, cryptographic/session details, a permission matrix, or role-to-permission mappings. Those belong to later design stages and remain subject to their own review gates.
 
@@ -43,13 +43,13 @@ The HUD-03.18 role-permission matrix is explicitly Draft and non-operational. Ro
 8. A preloaded student admission record may be linked to an existing or new unified User only after ownership verification.
 9. Student self-registration remains pending until authorized institutional review.
 10. Existing accounts are not merged based on similar names, student numbers alone, or fuzzy matching. Account linking requires proof of ownership and an auditable decision.
-11. Passwords use Argon2id and the approved minimum password length is 12 characters. Passwords and verification codes are never logged or included in audit metadata.
-12. MFA must be completed before a final authenticated session is established whenever the applicable account security policy requires it.
+11. Passwords use Argon2id, require at least 12 characters, reject common/known-compromised passwords, and must not be silently truncated. Passwords and verification codes are never logged or included in audit metadata.
+12. MFA is required for institution/platform managers and sensitive operations under the approved security baseline. A final protected session is not established until required MFA succeeds. Any additional account categories, factor/recovery specifics and challenge policy remain open.
 13. Session listing/revocation is restricted to the authenticated account owner.
 14. Contact changes require verification of the new contact channel.
 15. Platform-level privileges are separate from institution/branch memberships. Platform administration does not automatically grant access to institution student or biometric data.
 
-## 4. Traceability matrix — REQ-001..REQ-016
+## 4. Traceability matrix — REQ-001..REQ-016 and REQ-021..REQ-025
 
 The existing logical interface IDs are retained. The paths below are current screen/flow route labels or provisional interface labels; final HTTP path and method decisions belong to Stage 2.
 
@@ -71,6 +71,12 @@ The existing logical interface IDs are retained. The paths below are current scr
 | REQ-014 | HUD-03.16 — list active sessions | IF-AUTH-007 ListActiveSessions | HUD-FR-AUTH-010, 013 | A User can inspect only sessions belonging to that same User; never return session secrets, cookie values, bearer tokens or MFA secrets. |
 | REQ-015 | HUD-03.16 — revoke one or other active sessions | IF-AUTH-008 RevokeSessions | HUD-FR-AUTH-011, 013; HUD-FR-AUD-001 | Revoke only sessions owned by the authenticated User; revocation must invalidate subsequent protected requests and create safe audit evidence. Propagation/cache behavior remains open. |
 | REQ-016 | HUD-03.16 — change password / manage MFA and recovery methods | IF-AUTH-009 ManageAccountSecurity | HUD-FR-AUTH-007, 008, 012, 013 | Sensitive changes require re-authentication and applicable MFA; protect authenticator secrets and recovery codes; audit the operation without logging secrets. Exact policy and session consequences remain open. |
+
+| REQ-021 | HUD-03.17 — list users and inspect a selected membership/scope | IF-MEM-001 ListAndReadMemberships | HUD-FR-AUTH-001, 002; HUD-FR-TEN-007; HUD-FR-LIFE-002 | Keep User, Membership, Role and Student separate; return only the caller's permitted institution/branch scope. Removing a membership must never delete the global User account. The existing logical interface covers list/read only; a dedicated membership-removal operation is not yet identified. |
+| REQ-022 | HUD-03.18 — read available institutional role templates | IF-RBAC-001 ListRoleTemplates | HUD-FR-SEC-006; HUD-FR-AUD-003 | Return only role templates applicable to the institution/branch scope; a role label or job title is not itself an authorization grant. |
+| REQ-023 | HUD-03.18 — review the role-to-permission matrix | IF-RBAC-002 ReadPermissionMatrix | HUD-FR-SEC-006; HUD-FR-AUD-003 | The Figma matrix is Draft only. The API may expose approved policy metadata for review, but must not treat placeholder cells as allow/deny grants or as an effective permission policy. |
+| REQ-024 | HUD-03.18 — assign an approved role/scope to an existing membership | IF-RBAC-003 AssignMembershipRole | HUD-FR-SEC-006, 026; HUD-FR-AUD-003 | Validate the target membership, role and scope against the caller's own approved authority; prevent elevation beyond grantor rights; platform-level privilege is a separate boundary. |
+| REQ-025 | HUD-03.18 — request, review, approve, list or revoke a scoped delegation | IF-RBAC-004 ManagePermissionDelegation | HUD-FR-SEC-006; HUD-FR-AUD-003 | A delegation cannot exceed the grantor's permission or scope; it does not create a role; each material action is audited. Delegable permission keys, approval rules and expiry remain open. |
 
 ## 5. Screen and workflow coverage findings
 
@@ -107,10 +113,10 @@ The existing logical interface IDs are retained. The paths below are current scr
 | ID | Open decision / gap | Interfaces affected | What must be decided before implementation |
 |---|---|---|---|
 | AUTH-OPEN-01 / SEC-TBD-01 | Session absolute lifetime, idle timeout, renewal and revocation propagation | IF-AUTH-001..009; IF-USER-001..002 | Approve session lifetime, idle behavior, renewal, password-change session handling, concurrent-session rules and revocation propagation. No TTL is assumed here. |
-| AUTH-OPEN-02 | MFA enforcement by account category/role | IF-AUTH-001, 002, 009 | Decide exactly which account categories/role contexts require MFA and how exceptions/re-enrollment are governed. |
+| AUTH-OPEN-02 | MFA enforcement by account category/role | IF-AUTH-001, 002, 009 | Retain the approved requirement for managers and sensitive operations. Decide whether any additional account categories require MFA and how exceptions, factor reset and re-enrollment are governed. |
 | AUTH-OPEN-03 | MFA factor/recovery lifecycle | IF-AUTH-002, 009 | Confirm authenticator-app protocol, enrollment confirmation, recovery-code count/format, regeneration, reset and lost-device handling. |
 | AUTH-OPEN-04 | Phone/email OTP provider and lifecycle | IF-AUTH-006, IF-IDENTITY-001..005, IF-USER-002 | Select delivery provider/fallback; approve code lifetime, attempts, resend windows, delivery failure behavior and anti-enumeration response. |
-| AUTH-OPEN-05 / SEC-TBD-11 | Rate limits, lockout and abuse thresholds | IF-AUTH-001..006, IF-IDENTITY-004..005 | Define per-IP/per-account/per-contact/device thresholds, lockout/recovery and alerting. |
+| AUTH-OPEN-05 / SEC-TBD-11 | Rate limits, lockout and abuse thresholds | IF-AUTH-001..006, IF-IDENTITY-004..005 | Implement anti-brute-force controls as required; define per-IP/per-account/per-contact/device thresholds, lockout/recovery and alerting. |
 | AUTH-OPEN-06 | Argon2id implementation parameters | IF-AUTH-001, 005, 016 | Retain Argon2id/minimum 12; benchmark memory/time/parallelism on the approved pilot host; decide rehash-on-login policy. |
 | AUTH-OPEN-07 | Phone and email normalization / uniqueness | All account and contact interfaces | Approve phone normalization and country-code handling; enforce global uniqueness without merging accounts based on names or similarity. Student email remains optional; staff/admin email and phone remain verified requirements. |
 | AUTH-OPEN-08 | Invitation expiry, resend and cancellation policy | IF-IDENTITY-004..005 | Approve expiry duration, resend limits, revocation behavior, contact delivery channel and inviter revalidation at acceptance. |
@@ -123,13 +129,13 @@ The existing logical interface IDs are retained. The paths below are current scr
 | AUTH-OPEN-15 | Account linking and contact-change notification | IF-IDENTITY-001, 005; IF-USER-002 | Define ownership proof for linking an existing account and whether old contact channels receive change notifications. Never auto-merge by a matching display name. |
 | AUTH-OPEN-16 | Password-change session consequence | IF-AUTH-009 | Decide whether all other sessions are revoked immediately, whether MFA is re-required, and what audit event confirms the action. |
 
-Existing SEC-TBD-01 and SEC-TBD-11 records remain open and authoritative; this identity workstream does not close them.
+Existing SEC-TBD-01 and SEC-TBD-11 records remain open and authoritative; this identity workstream does not close them. The approved baseline further requires MFA for managers and sensitive operations, password screening against common/known-compromised values, and no silent password truncation; only detailed implementation settings remain open.
 
 ## 8. Stage 1 completion gate
 
 | Check | Result |
 |---|---|
-| REQ-001..REQ-016 each linked to a logical interface | PASS — 16/16 |
+| REQ-001..REQ-016 and REQ-021..REQ-025 each linked to a logical interface | PASS — 21/21; membership removal is explicitly flagged as an interface gap |
 | Canonical HUD-FR IDs retained | PASS — no renaming or renumbering |
 | Designed screens cited | PASS, with REQ-009 reviewer-screen gap explicitly raised |
 | Account / membership / role / domain-record boundaries preserved | PASS |
@@ -137,11 +143,11 @@ Existing SEC-TBD-01 and SEC-TBD-11 records remain open and authoritative; this i
 | Role-permission matrix treated as operational | NO |
 | Production code or database schema changed by this work item | NO |
 
-Stage 1 is complete as an identity-specific traceability proposal. Stage 2 (detailed OpenAPI 3.1 contracts), Stage 3 (Given/When/Then and test plan), Stage 4 (ports/fakes/test-first skeleton) and Stage 5 (security deferred-decision integration) must follow their own review gates. No production identity code is authorized by this document.
+Stage 1 is complete as an identity/membership-specific traceability proposal. Stage 2 (detailed OpenAPI 3.1 contracts), Stage 3 (Given/When/Then and test plan), Stage 4 (ports/fakes/test-first skeleton) and Stage 5 (security deferred-decision integration) must follow their own review gates. No production identity code is authorized by this document.
 
 ## 9. Next required engineering order
 
-1. Review and approve this 16-action traceability mapping and resolve or formally accept the REQ-009 screen gap.
+1. Review and approve this 21-action traceability mapping, including the REQ-009 student-review screen gap and the missing membership-removal operation.
 2. Produce operation-specific OpenAPI 3.1 contracts using IF-AUTH-001..009, IF-IDENTITY-001..005 and IF-USER-001..002; preserve the existing logical IDs.
 3. Bind Given/When/Then acceptance criteria and negative/security tests to each interface.
 4. Only after the identity contract and required security decisions are approved, create persistence models, migrations, ports and production services.
