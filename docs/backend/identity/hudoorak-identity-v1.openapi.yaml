@@ -1,0 +1,1573 @@
+openapi: 3.1.0
+info:
+  title: Hudoorak Identity and Membership API
+  version: 1.0.0-draft.1
+  summary: Identity, authentication, onboarding, profile, membership and access-control contracts.
+  description: |
+    DRAFT CONTRACT ONLY. This document does not represent implemented endpoints.
+    API prefix is /api/v1. Canonical HUD-FR requirements and logical IF identifiers
+    are retained from HUD-BE-03.1. Authorization is not active while the HUD-03.18
+    permission matrix remains Draft. Security-specific placeholders are intentional.
+  contact:
+    name: Hudoorak Engineering
+servers:
+  - url: https://{host}
+    description: Proposed production base URL; host and TLS deployment remain environment configuration.
+    variables:
+      host:
+        default: api.example.invalid
+        description: Placeholder only; replace in deployment configuration.
+tags:
+  - name: Authentication
+  - name: Contact Verification
+  - name: Student Identity
+  - name: Staff Invitations
+  - name: Profile
+  - name: Sessions
+  - name: Memberships
+  - name: Authorization
+  - name: Delegations
+security: []
+paths:
+  /auth/sessions:
+    post:
+      tags: [Authentication]
+      operationId: createAuthenticationSession
+      summary: Authenticate using email or phone and password
+      x-logical-interface-id: IF-AUTH-001
+      x-requirement-ids: [REQ-001, HUD-FR-AUTH-001, HUD-FR-AUTH-002, HUD-FR-AUTH-003, HUD-FR-AUTH-006, HUD-FR-AUTH-009, HUD-FR-AUTH-013]
+      x-authentication: public
+      x-anti-enumeration: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+      responses:
+        '201':
+          description: Authentication complete; session cookie is set by the server.
+          headers:
+            Set-Cookie:
+              description: HttpOnly/Secure/SameSite session cookie. Cookie name and exact attributes remain AUTH-OPEN-14.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthenticatedSessionResult' }
+        '202':
+          description: Password accepted but required MFA is pending; no final session is established.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaRequiredResult' }
+        '401':
+          $ref: '#/components/responses/GenericAuthenticationFailure'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /auth/mfa-challenges/{challenge_id}/verify:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    post:
+      tags: [Authentication]
+      operationId: verifyMfaChallenge
+      summary: Verify the pending second-factor challenge
+      x-logical-interface-id: IF-AUTH-002
+      x-requirement-ids: [REQ-002, HUD-FR-AUTH-007, HUD-FR-AUTH-008, HUD-FR-AUTH-012]
+      x-authentication: pending-challenge
+      x-secret-handling: never-log-proof
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaVerifyRequest'
+      responses:
+        '200':
+          description: MFA succeeded and the final session is established.
+          headers:
+            Set-Cookie:
+              description: Session cookie; production cookie policy remains AUTH-OPEN-14.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthenticatedSessionResult' }
+        '400':
+          $ref: '#/components/responses/InvalidChallenge'
+        '410':
+          $ref: '#/components/responses/ExpiredChallenge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /me/memberships:
+    get:
+      tags: [Memberships]
+      operationId: listMyMemberships
+      summary: List memberships belonging to the authenticated User
+      x-logical-interface-id: IF-AUTH-003
+      x-requirement-ids: [REQ-003, HUD-FR-AUTH-002, HUD-FR-TEN-007]
+      x-authz: TBD
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: The caller's own membership choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MembershipSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/membership-context:
+    put:
+      tags: [Memberships]
+      operationId: selectMyMembershipContext
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Select and revalidate the active membership context
+      x-logical-interface-id: IF-AUTH-003
+      x-requirement-ids: [REQ-003, HUD-FR-AUTH-002, HUD-FR-TEN-007]
+      x-authz: TBD
+      x-csrf-protection: required
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [membership_id]
+              properties:
+                membership_id: { type: string, description: Opaque selector only; not proof of access. }
+      responses:
+        '200':
+          description: Active context selected after server-side validation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active_membership]
+                properties:
+                  active_membership: { $ref: '#/components/schemas/MembershipSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /auth/recovery-requests:
+    post:
+      tags: [Authentication]
+      operationId: requestPasswordRecovery
+      summary: Request account recovery without disclosing account existence
+      x-logical-interface-id: IF-AUTH-004
+      x-requirement-ids: [REQ-004, HUD-FR-AUTH-005, HUD-FR-AUTH-006]
+      x-authentication: public
+      x-anti-enumeration: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier]
+              properties:
+                identifier: { type: string, description: Email address or phone number. }
+      responses:
+        '202':
+          description: Generic response regardless of whether an eligible account exists.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string, example: If the account can be recovered, instructions will be sent. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /auth/password-resets:
+    post:
+      tags: [Authentication]
+      operationId: completePasswordRecovery
+      summary: Complete password recovery using a one-time proof
+      x-logical-interface-id: IF-AUTH-005
+      x-requirement-ids: [REQ-005, HUD-FR-AUTH-005, HUD-FR-AUTH-012]
+      x-authentication: recovery-proof
+      x-secret-handling: never-log-recovery-proof-or-password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recovery_proof, new_password]
+              properties:
+                recovery_proof: { type: string, writeOnly: true }
+                new_password: { type: string, writeOnly: true, minLength: 12, description: Must reject common/known-compromised values and must never be silently truncated. }
+      responses:
+        '200':
+          description: Password changed; session consequences follow the approved policy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [password_changed]
+                properties:
+                  password_changed: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/InvalidChallenge' }
+        '410': { $ref: '#/components/responses/ExpiredChallenge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /auth/contact-verifications:
+    post:
+      tags: [Contact Verification]
+      operationId: startContactVerification
+      parameters:
+        - $ref: '#/components/parameters/CsrfTokenWhenAuthenticated'
+      security:
+        - SessionCookie: []
+        - {}
+      summary: Start a purpose-bound phone or email ownership challenge
+      x-logical-interface-id: IF-AUTH-006
+      x-requirement-ids: [REQ-006, HUD-FR-AUTH-004]
+      x-authentication: public-or-existing-session-depending-on-purpose
+      x-csrf-protection: required-when-session-authenticated
+      x-anti-enumeration: true
+      x-secret-handling: never-log-verification-proof
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, value, purpose]
+              properties:
+                channel: { type: string, enum: [phone, email] }
+                value: { type: string }
+                purpose: { type: string, enum: [registration, contact_change, invitation_acceptance] }
+      responses:
+        '202':
+          description: Challenge initiated; delivery details are intentionally non-revealing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification_id, status]
+                properties:
+                  verification_id: { type: string }
+                  status: { type: string, enum: [pending] }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /auth/contact-verifications/{verification_id}/confirm:
+    parameters:
+      - name: verification_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Contact Verification]
+      operationId: confirmContactVerification
+      parameters:
+        - $ref: '#/components/parameters/CsrfTokenWhenAuthenticated'
+      security:
+        - SessionCookie: []
+        - {}
+      summary: Confirm ownership of a phone or email channel
+      x-logical-interface-id: IF-AUTH-006
+      x-requirement-ids: [REQ-006, HUD-FR-AUTH-004]
+      x-authentication: challenge-or-session-based-on-purpose
+      x-csrf-protection: required-when-session-authenticated
+      x-secret-handling: never-log-proof
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proof]
+              properties:
+                proof: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: Channel ownership verified for the challenge purpose.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified, purpose]
+                properties:
+                  verified: { type: boolean, const: true }
+                  purpose: { type: string }
+        '400': { $ref: '#/components/responses/InvalidChallenge' }
+        '410': { $ref: '#/components/responses/ExpiredChallenge' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/sessions:
+    get:
+      tags: [Sessions]
+      operationId: listMySessions
+      summary: List sessions owned by the authenticated User
+      x-logical-interface-id: IF-AUTH-007
+      x-requirement-ids: [REQ-014, HUD-FR-AUTH-010, HUD-FR-AUTH-013]
+      x-authz: TBD
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Safe session metadata only; no secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SessionSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/sessions/{session_id}:
+    parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Sessions]
+      operationId: revokeMySession
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Revoke one session owned by the current User
+      x-logical-interface-id: IF-AUTH-008
+      x-requirement-ids: [REQ-015, HUD-FR-AUTH-011, HUD-FR-AUTH-013]
+      x-authz: TBD
+      x-csrf-protection: required
+      security:
+        - SessionCookie: []
+      responses:
+        '204': { description: Session revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  '/me/sessions:revoke-others':
+    post:
+      tags: [Sessions]
+      operationId: revokeOtherMySessions
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Revoke all other sessions owned by the current User
+      x-logical-interface-id: IF-AUTH-008
+      x-requirement-ids: [REQ-015, HUD-FR-AUTH-011, HUD-FR-AUTH-013]
+      x-authz: TBD
+      x-csrf-protection: required
+      x-idempotency: recommended
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Other sessions revoked according to central session policy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked_count]
+                properties:
+                  revoked_count: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/security:
+    get:
+      tags: [Authentication]
+      operationId: readMySecuritySettings
+      summary: Read safe security and MFA status metadata
+      x-logical-interface-id: IF-AUTH-009
+      x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008, HUD-FR-AUTH-012, HUD-FR-AUTH-013]
+      x-authz: TBD
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Security status only; no MFA seeds or recovery codes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [password_configured, mfa_required, mfa_enabled, verified_contacts]
+                properties:
+                  password_configured: { type: boolean }
+                  mfa_required: { type: boolean }
+                  mfa_enabled: { type: boolean }
+                  verified_contacts:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, verified]
+                      properties:
+                        channel: { type: string, enum: [phone, email] }
+                        verified: { type: boolean }
+                  mfa_factors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        factor_id: { type: string }
+                        factor_type: { type: string, description: Factor catalogue remains AUTH-OPEN-03. }
+                        status: { type: string, enum: [pending, active, disabled] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/security/password:
+    put:
+      tags: [Authentication]
+      operationId: changeMyPassword
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Change the current User password
+      x-logical-interface-id: IF-AUTH-009
+      x-requirement-ids: [REQ-016, HUD-FR-AUTH-012, HUD-FR-AUTH-013]
+      x-authz: TBD
+      x-step-up-authentication: required
+      x-csrf-protection: required
+      x-secret-handling: never-log-passwords
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, writeOnly: true }
+                new_password: { type: string, writeOnly: true, minLength: 12 }
+      responses:
+        '200':
+          description: Password changed; session consequences are AUTH-OPEN-16.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [password_changed]
+                properties:
+                  password_changed: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/security/mfa-enrollments:
+    post:
+      tags: [Authentication]
+      operationId: startMfaEnrollment
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Start a pending MFA factor enrollment
+      x-logical-interface-id: IF-AUTH-009
+      x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
+      x-authz: TBD
+      x-step-up-authentication: required
+      x-contract-status: PARTIAL_FACTOR_SCHEMA
+      x-csrf-protection: required
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [factor_type]
+              properties:
+                factor_type: { type: string, description: Exact factor catalogue remains AUTH-OPEN-03. }
+      responses:
+        '202':
+          description: Pending enrollment created. Factor-specific setup payload is intentionally not standardized yet.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enrollment_id, status]
+                properties:
+                  enrollment_id: { type: string }
+                  status: { type: string, const: pending }
+                  setup: { type: object, description: Secret/setup properties must be defined only after factor protocol approval. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/security/mfa-enrollments/{enrollment_id}/verify:
+    parameters:
+      - name: enrollment_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Authentication]
+      operationId: verifyMfaEnrollment
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Verify and activate a pending MFA factor
+      x-logical-interface-id: IF-AUTH-009
+      x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
+      x-authz: TBD
+      x-step-up-authentication: required
+      x-contract-status: PARTIAL_FACTOR_SCHEMA
+      x-csrf-protection: required
+      x-secret-handling: never-log-proof-or-factor-secret
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proof]
+              properties:
+                proof: { type: object, description: Factor-specific proof schema remains AUTH-OPEN-03. }
+      responses:
+        '200':
+          description: Factor verified and activated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [factor_id, status]
+                properties:
+                  factor_id: { type: string }
+                  status: { type: string, const: active }
+        '400': { $ref: '#/components/responses/InvalidChallenge' }
+        '410': { $ref: '#/components/responses/ExpiredChallenge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me/security/mfa-factors/{factor_id}:
+    parameters:
+      - name: factor_id
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Authentication]
+      operationId: removeMyMfaFactor
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Remove an MFA factor after required step-up verification
+      x-logical-interface-id: IF-AUTH-009
+      x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
+      x-authz: TBD
+      x-step-up-authentication: required
+      x-contract-status: PARTIAL_FACTOR_POLICY
+      x-csrf-protection: required
+      security:
+        - SessionCookie: []
+      responses:
+        '204': { description: Factor removed; recovery and last-factor rules remain AUTH-OPEN-03. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  '/me/security/recovery-codes:regenerate':
+    post:
+      tags: [Authentication]
+      operationId: regenerateMyRecoveryCodes
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Regenerate account recovery codes after step-up verification
+      x-logical-interface-id: IF-AUTH-009
+      x-requirement-ids: [REQ-016, HUD-FR-AUTH-007, HUD-FR-AUTH-008]
+      x-authz: TBD
+      x-step-up-authentication: required
+      x-contract-status: PARTIAL_RECOVERY_POLICY
+      x-csrf-protection: required
+      x-secret-handling: return-once-never-log-or-read-back
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step_up_proof]
+              properties:
+                step_up_proof: { type: object, description: Factor-specific verification schema remains AUTH-OPEN-03. }
+      responses:
+        '200':
+          description: New recovery codes returned once; previous codes are invalidated atomically. Exact count, format and lost-response handling remain AUTH-OPEN-03.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recovery_codes]
+                properties:
+                  recovery_codes:
+                    type: array
+                    minItems: 1
+                    items: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /student-admission-claims:
+    post:
+      tags: [Student Identity]
+      operationId: claimPreloadedStudentAdmission
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Resolve and claim a preloaded admission record after ownership proof
+      x-logical-interface-id: IF-IDENTITY-001
+      x-requirement-ids: [REQ-007, HUD-FR-USER-001, HUD-FR-USER-004, HUD-FR-TEN-008, HUD-FR-TEN-009, HUD-FR-TEN-010]
+      x-authentication: verified-contact-challenge
+      x-anti-enumeration: true
+      x-idempotency: required
+      x-secret-handling: never-log-proof
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_reference, admission_reference, verified_phone_challenge_id]
+              properties:
+                organization_reference: { type: string, description: Institution selector, validated server-side. }
+                admission_reference: { type: string, description: Lookup reference only; never proof of ownership by itself. }
+                verified_phone_challenge_id: { type: string }
+      responses:
+        '202':
+          description: Claim accepted for safe resolution or exception review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [claim_id, status]
+                properties:
+                  claim_id: { type: string }
+                  status: { type: string, enum: [ownership_verified, pending_review, linked] }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /student-registration-requests:
+    post:
+      tags: [Student Identity]
+      operationId: submitStudentRegistration
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Submit a pending student self-registration request
+      x-logical-interface-id: IF-IDENTITY-002
+      x-requirement-ids: [REQ-008, HUD-FR-USER-002, HUD-FR-USER-004]
+      x-authentication: verified-phone-challenge
+      x-idempotency: required
+      x-anti-enumeration: true
+      x-secret-handling: never-log-password-or-proof
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_reference, full_name, student_reference, phone, verified_phone_challenge_id, password]
+              properties:
+                organization_reference: { type: string }
+                full_name: { type: string, minLength: 1 }
+                student_reference: { type: string, description: Admission/student lookup reference; not identity proof by itself. }
+                phone: { type: string }
+                email: { type: string, format: email, description: Optional for students. }
+                verified_phone_challenge_id: { type: string }
+                password: { type: string, writeOnly: true, minLength: 12 }
+      responses:
+        '202':
+          description: Request is pending review; no active membership is created at submission.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [registration_id, status]
+                properties:
+                  registration_id: { type: string }
+                  status: { type: string, const: pending_review }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /student-registration-requests/{registration_id}/decision:
+    parameters:
+      - name: registration_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Student Identity]
+      operationId: decideStudentRegistration
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Approve or reject a pending student registration
+      x-logical-interface-id: IF-IDENTITY-003
+      x-requirement-ids: [REQ-009, HUD-FR-USER-002, HUD-FR-USER-004, HUD-FR-AUD-002]
+      x-authz: TBD
+      x-required-permission: TBD
+      x-screen-gap: reviewer-screen-not-yet-approved
+      x-csrf-protection: required
+      x-idempotency: required
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+                student_record_reference: { type: string, description: Required for approval after resolving the eligible student record. }
+                reason: { type: string, description: Required for rejection; may be supplied for approval as an audit note. }
+      responses:
+        '200':
+          description: Decision recorded with audit evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [registration_id, status]
+                properties:
+                  registration_id: { type: string }
+                  status: { type: string, enum: [approved, rejected] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /staff-invitations:
+    post:
+      tags: [Staff Invitations]
+      operationId: createStaffInvitation
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Create an invitation for a staff member within permitted scope
+      x-logical-interface-id: IF-IDENTITY-004
+      x-requirement-ids: [REQ-010, HUD-FR-USER-003, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      x-required-permission: TBD
+      x-csrf-protection: required
+      x-idempotency: required
+      x-secret-handling: raw-invitation-secret-returned-once-only
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, phone, organization_reference]
+              properties:
+                email: { type: string, format: email }
+                phone: { type: string }
+                organization_reference: { type: string }
+                branch_reference: { type: string, description: Optional branch scope, validated against organization. }
+                requested_role_template_reference: { type: string, description: Request only; does not grant permissions. }
+      responses:
+        '201':
+          description: Invitation created. The raw invitation secret, if delivered to the caller, is returned once only and never stored in raw form.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitation_id, status]
+                properties:
+                  invitation_id: { type: string }
+                  status: { type: string, const: pending }
+                  invitation_secret: { type: string, writeOnly: true, description: Returned at most once; exact delivery/token handling remains AUTH-OPEN-08. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /staff-invitations/{invitation_id}/accept:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Staff Invitations]
+      operationId: acceptStaffInvitation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Accept a valid staff invitation after contact ownership verification
+      x-logical-interface-id: IF-IDENTITY-005
+      x-requirement-ids: [REQ-011, HUD-FR-USER-003, HUD-FR-AUTH-004, HUD-FR-AUTH-013]
+      x-authentication: invitation-proof-and-verified-contacts
+      x-idempotency: required
+      x-secret-handling: never-log-invitation-secret-or-password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_secret, verified_email_challenge_id, verified_phone_challenge_id]
+              properties:
+                invitation_secret: { type: string, writeOnly: true }
+                verified_email_challenge_id: { type: string }
+                verified_phone_challenge_id: { type: string }
+                password: { type: string, writeOnly: true, minLength: 12, description: Required only when a new User account must be created. }
+      responses:
+        '200':
+          description: Invitation accepted and identity/membership linkage recorded after server-side revalidation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitation_id, status]
+                properties:
+                  invitation_id: { type: string }
+                  status: { type: string, const: accepted }
+        '400': { $ref: '#/components/responses/InvalidChallenge' }
+        '410': { $ref: '#/components/responses/ExpiredChallenge' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /me:
+    get:
+      tags: [Profile]
+      operationId: readMyProfile
+      summary: Read the unified User profile
+      x-logical-interface-id: IF-USER-001
+      x-requirement-ids: [REQ-012, HUD-FR-AUTH-001, HUD-FR-AUTH-002, HUD-FR-USER-004]
+      x-authz: TBD
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Account-owned profile and permitted membership summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+    patch:
+      tags: [Profile]
+      operationId: updateMyProfile
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Update permitted account profile and pending contact changes
+      x-logical-interface-id: IF-USER-002
+      x-requirement-ids: [REQ-013, HUD-FR-AUTH-004, HUD-FR-USER-004, HUD-FR-USER-005, HUD-FR-AUD-002]
+      x-authz: TBD
+      x-csrf-protection: required
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                full_name: { type: string, minLength: 1 }
+                preferred_language: { type: string, enum: [ar, en] }
+                pending_phone: { type: string, description: Not verified until challenge confirmation. }
+                pending_email: { type: string, format: email, description: Optional for students; not verified until challenge confirmation. }
+      responses:
+        '200':
+          description: Profile updated; changed contacts remain pending verification.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/memberships:
+    get:
+      tags: [Memberships]
+      operationId: listInstitutionMemberships
+      summary: List memberships within the caller's authorized institution/branch scope
+      x-logical-interface-id: IF-MEM-001
+      x-requirement-ids: [REQ-021, HUD-FR-AUTH-001, HUD-FR-AUTH-002, HUD-FR-TEN-007]
+      x-authz: TBD
+      x-required-permission: TBD
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: query
+          in: query
+          schema: { type: string }
+          description: Search term; fields and privacy scope are enforced server-side.
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: branch_reference
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated membership list in the authorized scope only.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/memberships/{membership_id}:
+    parameters:
+      - name: membership_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Memberships]
+      operationId: readInstitutionMembership
+      summary: Read one membership inside the caller's authorized scope
+      x-logical-interface-id: IF-MEM-001
+      x-requirement-ids: [REQ-021, HUD-FR-AUTH-001, HUD-FR-AUTH-002, HUD-FR-TEN-007]
+      x-authz: TBD
+      x-required-permission: TBD
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Membership and safe account summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  '/institution/memberships/{membership_id}:remove':
+    parameters:
+      - name: membership_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Memberships]
+      operationId: proposeMembershipRemoval
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Proposed membership removal without deleting the global User
+      x-logical-interface-id: IF-MEM-002-PROPOSAL
+      x-requirement-ids: [HUD-FR-LIFE-002]
+      x-contract-status: GAP_PROPOSAL
+      x-authz: TBD
+      x-required-permission: TBD
+      x-csrf-protection: required
+      x-idempotency: required
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1 }
+                expected_version: { type: string, description: Optional concurrency precondition; exact version model is not yet approved. }
+      responses:
+        '202':
+          description: Proposed operation only. Do not implement until lifecycle, UI, session and historical-data semantics are approved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [membership_id, status]
+                properties:
+                  membership_id: { type: string }
+                  status: { type: string, const: removal_pending_approval }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/role-templates:
+    get:
+      tags: [Authorization]
+      operationId: listInstitutionRoleTemplates
+      summary: List descriptive role templates for the authorized scope
+      x-logical-interface-id: IF-RBAC-001
+      x-requirement-ids: [REQ-022, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Role template metadata; labels do not themselves grant permissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [role_template_id, name, status]
+                      properties:
+                        role_template_id: { type: string }
+                        name: { type: string }
+                        status: { type: string, enum: [draft, approved, retired] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/permission-matrix:
+    get:
+      tags: [Authorization]
+      operationId: readInstitutionPermissionMatrix
+      summary: Read draft permission-matrix metadata without activating grants
+      x-logical-interface-id: IF-RBAC-002
+      x-requirement-ids: [REQ-023, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      x-policy-status: DRAFT_NON_OPERATIONAL
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Draft-only policy design representation; entries have no authorization effect.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy_status, entries]
+                properties:
+                  policy_status: { type: string, const: draft }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [role_reference, permission_reference, state]
+                      properties:
+                        role_reference: { type: string }
+                        permission_reference: { type: string }
+                        state: { type: string, const: placeholder }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/memberships/{membership_id}/role-assignments:
+    parameters:
+      - name: membership_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Authorization]
+      operationId: assignRoleToMembership
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Request a scoped role assignment subject to approved authorization policy
+      x-logical-interface-id: IF-RBAC-003
+      x-requirement-ids: [REQ-024, HUD-FR-SEC-006, HUD-FR-SEC-026, HUD-FR-AUD-003]
+      x-authz: TBD
+      x-required-permission: TBD
+      x-csrf-protection: required
+      x-idempotency: required
+      x-policy-prerequisite: approved-permission-catalogue-and-role-mappings
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role_template_reference, scope]
+              properties:
+                role_template_reference: { type: string }
+                scope:
+                  type: object
+                  required: [level]
+                  properties:
+                    level: { type: string, enum: [institution, branch] }
+                    branch_reference: { type: string }
+      responses:
+        '201':
+          description: Role assignment recorded only when policy prerequisites are approved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignment_id, status]
+                properties:
+                  assignment_id: { type: string }
+                  status: { type: string, enum: [pending, active] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503':
+          description: Authorization policy is not yet approved/configured; fail closed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/permission-delegations:
+    get:
+      tags: [Delegations]
+      operationId: listPermissionDelegations
+      summary: List delegation requests and records in the authorized scope
+      x-logical-interface-id: IF-RBAC-004
+      x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Scoped delegation records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DelegationPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+    post:
+      tags: [Delegations]
+      operationId: requestPermissionDelegation
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Request a permission delegation without exceeding grantor scope
+      x-logical-interface-id: IF-RBAC-004
+      x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      x-required-permission: TBD
+      x-csrf-protection: required
+      x-idempotency: required
+      x-policy-prerequisite: approved-delegable-permission-catalogue
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grantee_membership_reference, requested_permission_references, scope]
+              properties:
+                grantee_membership_reference: { type: string }
+                requested_permission_references:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                scope:
+                  type: object
+                  required: [level]
+                  properties:
+                    level: { type: string, enum: [institution, branch] }
+                    branch_reference: { type: string }
+                expires_at: { type: string, format: date-time, description: Expiry policy remains open; caller value is not accepted until policy is approved. }
+                reason: { type: string }
+      responses:
+        '202':
+          description: Delegation request stored as pending; no effective permission is granted by this response.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DelegationRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503':
+          description: Delegable permission policy is not approved/configured; fail closed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  /institution/permission-delegations/{delegation_id}/decision:
+    parameters:
+      - name: delegation_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Delegations]
+      operationId: decidePermissionDelegation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Approve or reject a scoped delegation request
+      x-logical-interface-id: IF-RBAC-004
+      x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      x-required-permission: TBD
+      x-csrf-protection: required
+      x-idempotency: required
+      x-policy-prerequisite: approved-delegation-policy
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Decision recorded. Approval cannot exceed approver's granted permission or scope.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DelegationRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+  '/institution/permission-delegations/{delegation_id}:revoke':
+    parameters:
+      - name: delegation_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Delegations]
+      operationId: revokePermissionDelegation
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      summary: Revoke a delegation within the caller's approved authority
+      x-logical-interface-id: IF-RBAC-004
+      x-requirement-ids: [REQ-025, HUD-FR-SEC-006, HUD-FR-AUD-003]
+      x-authz: TBD
+      x-required-permission: TBD
+      x-csrf-protection: required
+      x-idempotency: recommended
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Revocation recorded and audited.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DelegationRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION_COOKIE_NAME_TBD
+      description: |
+        Placeholder only. Never deploy this literal cookie name.
+        Final cookie name/attributes, CSRF mechanism and trusted-origin policy
+        remain AUTH-OPEN-14. Every cookie-authenticated state-changing operation
+        must separately validate X-CSRF-Token.
+  parameters:
+    ChallengeId:
+      name: challenge_id
+      in: path
+      required: true
+      schema: { type: string }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string }
+      description: Opaque cursor bound to caller scope and current filter/sort.
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      description: Proposed pagination bounds only; confirm before Stage 3.
+    CsrfTokenWhenAuthenticated:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      schema: { type: string, minLength: 16 }
+      description: Required by the server when the verification purpose is a session-authenticated contact change; omitted for public registration/invitation flows.
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string, minLength: 16 }
+      description: Required for cookie-authenticated state-changing operations; exact token issuance/validation policy remains AUTH-OPEN-14.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 128 }
+      description: Required for operations marked x-idempotency required.
+  responses:
+    Unauthorized:
+      description: Authentication is missing, invalid or revoked.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    GenericAuthenticationFailure:
+      description: Generic authentication failure; must not reveal account existence.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated caller lacks required permission or scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource not found or not visible in caller's authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: State, ownership, policy or idempotency conflict.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ValidationError:
+      description: Request failed semantic or field validation.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    InvalidChallenge:
+      description: Challenge is invalid, does not match the purpose, or has already been consumed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ExpiredChallenge:
+      description: Challenge has expired.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: Rate limit exceeded; numeric policy remains open.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    UnexpectedError:
+      description: Unexpected server-side failure. Never return secrets or stack traces.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, trace_id]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            trace_id: { type: string }
+            field_errors:
+              type: array
+              items:
+                type: object
+                required: [field, code, message]
+                properties:
+                  field: { type: string }
+                  code: { type: string }
+                  message: { type: string }
+    SessionCreateRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier: { type: string, description: Email address or phone number. }
+        password: { type: string, writeOnly: true }
+    AuthenticatedSessionResult:
+      type: object
+      required: [authenticated, user]
+      properties:
+        authenticated: { type: boolean, const: true }
+        user:
+          type: object
+          required: [user_id]
+          properties:
+            user_id: { type: string }
+            display_name: { type: string }
+        active_membership: { $ref: '#/components/schemas/MembershipSummary' }
+    MfaRequiredResult:
+      type: object
+      required: [authenticated, mfa_required, challenge_id]
+      properties:
+        authenticated: { type: boolean, const: false }
+        mfa_required: { type: boolean, const: true }
+        challenge_id: { type: string }
+        purpose: { type: string, const: authentication }
+    MfaVerifyRequest:
+      type: object
+      required: [proof]
+      properties:
+        proof:
+          type: object
+          description: Factor-specific proof schema remains AUTH-OPEN-03. Never log this value.
+    MembershipSummary:
+      type: object
+      required: [membership_id, organization_reference, status]
+      properties:
+        membership_id: { type: string }
+        organization_reference: { type: string }
+        organization_name: { type: string }
+        branch_reference: { type: string }
+        branch_name: { type: string }
+        status: { type: string }
+        role_labels:
+          type: array
+          items: { type: string, description: Display labels only; not authorization grants. }
+    SessionSummary:
+      type: object
+      required: [session_id, is_current, created_at, last_seen_at]
+      properties:
+        session_id: { type: string }
+        is_current: { type: boolean }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        device_summary: { type: string }
+        approximate_region: { type: string }
+    UserProfile:
+      type: object
+      required: [user_id, full_name, preferred_language]
+      properties:
+        user_id: { type: string }
+        full_name: { type: string }
+        phone: { type: string }
+        phone_verified: { type: boolean }
+        email: { type: string, format: email }
+        email_verified: { type: boolean }
+        preferred_language: { type: string, enum: [ar, en] }
+        memberships:
+          type: array
+          items: { $ref: '#/components/schemas/MembershipSummary' }
+    MembershipDetail:
+      allOf:
+        - $ref: '#/components/schemas/MembershipSummary'
+        - type: object
+          properties:
+            user:
+              type: object
+              properties:
+                user_id: { type: string }
+                display_name: { type: string }
+            role_assignments:
+              type: array
+              items:
+                type: object
+                properties:
+                  role_template_reference: { type: string }
+                  scope: { type: string }
+                  status: { type: string }
+            student_or_employee_reference:
+              type: string
+              description: Only minimal authorized reference metadata; never biometric data.
+    MembershipPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MembershipSummary' }
+        page:
+          type: object
+          required: [has_more]
+          properties:
+            next_cursor: { type: string }
+            has_more: { type: boolean }
+    DelegationRecord:
+      type: object
+      required: [delegation_id, status]
+      properties:
+        delegation_id: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, revoked, expired] }
+        grantor_membership_reference: { type: string }
+        grantee_membership_reference: { type: string }
+        requested_permission_references:
+          type: array
+          items: { type: string }
+        scope: { type: object }
+        expires_at: { type: string, format: date-time }
+    DelegationPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DelegationRecord' }
+        page:
+          type: object
+          required: [has_more]
+          properties:
+            next_cursor: { type: string }
+            has_more: { type: boolean }
