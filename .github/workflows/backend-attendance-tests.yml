@@ -1,4 +1,4 @@
-name: Backend Attendance Unit Tests
+name: Backend Attendance Tests
 
 on:
   push:
@@ -10,8 +10,25 @@ on:
       - main
 
 jobs:
-  attendance-unit-tests:
+  attendance-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hudoorak_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudoorak_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
+      HUDOORAK_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,7 +36,15 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Compile attendance module
-        run: python -m compileall -q backend/modules/attendance
-      - name: Run standard-library unit tests
+      - name: Install persistence test dependencies
+        run: >-
+          python -m pip install
+          "SQLAlchemy>=2.0,<3"
+          "alembic>=1.13,<2"
+          "psycopg[binary]>=3.2,<4"
+      - name: Compile backend and attendance tests
+        run: python -m compileall -q backend tests
+      - name: Apply migrations to disposable PostgreSQL 18
+        run: alembic upgrade head
+      - name: Run unit and PostgreSQL integration tests
         run: python -m unittest discover -s tests -v
