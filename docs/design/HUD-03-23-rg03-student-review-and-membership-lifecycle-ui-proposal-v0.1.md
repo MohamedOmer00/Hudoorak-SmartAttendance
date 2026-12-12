@@ -165,3 +165,12 @@ To close RG-03:
 4. Complete the per-frame visual review and establish UI E2E/accessibility test plans for the accepted final flows.
 
 No API contract, permission policy, production code, schema, migration, or database was changed as part of this proposal.
+
+## 7. RG-03 contract-design addendum — proposal only
+
+A separate design proposal now records candidate read-side contracts and unresolved lifecycle choices:
+- `docs/backend/identity/HUD-BE-04.3-rg03-reviewer-read-contract-and-membership-lifecycle-proposals-v0.1.md`
+- Candidate reviewer queue/read operations are documented as proposals only. They are not added to the accepted OpenAPI YAML and no canonical IF identifiers or permission keys are assigned.
+- The proposal also identifies a further dependency: the accepted decision operation requires a resolved `student_record_reference`, but no eligible admission-record search/read operation is approved. This remains governed by AUTH-OPEN-10.
+- Membership mutation remains non-executable. The proposal recommends a non-destructive lifecycle for pilot review, but leaves reversible deactivation versus permanent ending for owner/institution approval.
+- RG-03 remains PARTIAL. No security decision, API contract, database schema, route or production behavior is approved by this addendum.
