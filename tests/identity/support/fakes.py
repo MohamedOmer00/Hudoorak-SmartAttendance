@@ -485,7 +485,7 @@ class FakeRegistrationReview:
         return request
 
     def decide(
-        self, request_id: str, reviewer_id: str, decision: str, reason: str
+        self, request_id: str, reviewer: UserPrincipal, decision: str, reason: str
     ) -> RegistrationDecision:
         request = self._requests.get(request_id)
         if request is None:
