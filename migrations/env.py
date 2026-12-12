@@ -56,8 +56,9 @@ target_metadata = Base.metadata
 
 def include_name(name, type_, parent_names):
     if type_ == "table":
-        schema = parent_names.get("schema")
-        qualified_name = f"{schema}.{name}" if schema else name
+        # Alembic supplies the schema-qualified key in parent_names. This matters
+        # for audit.audit_events: its metadata key is not just "audit_events".
+        qualified_name = parent_names.get("schema_qualified_table_name", name)
         return (
             qualified_name in target_metadata.tables
             or name in target_metadata.tables
