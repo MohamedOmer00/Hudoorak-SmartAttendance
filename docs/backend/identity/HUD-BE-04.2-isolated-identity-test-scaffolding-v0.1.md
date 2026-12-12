@@ -112,6 +112,11 @@ All workflow steps succeeded:
 
 Test result: **38 tests run, all passed**.
 
+PR validation on the reviewed branch head:
+- PR-triggered GitHub Actions run #48970142942 succeeded on `bfbb78395b882aa108b6fac97e99684ad45f4b6e`.
+- The same four checks all succeeded: project-specific OpenAPI invariants, OpenAPI 3.1 validation, Python compilation and the 38-test identity suite.
+- Run details: https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/48970142942
+
 Test grouping:
 - 4 opaque-reference invariant tests.
 - 6 identity/membership ownership and scope tests.
