@@ -174,3 +174,20 @@ A separate design proposal now records candidate read-side contracts and unresol
 - The proposal also identifies a further dependency: the accepted decision operation requires a resolved `student_record_reference`, but no eligible admission-record search/read operation is approved. This remains governed by AUTH-OPEN-10.
 - Membership mutation remains non-executable. The proposal recommends a non-destructive lifecycle for pilot review, but leaves reversible deactivation versus permanent ending for owner/institution approval.
 - RG-03 remains PARTIAL. No security decision, API contract, database schema, route or production behavior is approved by this addendum.
+
+## 8. Owner decision addendum — configurable admission sources (2026-12-12)
+
+The project owner approved a configurable dual-source approach for institutional admission data:
+- structured CSV/XLSX import supplied by the authorized admissions office;
+- integration with an existing academic/admissions system;
+- either source may be enabled independently, or both may operate together.
+
+Authorized institutional administrators must be able to maintain source activation, scope, versioned field mappings, supported synchronization/import settings and an explicit precedence policy without changing application code. The interface must show source health, last successful import/synchronization and reconciliation conflicts. Connector secrets must never be displayed in the UI.
+
+This decision establishes source flexibility, not an automatic merge policy. Stable source identifiers and approved matching rules are required. Duplicate, ambiguous or conflicting records must be held for authorized review. Neither source may silently overwrite protected values, merge global Users, reassign Student records, or activate memberships. A successful import/synchronization is not proof of the applicant's identity or contact ownership.
+
+The actual academic-system vendor/protocol, per-field authoritative source, eligible admission statuses, stable cross-source key, conflict-resolution authority and freshness/retention limits remain open under AUTH-OPEN-10. Student number alone remains insufficient proof.
+
+A source-management/settings screen is now a required RG-03 design gap. It must be added to Figma and mapped through screen → action → interface → requirements → security decisions → tests. The proposed SRC-01..SRC-08 obligations in HUD-BE-04.3 are not yet executed tests or canonical test IDs.
+
+No accepted OpenAPI operation, production code, database schema, migration, source connector or permission grant is introduced by this addendum. RG-03 remains PARTIAL.
