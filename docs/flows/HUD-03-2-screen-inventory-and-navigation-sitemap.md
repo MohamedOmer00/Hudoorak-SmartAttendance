@@ -5,9 +5,9 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.8 |
-| Status | ACCEPTED — expanded HUD-03.19 room and facility management routes |
-| Date | 2026-12-11 |
+| Version | 1.9 |
+| Status | ACCEPTED — expanded HUD-03.20 institution and branch settings routes |
+| Date | 2026-12-12 |
 | Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
 | Related flow specification | HUD-03.1 — Identity and Onboarding User Flows |
@@ -152,6 +152,22 @@ The room-management journey consists of three connected screens:
 Every room belongs to one institution and one branch. The backend must validate branch ownership, caller scope, code uniqueness, positive capacity, maintenance state, and timetable conflicts. Availability is derived from reservations and operational status; it is not an independently editable flag. Deactivation must preserve historical schedules, lectures, and attendance. Sample values in the Figma screens are illustrative, not live room inventory.
 
 Figma frames: `65:1392` (directory), `65:1488` (create/edit), `65:1584` (details/availability). Full design specification: `docs/design/HUD-03-19-room-and-facility-management-screens.md`.
+
+### 4.2.2 Institution and branch settings (HUD-03.20)
+
+The settings journey uses three connected screens:
+
+1. `/institution/settings` — institution profile, localization, configuration hierarchy, privacy/data governance, and settings categories.
+2. `/institution/settings/policies` — review the accepted attendance rules, optional biometric consent, withdrawal/deletion behavior, and retention-policy status.
+3. `/branch/settings` — branch-local profile and operational settings, inherited institution values, and only those local overrides permitted by policy.
+
+Configuration precedence is Platform → Institution → Branch → Lecture. Lower scopes cannot weaken higher-level constraints. The backend remains authoritative for permission checks, tenant/branch isolation, validation, and effective configuration.
+
+The policy screen reflects accepted rules: 30-minute lecture grace period; late after the grace period; absence only after lecture closure/end and pending-sync checks; no per-lecture checkout; optional face consent; and immediate deletion of the stored face template on consent withdrawal while retaining the consent audit record.
+
+**Retention duration is not approved.** The interface must show it as pending and must not invent a numeric interval or enable automatic deletion based on an assumed value. The approved high-level requirement remains warning before automatic deletion and respecting approved legal/operational holds.
+
+Figma frames: `69:1404` (institution settings), `69:1463` (attendance/privacy policies), and `69:1514` (branch settings). Full specification: `docs/design/HUD-03-20-institution-and-branch-settings-screens.md`.
 
 ### 4.3 Branch administrator
 
