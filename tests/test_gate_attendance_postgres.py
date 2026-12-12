@@ -169,6 +169,13 @@ class GateAttendancePostgreSQLIntegrationTests(unittest.TestCase):
         self.assertTrue(replay.replayed)
         self.assertEqual(self.counts(), (1, 1, 1))
 
+    def test_same_event_id_changed_payload_conflicts_without_extra_writes(self) -> None:
+        event_id = str(uuid4())
+        self.service.execute(self.command(event_id=event_id))
+        with self.assertRaises(ConflictError):
+            self.service.execute(self.command(event_id=event_id, student_id=999999))
+        self.assertEqual(self.counts(), (1, 1, 1))
+
     def test_two_concurrent_entries_allow_exactly_one(self) -> None:
         barrier = Barrier(2)
 
@@ -238,6 +245,41 @@ class GateAttendancePostgreSQLIntegrationTests(unittest.TestCase):
                 )
                 connection.execute(
                     delete(Organization).where(Organization.id == self.other_org_id)
+                )
+
+    def test_same_tenant_other_branch_student_is_not_disclosed(self) -> None:
+        with self.SessionFactory.begin() as session:
+            other_branch = Branch(
+                organization_id=self.organization_id,
+                name=f"Second Branch {self.suffix}",
+                code=f"SB-{self.suffix}",
+                status="active",
+            )
+            session.add(other_branch)
+            session.flush()
+            other_student = Student(
+                organization_id=self.organization_id,
+                branch_id=other_branch.id,
+                student_code=f"SS-{self.suffix}",
+                full_name="Same Tenant Other Branch Student",
+                status="active",
+            )
+            session.add(other_student)
+            session.flush()
+            self.other_branch_id = other_branch.id
+            self.other_student_id = other_student.id
+
+        try:
+            with self.assertRaises(NotFoundError):
+                self.service.execute(self.command(student_id=self.other_student_id))
+            self.assertEqual(self.counts(), (0, 0, 0))
+        finally:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    delete(Student).where(Student.id == self.other_student_id)
+                )
+                connection.execute(
+                    delete(Branch).where(Branch.id == self.other_branch_id)
                 )
 
     def test_audit_failure_rolls_back_event_and_state(self) -> None:
