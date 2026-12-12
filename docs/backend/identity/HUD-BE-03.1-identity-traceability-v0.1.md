@@ -23,7 +23,7 @@ No runtime model, migration, route, authentication service, or authorization pol
 
 The traceability baseline is:
 - HUD-SRS-001 v1.0. Its `HUD-FR-*` identifiers are canonical and frozen.
-- The existing HUD-BE-01 screen-to-interface register, retaining `REQ-001..REQ-016` and `IF-*` identifiers without renumbering.
+- The existing HUD-BE-01 screen-to-interface register, retaining `REQ-001..REQ-016`, `REQ-021..REQ-025` and all existing `IF-*` identifiers without renumbering.
 - HUD-03.6 authentication and registration screens.
 - HUD-03.16 unified profile, account security and active sessions.
 - HUD-03.17 organization, branch and membership administration.
@@ -88,7 +88,7 @@ The existing logical interface IDs are retained. The paths below are current scr
 | Staff invitation creation and acceptance | Covered | HUD-03.17 invitation entry point plus HUD-03.6 acceptance screens. |
 | User profile/contact and account security | Covered | HUD-03.16. |
 | Active-session listing/revocation | Covered | HUD-03.16. |
-| Membership administration | Covered | HUD-03.17. |
+| Membership administration | Partial / GAP | HUD-03.17 covers listing and membership inspection. `HUD-FR-LIFE-002` also requires removing a membership without deleting the global User; the current `IF-MEM-001` logical interface is read-only, so that mutation needs an explicit interface and approved workflow. |
 | Role assignment and delegation UI | Covered as design only | HUD-03.18. Permission matrix remains Draft/non-operational; it is not an approved authorization policy. |
 
 ## 6. Cross-cutting controls and ports required by every interface
@@ -117,7 +117,7 @@ The existing logical interface IDs are retained. The paths below are current scr
 | AUTH-OPEN-03 | MFA factor/recovery lifecycle | IF-AUTH-002, 009 | Confirm authenticator-app protocol, enrollment confirmation, recovery-code count/format, regeneration, reset and lost-device handling. |
 | AUTH-OPEN-04 | Phone/email OTP provider and lifecycle | IF-AUTH-006, IF-IDENTITY-001..005, IF-USER-002 | Select delivery provider/fallback; approve code lifetime, attempts, resend windows, delivery failure behavior and anti-enumeration response. |
 | AUTH-OPEN-05 / SEC-TBD-11 | Rate limits, lockout and abuse thresholds | IF-AUTH-001..006, IF-IDENTITY-004..005 | Implement anti-brute-force controls as required; define per-IP/per-account/per-contact/device thresholds, lockout/recovery and alerting. |
-| AUTH-OPEN-06 | Argon2id implementation parameters | IF-AUTH-001, 005, 016 | Retain Argon2id/minimum 12; benchmark memory/time/parallelism on the approved pilot host; decide rehash-on-login policy. |
+| AUTH-OPEN-06 | Argon2id implementation parameters | IF-AUTH-001, 005, 009 | Retain Argon2id/minimum 12; benchmark memory/time/parallelism on the approved pilot host; decide rehash-on-login policy. |
 | AUTH-OPEN-07 | Phone and email normalization / uniqueness | All account and contact interfaces | Approve phone normalization and country-code handling; enforce global uniqueness without merging accounts based on names or similarity. Student email remains optional; staff/admin email and phone remain verified requirements. |
 | AUTH-OPEN-08 | Invitation expiry, resend and cancellation policy | IF-IDENTITY-004..005 | Approve expiry duration, resend limits, revocation behavior, contact delivery channel and inviter revalidation at acceptance. |
 | AUTH-OPEN-09 | Student registration reviewer screen | IF-IDENTITY-003 | Add a dedicated reviewer screen or formally map the review action to an existing approved screen/workspace. Do not silently invent a screen. |
