@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-03 — Identity and Membership Foundation |
 | Stage | 5 of 5 |
 | Version | 0.1 |
-| Status | PROPOSED — REVIEW REQUIRED |
+| Status | ACCEPTED — DECISION REGISTER BASELINE |
 | Branch | feature/hudoorak-identity-foundation-spec |
 | Baselines | HUD-SRS-001 v1.0; HUD-BE-03.1 through HUD-BE-03.4; HUD-03.6, HUD-03.16, HUD-03.17, HUD-03.18 |
 | Contract | `hudoorak-identity-v1.openapi.yaml` — 34 operationIds, OpenAPI 3.1 |
@@ -361,13 +361,14 @@ The project owner requested reminders when deferred items become due. This table
 - [x] Global screen→action→interface→test→security-decision checklist is defined.
 - [x] Trigger-based reminder register is defined.
 - [x] No security setting, provider, schema, migration or production behavior was invented or implemented.
-- [ ] Automated cross-reference/contract validation against the exact branch commit.
-- [ ] User review and acceptance.
+- [x] Static cross-reference validation against the committed OpenAPI and Stage 4 port catalogue completed: 16/16 AUTH-OPEN IDs, 34/34 operationIds and 13/13 ports present.
+- [x] OpenAPI 3.1 validation workflow passed on the branch commit that introduced this register.
+- [x] User review and acceptance recorded in the project conversation.
 
 ## 9. Review decision
 
-**PROPOSED — REVIEW REQUIRED.**
+**ACCEPTED — DECISION REGISTER BASELINE.**
 
-Approval closes HUD-BE-03.5 as a decision-register integration artifact only. It does not close any AUTH-OPEN decision, approve the missing UI, approve membership removal, authorize identity production implementation, merge PR #2, or enable Gate Attendance administration.
+The project owner accepted HUD-BE-03.5. This closes the decision-register integration artifact only. It does not close any AUTH-OPEN decision, approve the missing UI, approve membership removal, authorize identity production implementation, merge PR #2, or enable Gate Attendance administration.
 
 After acceptance, the five design stages HUD-BE-03.1 through HUD-BE-03.5 have completed their review sequence. The next work must be separately planned and gated: resolve implementation-blocking security decisions, complete missing screen/workflow design, then begin identity implementation tests-first. Do not start real identity adapters or schema/migrations merely because this register is accepted.
