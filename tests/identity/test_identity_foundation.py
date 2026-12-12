@@ -300,7 +300,7 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
 
     def test_registration_rejection_requires_reason_and_is_not_repeatable(self) -> None:
         fake = FakeRegistrationReview()
-        request = fake.submit("user-001", "org-001")
+        request = fake.submit(RegistrationSubmission(ref("user-001"), ref("org-001")))
         with self.assertRaises(ValidationFailed):
             fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "reject", "  ")
         result = fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "reject", "Not eligible")
