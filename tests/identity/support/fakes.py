@@ -392,6 +392,7 @@ class FakeInvitationTokens:
     def __init__(self) -> None:
         self._sequence = 0
         self._records: dict[str, dict[str, object]] = {}
+        self._validated_for_test: set[str] = set()
 
     def issue(self, invitation_context: Mapping[str, str]) -> InvitationReference:
         self._sequence += 1
@@ -420,13 +421,18 @@ class FakeInvitationTokens:
             return InvitationValidation(False, "CONSUMED")
         context = record["context"]
         if any(context.get(key) != value for key, value in invitee_binding.items()):
+            self._validated_for_test.discard(reference)
             return InvitationValidation(False, "BINDING_MISMATCH")
+        self._validated_for_test.add(reference)
         return InvitationValidation(True, "VALID")
 
     def consume(self, reference: str, user_id: str) -> ConsumeOutcome:
+        if reference not in self._validated_for_test:
+            raise ChallengeInvalid("Invitation must be validated for the invitee before consume.")
         validation = self.validate(reference, {})
         if not validation.valid:
             raise Conflict("Invitation cannot be consumed in its current state.")
+        self._validated_for_test.discard(reference)
         self._records[reference]["consumed"] = True
         self._records[reference]["accepted_by"] = user_id
         return ConsumeOutcome(consumed=True)
