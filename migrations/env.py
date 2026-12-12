@@ -79,7 +79,8 @@ def run_migrations_offline():
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         render_as_batch=DATABASE_URL.startswith("sqlite"),
-        include_name=include_name
+        include_name=include_name,
+        include_schemas=True,
     )
 
     with context.begin_transaction():
