@@ -46,5 +46,7 @@ jobs:
         run: python -m compileall -q backend tests
       - name: Apply migrations to disposable PostgreSQL 18
         run: alembic upgrade head
+      - name: Check ORM metadata against migrated PostgreSQL schema
+        run: alembic check
       - name: Run unit and PostgreSQL integration tests
         run: python -m unittest discover -s tests -v

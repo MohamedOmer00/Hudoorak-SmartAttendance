@@ -149,6 +149,35 @@ class RecordGateEventTests(unittest.TestCase):
         self.assertEqual(self.db.audit_rows, [])
         self.assertEqual(self.db.idempotency_rows, {})
 
+    def test_boolean_device_sequence_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self.service.execute(self.command(sequence=True))
+
+    def test_device_sequence_above_signed_64_bit_range_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self.service.execute(self.command(sequence=2**63))
+
+    def test_event_id_over_64_characters_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self.service.execute(self.command(event_id="x" * 65))
+
+    def test_event_id_with_surrounding_whitespace_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self.service.execute(self.command(event_id=" event-001 "))
+
+    def test_device_id_over_128_characters_is_rejected(self) -> None:
+        command = RecordGateEventCommand(
+            event_id="event-001",
+            student_id="student-001",
+            event_type=GateEventType.ENTRY,
+            device_id="d" * 129,
+            device_proof=b"local-test-proof",
+            device_sequence=1,
+            occurred_at=datetime(2026, 12, 11, 7, 59, tzinfo=timezone.utc),
+        )
+        with self.assertRaises(ValidationError):
+            self.service.execute(command)
+
     def test_device_sequence_must_be_positive(self) -> None:
         with self.assertRaises(ValidationError):
             self.service.execute(self.command(sequence=0))

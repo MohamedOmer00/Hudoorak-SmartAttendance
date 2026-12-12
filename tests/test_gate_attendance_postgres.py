@@ -176,6 +176,21 @@ class GateAttendancePostgreSQLIntegrationTests(unittest.TestCase):
             self.service.execute(self.command(event_id=event_id, student_id=999999))
         self.assertEqual(self.counts(), (1, 1, 1))
 
+    def test_same_event_id_concurrent_retry_writes_once_and_replays(self) -> None:
+        barrier = Barrier(2)
+        event_id = str(uuid4())
+
+        def submit():
+            barrier.wait(timeout=10)
+            return self.service.execute(self.command(event_id=event_id))
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(lambda _index: submit(), range(2)))
+
+        self.assertEqual(sum(1 for item in outcomes if item.replayed), 1)
+        self.assertEqual(sum(1 for item in outcomes if not item.replayed), 1)
+        self.assertEqual(self.counts(), (1, 1, 1))
+
     def test_two_concurrent_entries_allow_exactly_one(self) -> None:
         barrier = Barrier(2)
 
