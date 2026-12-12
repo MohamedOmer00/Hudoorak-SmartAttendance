@@ -1,0 +1,285 @@
+# HUD-BE-04 — Identity Implementation Readiness and Remediation Gate
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Workstream | Identity, Account, Membership and Authorization |
+| Version | 0.1 |
+| Status | PROPOSED — OWNER REVIEW REQUIRED |
+| Branch | feature/hudoorak-identity-readiness-gate |
+| Baselines | HUD-SRS-001 v1.0; HUD-BE-03.1..03.5; ADR-HUD-002-001..003; HUD-03.6, HUD-03.16, HUD-03.17, HUD-03.18 |
+| Related implementation | Gate Attendance PR #1; Identity specification PR #2 |
+| Scope | Readiness control, remediation sequencing and implementation entry/exit gates; not identity production implementation |
+
+## 1. Purpose and governing decision
+
+HUD-BE-03.1 through HUD-BE-03.5 are accepted as the identity design/specification baseline. This document establishes the controlled transition from accepted design to implementation.
+
+The readiness gate is **component-scoped**, not a blanket rule that all sixteen AUTH-OPEN decisions must close before any engineering work can begin. Work that cannot activate a real security-sensitive behavior may proceed under the isolated test-first boundary. A real adapter, persistent identity behavior, protected route, real personal-data path or pilot capability may proceed only after its own prerequisites have been approved, implemented and verified.
+
+This document does not:
+- close or decide any AUTH-OPEN security decision;
+- approve the missing student-review screen or membership-removal workflow;
+- authorize production identity routes, database schema/migrations, credentials, sessions, MFA/OTP providers or effective RBAC grants;
+- enable Gate Attendance administrative endpoints;
+- merge PR #1 or PR #2, deploy software, or point a migration at the existing SQLite prototype.
+
+**Mandatory principle:** an unresolved decision blocks only the affected component until its defined gate, but no component may bypass a prerequisite by substituting a fake, client-supplied identity/scope, placeholder configuration, or undocumented default.
+
+## 2. Accepted baseline and repository facts
+
+The following are the verified starting facts for this readiness branch:
+
+| Area | Verified state | Readiness consequence |
+|---|---|---|
+| Product requirements | HUD-SRS-001 v1.0 accepted; canonical HUD-FR identifiers remain frozen | Do not renumber or silently remove requirements |
+| Identity traceability | 21 logical actions in HUD-BE-03.1 | Use existing REQ/IF identifiers; membership removal remains a separate proposal |
+| OpenAPI | 34 HTTP operations in OpenAPI 3.1 YAML | Contract baseline exists; it is not a runtime API |
+| Acceptance criteria | Given/When/Then criteria cover the 21 logical actions | Criteria are specified; identity tests have not been executed |
+| Service boundaries | Stage 4 documents 13 ports and fake-adapter constraints | Ports/fakes may be built only in the isolated tests-first boundary |
+| Security register | 16 AUTH-OPEN decisions remain OPEN | Resolve each before the affected real adapter or feature gate |
+| UI | HUD-03.6, HUD-03.16, HUD-03.17 and HUD-03.18 are referenced | REQ-009 reviewer UI and membership-removal workflow are still gaps |
+| Backend code | Repository tree has no `backend/modules/identity/` package, identity routers, identity ORM models or identity migrations | No production identity runtime has been implemented |
+| Existing Gate Attendance | Its implementation is in PR #1 branch; protected admin routes depend on `app.state.attendance_admin_authorizer` and fail closed when missing | Keep them fail closed until approved identity/RBAC integration |
+| Database | SQLite is prototype/local only; approved pilot target is PostgreSQL 18.x | No identity migration or production persistence against SQLite |
+| Workflow | Existing CI validates the OpenAPI file; this branch adds strict project-specific contract checks and broadens branch/path triggers | Await CI evidence on the current commit before calling the strict check green |
+| Test evidence | No identity runtime contract/unit/integration/security/UI tests have been executed | Do not report identity runtime tests as passed |
+
+### PR and branch chain
+
+- PR #1 — Gate Attendance implementation: open, Draft, base `main`, not merged.
+- PR #2 — Identity design/specification: open, Draft, base `feature/hudoorak-gate-attendance-core`, not merged.
+- This readiness branch is based on the accepted identity specification branch and is intended to become a child PR to that branch.
+- Neither PR state is changed by this readiness document. The existing local SQLite prototype remains untouched.
+
+### Documentation consistency remediation
+
+The Stage 1–3 specification files originally retained stale “PROPOSED / REVIEW REQUIRED” status text after their acceptance. This branch records their accepted status and updates their closing sections so the repository agrees with the review history:
+- HUD-BE-03.1 — accepted traceability baseline.
+- HUD-BE-03.2 — accepted OpenAPI contract baseline; CI validation is separately evidenced.
+- HUD-BE-03.3 — accepted acceptance/test specification; no identity runtime test is claimed executed.
+- HUD-BE-03.4 — accepted design baseline only.
+- HUD-BE-03.5 — accepted deferred decision register; all 16 security decisions remain open.
+
+## 3. Current readiness verdict
+
+**Overall verdict: NOT READY for real identity implementation, persistence, real-data access or pilot activation. READY to continue controlled contract/tooling remediation and isolated test scaffolding after this gate is accepted.**
+
+| Gate | Scope | Current result | Reason |
+|---|---|---|---|
+| RG-00 | Requirements and design baseline | PASS | All five HUD-BE-03 stages accepted |
+| RG-01 | Contract integrity and CI coverage | IN PROGRESS | Strict duplicate-key/project-specific checker added; current-commit workflow evidence pending |
+| RG-02 | Isolated domain/port/fake test scaffolding | NOT STARTED | May begin after RG-01 passes and this gate is accepted; must remain outside runtime wiring |
+| RG-03 | Screen/workflow completeness | BLOCKED | Student-registration reviewer screen and membership-removal workflow unresolved |
+| RG-04 | Identity domain and persistence design | BLOCKED | AUTH-OPEN-07, 10, 11 and 13 plus ERD/tenant/audit constraints need decisions |
+| RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
+| RG-06 | Contact, registration and invitation adapters | BLOCKED BY COMPONENT | AUTH-OPEN-04, 05, 07, 08, 09, 10 and 15 apply to their affected paths |
+| RG-07 | Effective authorization/RBAC and Gate Attendance admin integration | BLOCKED | AUTH-OPEN-12 is unresolved; role-permission matrix remains Draft/non-operational |
+| RG-08 | Real data, pilot and production | BLOCKED | Applicable identity decisions plus wider privacy, operational, deployment and recovery controls are not closed |
+
+## 4. What engineering may proceed now
+
+After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work may proceed:
+
+1. **Contract quality checks:** strict YAML duplicate-key detection; OpenAPI 3.1 validation; operationId uniqueness; interface/requirement annotations; required CSRF/idempotency declaration checks; exact expected contract inventory checks.
+2. **Pure domain vocabulary:** immutable value objects, typed domain/application errors and explicit state enums derived only from already-approved requirements. No cryptographic/session/provider behavior.
+3. **Port protocols:** Python Protocol/ABC definitions matching HUD-BE-03.4, without live infrastructure adapters.
+4. **Test-only fakes:** deterministic fakes under `tests/support/fakes` (or explicitly non-production test packages); they must be injected explicitly by tests and must never be registered as application fallbacks.
+5. **Tests:** unit tests for approved invariants, port contracts and fake behavior; contract tests against the accepted YAML.
+6. **Documentation:** decision records, ADRs, ERD proposals and screen/workflow updates on feature branches.
+
+### Not allowed in this readiness window
+
+- No identity router inclusion in `backend/main.py`.
+- No production password hashing/session middleware, MFA/OTP, invitation token, contact provider or rate-limiter adapter.
+- No effective role grants, role-to-permission mapping, or authorization fallback.
+- No identity/User/Membership/Employee ORM model or Alembic migration until RG-04 is approved.
+- No use of fakes in any running/deployed environment.
+- No real student/staff personal data, production secrets, real contact channels or biometric records in tests.
+- No enabling Gate Attendance admin routes or injecting a permissive authorizer.
+- No merge/deploy based solely on contract or unit-test success.
+
+## 5. Remediation backlog and execution order
+
+### R-00 — Align accepted design records with actual review status
+
+| Field | Value |
+|---|---|
+| Priority | P0 — bookkeeping/control integrity |
+| Status | COMPLETED in this branch |
+| Work | Update HUD-BE-03.1, .2 and .3 from stale proposed status to accepted status; record remaining gaps and distinguish contract validation from runtime tests |
+| Acceptance evidence | Updated document status and close-out sections on this branch |
+| Gate | Required before implementation planning is considered reliable |
+
+### R-01 — Make OpenAPI contract CI a reliable gate
+
+| Field | Value |
+|---|---|
+| Priority | P0 — contract safety |
+| Status | IMPLEMENTED; CURRENT-COMMIT CI PENDING |
+| Work | Added `.github/scripts/validate_identity_openapi_contract.py`; added duplicate YAML key rejection, OpenAPI 3.1 validation, unique operationId check, expected 34-operation baseline, required interface and requirement annotations, idempotency/CSRF reference checks, and explicit protection of the unapproved IF-MEM-002 proposal |
+| Workflow repair | Trigger validation for identity feature branches and for checker-script changes on both push and pull_request events |
+| Acceptance evidence | GitHub Actions run on the exact latest commit must pass both the project-specific checker and OpenAPI validator |
+| Restriction | Any intentional contract operation/interface-count change must be reviewed and the expected baseline updated in the same reviewed change |
+
+### R-02 — Close the student-registration reviewer-screen gap
+
+| Field | Value |
+|---|---|
+| Priority | P1 — student onboarding completeness |
+| Status | OPEN |
+| Related | REQ-009; IF-IDENTITY-003; AUTH-OPEN-09; AC-009-A..D; operation `decideStudentRegistration` |
+| Work | Add a dedicated reviewer screen or formally map the decision to an existing approved institutional workspace. Must cover queue, detail, approve, reject with reason, duplicate/ambiguous identity, empty/loading/error/denied states, audit context and Arabic RTL/English LTR. |
+| Dependencies | Existing Figma screen library and approved review-authority boundary; authorization remains fail closed until approved |
+| Acceptance evidence | Figma frame and workflow reviewed; screen-to-action-to-interface traceability updated; UI acceptance and accessibility tests defined |
+| Gate | G0 screen/API design closure before claiming complete student-review coverage; G3 before real student activation through self-registration |
+| No invention | Do not silently add a reviewer role or grant permission based on a screen label |
+
+### R-03 — Design the membership-removal lifecycle and interface
+
+| Field | Value |
+|---|---|
+| Priority | P1 — membership lifecycle and access revocation |
+| Status | OPEN |
+| Related | HUD-FR-LIFE-002; REQ-021; current IF-MEM-001 is read/list only; proposal IF-MEM-002-PROPOSAL |
+| Work | Decide who may remove a membership; whether the operation is deactivate/suspend/remove; effective time; reason and audit; impact on active sessions and currently selected membership; historical attendance/academic record preservation; reactivation; branch transfer; notification; repeated request behavior. Design the mutation endpoint and UI only after lifecycle decision. |
+| Safe invariant | Removing a Membership must never delete the global User or erase independently governed Student/Employee and historical records. All protected requests must revalidate membership state. |
+| Acceptance evidence | Approved lifecycle/state diagram, approved screen action, new interface mapping without renumbering existing IF IDs, OpenAPI operation and Given/When/Then criteria |
+| Gate | G0 before adding the mutation interface; G1 before implementing membership mutation; G2 before applying to real memberships |
+| No invention | No implicit soft-delete status, session-revocation rule or historical-data policy is selected here |
+
+### R-04 — Resolve identity data semantics before ERD/schema
+
+| Field | Value |
+|---|---|
+| Priority | P0 — persistence foundation |
+| Status | BLOCKED BY DECISIONS |
+| Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-13 |
+| Work | Decide canonical phone/email normalization and uniqueness; authoritative admission source/status and collision exception; Employee domain record fields/ownership/lifecycle; internal and public User/Membership ID strategy; compatibility mapping for current Organization/Branch/Student integer keys |
+| Design output | Identity ERD, key and uniqueness catalogue, tenant-scoped constraints, User↔Membership↔Student/Employee relationships, audit and transaction boundaries |
+| Acceptance evidence | ERD review; foreign-key and uniqueness rules; two-tenant isolation design; migration/backfill strategy; synthetic collision fixtures |
+| Gate | No identity ORM models or Alembic migration before these decisions and ERD are approved |
+| Constraint | Existing SQLite prototype keys are not re-keyed or migrated by this work item |
+
+### R-05 — Resolve authentication, password and browser-session policy
+
+| Field | Value |
+|---|---|
+| Priority | P0 — real authentication security |
+| Status | BLOCKED BY DECISIONS |
+| Related decisions | AUTH-OPEN-01, AUTH-OPEN-02, AUTH-OPEN-03, AUTH-OPEN-05, AUTH-OPEN-06, AUTH-OPEN-14, AUTH-OPEN-16 |
+| Work | Decide session expiry/renewal/revocation propagation; preserve MFA mandatory minimum and finalize factors/recovery; define abuse thresholds and lockout recovery; benchmark Argon2id against approved pilot host before selecting parameters; finalize cookie/CSRF/origin/proxy trust; determine password-change/recovery effects on sessions |
+| Acceptance evidence | Security decision records; architecture/host benchmark evidence; threat review; contract and security tests for the affected paths |
+| Gate | Each real password/session/MFA/browser adapter is blocked until its own relevant decisions are approved; no blanket approval for unrelated paths |
+
+### R-06 — Resolve contact verification and invitation policy
+
+| Field | Value |
+|---|---|
+| Priority | P1 — onboarding and account recovery |
+| Status | BLOCKED BY DECISIONS |
+| Related decisions | AUTH-OPEN-04, AUTH-OPEN-05, AUTH-OPEN-07, AUTH-OPEN-08, AUTH-OPEN-15 |
+| Work | Select phone/email provider and fallback; challenge purpose, expiry, retry/resend and anti-enumeration behavior; invitation expiry/resend/revoke policy; linking ownership proof; old/new contact notification and failure handling |
+| Acceptance evidence | Provider/data-processing review, challenge lifecycle and state diagrams, synthetic provider-failure/replay/abuse tests |
+| Gate | No real provider credentials, channel delivery or real onboarding until the affected decisions are approved |
+
+### R-07 — Approve authorization policy and connect Gate Attendance safely
+
+| Field | Value |
+|---|---|
+| Priority | P0 — privilege boundary |
+| Status | BLOCKED |
+| Related decisions | AUTH-OPEN-12 plus applicable AUTH-OPEN-01, 02, 03, 13 and 14 |
+| Work | Approve permission catalogue, role mappings, platform/institution/branch boundaries, deny semantics, combined roles, delegation ceiling/expiry, sensitive-operation step-up and trusted server-side identity context |
+| Acceptance evidence | Versioned permission catalogue; approved role matrix; AuthorizationPort contract tests; cross-tenant and privilege-escalation tests; authorizer integration tests |
+| Gate | Before any effective role grant, identity protected API or Gate Attendance admin endpoint is enabled |
+| Hard rule | Gate Attendance's `app.state.attendance_admin_authorizer` remains absent/unconfigured or deny-all. No client actor ID, tenant ID or permission list may substitute for trusted server-side identity. |
+
+### R-08 — Real-data, pilot and production security operations
+
+| Field | Value |
+|---|---|
+| Priority | P0 — operational safety |
+| Status | OPEN in wider security/operations workstream |
+| Related | HUD-BE-01 deferred register; runtime ADR; privacy, retention, audit and recovery requirements |
+| Work | Before real data: TLS, encryption at rest and backups, key management, least privilege, approved data retention/legal-hold process, incident response, monitoring, backup/restore evidence and data-protection review. Before pilot: verify RPO ≤15 minutes, RTO ≤4 hours and quarterly restore exercise plan against actual infrastructure. |
+| Acceptance evidence | Security configuration review, restore exercise record, incident runbook, access review and pilot acceptance record |
+| Gate | G2 real-data, G3 pilot, G4 production as applicable |
+| Constraint | This identity readiness document does not mark any of those controls complete |
+
+## 6. Dependency map — decision to component gate
+
+| Component / action | Decisions that must be approved before its real implementation or enablement |
+|---|---|
+| User/Membership/Student/Employee persistence and unique indexes | AUTH-OPEN-07, 10, 11, 13; approved ERD and audit/tenant transaction design |
+| Password hash creation/verification | AUTH-OPEN-05, 06; approved password policy is already minimum 12 characters + compromised/common-password screening + Argon2id |
+| Session create/read/revoke and membership context | AUTH-OPEN-01, 02, 03, 14; AUTH-OPEN-16 for password-change/recovery consequences |
+| MFA enrollment/challenge/recovery | AUTH-OPEN-02, 03, 05; AUTH-OPEN-01/14 for the session/browser boundary |
+| Phone/email verification and account recovery channel | AUTH-OPEN-04, 05, 07, 15 |
+| Preloaded admission claim and student self-registration | AUTH-OPEN-04, 07, 09, 10, 15; reviewer UI closed before actual review workflow |
+| Staff invitations and acceptance | AUTH-OPEN-02, 04, 05, 07, 08, 11, 12, 14 |
+| Membership removal | R-03 lifecycle/interface decision plus AUTH-OPEN-01, 12, 13, 14 as applicable |
+| Role assignment, delegation and protected admin APIs | AUTH-OPEN-01, 02, 03, 12, 13, 14, 16 as applicable |
+| Gate Attendance admin integration | Approved AuthorizationPort/RBAC; trusted identity and membership context; relevant session/MFA/browser controls; cross-module authorization tests |
+| Real-data or pilot activation | All applicable component gates plus R-08 operational/privacy controls |
+
+A decision only blocks the component paths shown above unless the security review identifies a wider dependency. Record any scope expansion explicitly.
+
+## 7. Test-first execution sequence after RG-01
+
+Once the strict contract workflow passes on the current commit and HUD-BE-04 is accepted:
+
+1. Create identity test package skeleton without importing it from the runtime application.
+2. Add immutable domain value objects and typed errors for already-approved concepts; unit tests first.
+3. Add port Protocols/ABCs matching HUD-BE-03.4; contract tests verify method signatures and fail-closed outcomes.
+4. Add explicit deterministic fakes under test support only; test owner, tenant, replay, expiry, unavailable policy, audit failure and state outcomes.
+5. Add contract tests for every one of the 34 OpenAPI operations and shared schemas.
+6. Review each use case separately. A use case with unresolved semantics remains specified/tested at the boundary only; do not add a hidden default.
+7. Only after the associated AUTH-OPEN decisions and persistence design are approved, implement its real application service/adapter/route.
+8. Add disposable PostgreSQL integration tests before any identity migration can be considered.
+9. Run security, UI/accessibility and cross-module tests against the exact PR commit before changing the gate state.
+
+Each numbered step has a separate evidence record. Green unit tests do not automatically pass later persistence, security, UI, real-data or pilot gates.
+
+## 8. Gate transition criteria
+
+| Gate | Entry evidence | Exit evidence | Current state |
+|---|---|---|---|
+| RG-00 Accepted design | Accepted SRS, ADRs and five HUD-BE-03 documents | Review status and canonical IDs reconciled | PASS |
+| RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Exact current-commit CI succeeds for strict checker + OpenAPI 3.1 validator | PENDING |
+| RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; unit/contract tests green; no runtime imports or production adapters | NOT STARTED |
+| RG-03 UI and workflow completeness | Approved screen design + lifecycle decisions | REQ-009 reviewer path and membership-removal path traced through screen→action→interface→test | BLOCKED |
+| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 decisions | ERD, constraints, audit and migration design reviewed | BLOCKED |
+| RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
+| RG-06 Authorization/Gate Attendance integration | Approved RBAC and trusted identity/membership context | Fail-closed, tenant-isolation and privilege-escalation tests pass | BLOCKED |
+| RG-07 Real-data/pilot | RG-03..06 as applicable + operational/privacy gates | Formal pilot readiness and restore/security evidence | BLOCKED |
+
+A gate may be passed independently for a limited capability, but no downstream capability may inherit readiness from an unrelated gate.
+
+## 9. Change control, evidence and reminders
+
+- Canonical `HUD-FR-*` requirements and existing REQ/IF identifiers remain stable.
+- `IF-MEM-002-PROPOSAL` remains a proposal and must not be silently promoted to an approved interface.
+- All 16 AUTH-OPEN items remain open until separately decided and verified; do not mark them complete by updating this gate.
+- Re-check the HUD-BE-01 deferral/reminder register and the accepted HUD-BE-03.5 trigger table at every phase and release gate. The approved 73 crosswalk deferrals remain deferred with their reminder triggers; they are not discarded.
+- Every change to an OpenAPI operation, permission boundary, identity domain field or lifecycle rule must update traceability, acceptance criteria, security links and tests together.
+- Every PR must state exact changed files, tests actually run, unresolved gates, and whether the local SQLite DB was touched (it must remain untouched for this workstream).
+- No branch/PR is merged or deployed without a separate review and explicit merge/release authorization.
+
+## 10. Review decision
+
+**PROPOSED — OWNER REVIEW REQUIRED.**
+
+Requested acceptance is for:
+1. the component-scoped gate model;
+2. the remediation order R-00 through R-08;
+3. the limited safe-work boundary in Section 4;
+4. the prohibition on real adapters/schema/route activation until the relevant decision and evidence gates pass.
+
+Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/workflow items, authorize identity production implementation, merge any PR, or enable Gate Attendance administration.
+
+## 11. Current hand-off
+
+Immediate next item is RG-01: wait for the GitHub Actions run triggered by this branch's strict contract checker and workflow changes. If it fails, repair the checker/workflow against the actual OpenAPI file and rerun it; do not advance to RG-02 until it passes.
+
+After RG-01 succeeds and this gate is accepted, begin RG-02 with isolated domain/port/fake test scaffolding. In parallel, prepare the Figma reviewer-screen and membership-removal design work as separate design tasks; no production identity persistence or authentication adapters are started in parallel.
