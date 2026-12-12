@@ -15,7 +15,7 @@ The owner reviewed the proposed requirement crosswalk and authorized deferring w
 
 This is a delivery-sequencing decision only. It does **not** delete, renumber, downgrade or revoke an approved canonical `HUD-FR-*` requirement. Deferred requirements remain in the baseline and must be recalled when their trigger is reached. Security, privacy, tenant-isolation and data-integrity constraints are not waived merely because a related feature is postponed.
 
-The full 73-row decision table is in the downloadable workbook `Hudoorak_HUD-BE-01_Requirement_and_Interface_Traceability_v0.3.xlsx`, sheet **Decisions & Reminders**.
+The downloadable workbook `Hudoorak_HUD-BE-01_Requirement_and_Interface_Traceability_v0.3.xlsx` contains two row-level sheets: **Crosswalk Review 73** (precise proposed REQ/IF/Port/Gap targets) and **Decisions & Reminders** (phase disposition and reminder trigger). The REQ/IF references were checked against the existing ID catalogues; the proposed associations remain subject to final owner acceptance.
 
 ## 2. Reviewed outcome
 
