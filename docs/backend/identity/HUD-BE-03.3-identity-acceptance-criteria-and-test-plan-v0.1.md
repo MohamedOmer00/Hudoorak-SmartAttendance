@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-03 — Identity and Membership Foundation |
 | Stage | 3 of 5 — Given/When/Then acceptance criteria and test plan |
 | Version | 0.1 |
-| Status | PROPOSED — REVIEW REQUIRED; NO PRODUCTION CODE |
+| Status | ACCEPTED — ACCEPTANCE AND TEST SPECIFICATION BASELINE; NO PRODUCTION CODE |
 | Parent baseline | HUD-SRS-001 v1.0; HUD-BE-03.1 traceability; HUD-BE-03.2 OpenAPI contracts |
 | Branch | feature/hudoorak-identity-foundation-spec |
 
@@ -231,7 +231,7 @@ Canonical `HUD-FR-*` identifiers remain unchanged. The 21 logical actions are RE
 - Contract tests cover every OpenAPI operation and shared schema.
 - Unit/integration/security/UI test cases are mapped to the requirements.
 - Every unresolved product/security/UI gap remains explicit with an owner/trigger; none is silently treated as passed.
-- No production implementation is started until Stage 3 is reviewed and accepted.
+- No production identity implementation is authorized by this test specification alone; each real adapter remains gated by the applicable AUTH-OPEN decision.
 
 ## 8. Open issues carried forward
 
@@ -250,6 +250,7 @@ This stage does not implement production code, database schema/migrations, authe
 
 ## 10. Review decision
 
-- Proposed status: **REVIEW REQUIRED**.
-- Requested decision: approve the acceptance criteria and test strategy, or return specific corrections.
-- After approval, Stage 4 may define service ports, fake adapters, skeletons and tests-first implementation plan. Production implementation remains gated by the unresolved security prerequisites and the approved test contracts.
+- Status: **ACCEPTED — SPECIFICATION BASELINE ONLY** by project owner.
+- The Given/When/Then criteria and layered test strategy are accepted for the 21 logical actions.
+- No identity implementation tests are claimed as executed or passed. OpenAPI validation is recorded separately from runtime contract, unit, integration, security and UI tests.
+- The reviewer-screen and membership-removal gaps and AUTH-OPEN decisions remain release blockers for their affected paths.
