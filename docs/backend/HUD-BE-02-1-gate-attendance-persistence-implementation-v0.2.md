@@ -5,13 +5,15 @@
 | Project | Hudoorak — SmartAttendance |
 | Work item | HUD-BE-02.1 |
 | Version | 0.2 |
-| Status | IMPLEMENTED ON FEATURE BRANCH — PostgreSQL CI verification pending |
+| Status | IMPLEMENTED AND VERIFIED ON FEATURE BRANCH — not merged or deployed |
 | Branch | feature/hudoorak-gate-attendance-core |
 | Migration | 20261211_gate01 (after e24deb8c7079) |
 
 ## 1. Result
 
-The persistence layer is implemented on the feature branch. It is not merged to main, not deployed, and has not been run against the existing SQLite prototype.
+The persistence layer is implemented and verified on the feature branch. It is not merged to main, not deployed, and has not been run against the existing SQLite prototype.
+
+Verification: GitHub Actions run 48941613527 (push) and 48941617416 (pull request), both successful on commit 58448f6c1c962f42b3ce7443de88171ea7a51889. PostgreSQL 18.7 migration completed and all 18 tests passed (13 application unit tests plus 5 PostgreSQL integration tests).
 
 Included:
 - SQLAlchemy models for the gate event ledger and gate-state projection.
@@ -101,7 +103,7 @@ The workflow provisions a disposable PostgreSQL 18.7 service, installs SQLAlchem
 - Cross-tenant student lookup: not-found and no persisted side effects.
 - A PostgreSQL trigger that deliberately fails audit insertion: event, state and audit writes all roll back.
 
-A green CI run is the authority for PostgreSQL verification. Until the workflow completes successfully, status remains verification-pending.
+Verified by the green CI runs listed in section 1: the PostgreSQL 18.7 migration completed and 18 of 18 tests passed. The tests ran against a disposable CI database, not the local SQLite prototype or a live institution database.
 
 ## 7. Not included
 
@@ -115,3 +117,7 @@ A green CI run is the authority for PostgreSQL verification. Until the workflow 
 - Production deployment, SQLite-to-PostgreSQL data migration and live institution data.
 
 These remain separate gates; this bounded slice does not claim they are complete.
+
+## 8. CI-discovered compatibility correction
+
+The first PostgreSQL 18 migration run exposed an existing cross-dialect issue in the earlier biometric migration: boolean columns used integer literal defaults. The migration now uses SQLAlchemy boolean true expressions, which compile correctly for PostgreSQL and SQLite. This changes the migration source for fresh database builds only; it does not modify any already-migrated SQLite database. The corrected full migration chain was then run successfully in PostgreSQL 18.7 CI.
