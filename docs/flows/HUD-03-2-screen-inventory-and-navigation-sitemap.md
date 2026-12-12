@@ -416,3 +416,16 @@ HUD-03.2 — Screen Inventory and Navigation Sitemap is complete and accepted as
 The public/shared route map and six role-level maps were visually reviewed. The two wide diagrams are explicitly identified as overview summaries. HUD-03.21 adds the complete optional biometric consent/enrollment/withdrawal route family; HUD-03.22 adds the remaining operational screens, support ticket detail, and key mobile presentation references. The route inventory and acceptance criteria are documented.
 
 This approval covers route and navigation design only. It does not mean the frontend has been implemented or that the listed routes currently exist in the backend. Biometric and mobile screens are design references, not working camera flows or responsive application code.
+
+
+## 13. RG-03 proposed UI coverage delta — HUD-03-23 (not yet accepted)
+
+A proposed visual addition is available for review in Figma:
+- Student Registration Review — Authorized Reviewer / RTL (node `82:1803`): https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7/?node-id=82-1803
+- Membership Lifecycle — Proposal / Institution Admin / RTL (node `82:2006`): https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7/?node-id=82-2006
+
+The proposed reviewer screen addresses the visual gap for REQ-009 / IF-IDENTITY-003. However, the accepted OpenAPI contract currently contains the approve/reject decision operation only; a pending-registration queue/read interface and the detail-read behavior are not yet defined. The new visual entry is therefore **proposed**, not an accepted route or permission grant.
+
+The proposed membership lifecycle dialog extends the existing user/membership administration context. It displays unresolved lifecycle decisions and leaves final confirmation disabled. `IF-MEM-001` remains list/read only; `IF-MEM-002-PROPOSAL` and `proposeMembershipRemoval` remain explicitly proposed and non-executable until the lifecycle, session, authorization, audit and historical-data semantics are approved.
+
+This delta does not change the accepted HUD-03.2 route inventory, does not assign a final route URL, does not create a new canonical REQ/IF identifier, and does not authorize backend or frontend implementation. See `docs/design/HUD-03-23-rg03-student-review-and-membership-lifecycle-ui-proposal-v0.1.md` for screen-to-action-to-interface-to-test traceability and the remaining RG-03 exit blockers.
