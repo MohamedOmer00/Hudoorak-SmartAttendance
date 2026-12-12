@@ -94,10 +94,12 @@ def create_attendance_point(
 def issue_device_credential(
     session: Session, *, organization_id: int, branch_id: int,
     attendance_point_id: str, actor_id: str, allows_entry: bool = True,
-    allows_exit: bool = True, expires_at: datetime | None = None,
+    allows_exit: bool = True, expires_at: datetime,
 ) -> IssuedDeviceCredential:
     if not allows_entry and not allows_exit:
         raise DeviceProvisioningError("A device must be allowed to record entry or exit.")
+    if expires_at is None:
+        raise DeviceProvisioningError("Credential expiry is required.")
     if expires_at is not None:
         if expires_at.tzinfo is None or expires_at.utcoffset() is None:
             raise DeviceProvisioningError("Credential expiry must include a timezone.")
@@ -154,7 +156,7 @@ def issue_device_credential(
 
 def rotate_device_credential(
     session: Session, *, device_id: str, organization_id: int, branch_id: int,
-    actor_id: str, expires_at: datetime | None = None,
+    actor_id: str, expires_at: datetime,
 ) -> IssuedDeviceCredential:
     device = session.scalar(
         select(AttendanceDevice)
@@ -167,6 +169,8 @@ def rotate_device_credential(
     )
     if device is None or device.status == "revoked":
         raise DeviceProvisioningError("Active device was not found in this scope.")
+    if expires_at is None:
+        raise DeviceProvisioningError("A new credential expiry is required during rotation.")
     if expires_at is not None:
         if expires_at.tzinfo is None or expires_at.utcoffset() is None:
             raise DeviceProvisioningError("Credential expiry must include a timezone.")

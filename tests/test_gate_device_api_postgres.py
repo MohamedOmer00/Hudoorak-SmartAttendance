@@ -112,6 +112,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 branch_id=self.branch_id,
                 attendance_point_id=self.attendance_point_id,
                 actor_id="integration-admin",
+                expires_at=datetime.now(timezone.utc) + timedelta(days=30),
             )
             self.device_id = issued.device_id
             self.device_token = issued.token
@@ -242,6 +243,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 organization_id=self.organization_id,
                 branch_id=self.branch_id,
                 actor_id="integration-admin",
+                expires_at=datetime.now(timezone.utc) + timedelta(days=30),
             )
 
         with self.assertRaises(DeviceAuthenticationError):
@@ -285,6 +287,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                     branch_id=other_branch.id,
                     attendance_point_id=self.attendance_point_id,
                     actor_id="integration-admin",
+                    expires_at=datetime.now(timezone.utc) + timedelta(days=30),
                 )
 
     def test_single_gate_event_api_requires_registered_device_and_replays_safely(self):
@@ -387,6 +390,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 "attendance_point_id": point_id,
                 "allows_entry": True,
                 "allows_exit": False,
+                "expires_at": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
             },
         )
         self.assertEqual(issue_response.status_code, 200, issue_response.text)
@@ -398,7 +402,10 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
         self.assertEqual(principal.allowed_event_types, frozenset({GateEventType.ENTRY}))
 
         rotated_response = self.client.post(
-            f"/api/v1/admin/attendance/devices/{issued['device_id']}:rotate"
+            f"/api/v1/admin/attendance/devices/{issued['device_id']}:rotate",
+            json={
+                "expires_at": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+            },
         )
         self.assertEqual(rotated_response.status_code, 200, rotated_response.text)
         rotated = rotated_response.json()

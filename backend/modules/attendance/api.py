@@ -82,7 +82,12 @@ class AttendanceDeviceIssueInput(BaseModel):
     attendance_point_id: str = Field(min_length=1, max_length=64)
     allows_entry: bool = True
     allows_exit: bool = True
-    expires_at: datetime | None = None
+    expires_at: datetime
+
+
+class AttendanceDeviceRotateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expires_at: datetime
 
 
 class AttendanceDeviceCredentialOutput(BaseModel):
@@ -258,6 +263,7 @@ def issue_device_api(
 )
 def rotate_device_api(
     device_id: str,
+    payload: AttendanceDeviceRotateInput,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.devices.manage")
     ),
@@ -270,6 +276,7 @@ def rotate_device_api(
                 organization_id=actor.organization_id,
                 branch_id=actor.branch_id,
                 actor_id=actor.user_id,
+                expires_at=payload.expires_at,
             )
         return AttendanceDeviceCredentialOutput(
             device_id=issued.device_id,

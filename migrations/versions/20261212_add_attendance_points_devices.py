@@ -52,7 +52,7 @@ def upgrade() -> None:
         sa.Column("status", sa.String(20), server_default=sa.text("'active'"), nullable=False),
         sa.Column("allows_entry", sa.Boolean(), server_default=sa.true(), nullable=False),
         sa.Column("allows_exit", sa.Boolean(), server_default=sa.true(), nullable=False),
-        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
