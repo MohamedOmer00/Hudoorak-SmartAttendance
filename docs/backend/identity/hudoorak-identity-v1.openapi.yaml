@@ -1246,7 +1246,6 @@ paths:
       operationId: decidePermissionDelegation
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
-      parameters:
         - $ref: '#/components/parameters/CsrfToken'
       summary: Approve or reject a scoped delegation request
       x-logical-interface-id: IF-RBAC-004
