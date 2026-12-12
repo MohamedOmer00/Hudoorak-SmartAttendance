@@ -70,7 +70,7 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 | RG-00 | Requirements and design baseline | PASS | All five HUD-BE-03 stages accepted |
 | RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
 | RG-02 | Isolated domain/port/fake test scaffolding | PASS — ACCEPTED AND CLOSED | 13 ports, test-only fakes, architecture boundary checks and 38 unit tests; push and PR CI succeeded; no runtime wiring |
-| RG-03 | Screen/workflow completeness | BLOCKED | Student-registration reviewer screen and membership-removal workflow unresolved |
+| RG-03 | Screen/workflow completeness | PARTIAL — PROPOSED DESIGN ADDED; OPEN API/LIFECYCLE GAPS | Figma proposes the student reviewer screen and membership lifecycle dialog; queue/detail read contract is missing; membership lifecycle and IF-MEM-002 remain unapproved |
 | RG-04 | Identity domain and persistence design | BLOCKED | AUTH-OPEN-07, 10, 11 and 13 plus ERD/tenant/audit constraints need decisions |
 | RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
 | RG-06 | Contact, registration and invitation adapters | BLOCKED BY COMPONENT | AUTH-OPEN-04, 05, 07, 08, 09, 10 and 15 apply to their affected paths |
@@ -127,8 +127,8 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P1 — student onboarding completeness |
-| Status | OPEN |
-| Related | REQ-009; IF-IDENTITY-003; AUTH-OPEN-09; AC-009-A..D; operation `decideStudentRegistration` |
+| Status | PROPOSED SCREEN ADDED; API/ROLE GAPS OPEN |
+| Related | REQ-009; IF-IDENTITY-003; AUTH-OPEN-09; AC-009-A..D; operation `decideStudentRegistration`; queue/detail read interface not yet defined |
 | Work | Add a dedicated reviewer screen or formally map the decision to an existing approved institutional workspace. Must cover queue, detail, approve, reject with reason, duplicate/ambiguous identity, empty/loading/error/denied states, audit context and Arabic RTL/English LTR. |
 | Dependencies | Existing Figma screen library and approved review-authority boundary; authorization remains fail closed until approved |
 | Acceptance evidence | Figma frame and workflow reviewed; screen-to-action-to-interface traceability updated; UI acceptance and accessibility tests defined |
@@ -140,7 +140,7 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P1 — membership lifecycle and access revocation |
-| Status | OPEN |
+| Status | PROPOSED LIFECYCLE SCREEN ADDED; LIFECYCLE/INTERFACE GAPS OPEN |
 | Related | HUD-FR-LIFE-002; REQ-021; current IF-MEM-001 is read/list only; proposal IF-MEM-002-PROPOSAL |
 | Work | Decide who may remove a membership; whether the operation is deactivate/suspend/remove; effective time; reason and audit; impact on active sessions and currently selected membership; historical attendance/academic record preservation; reactivation; branch transfer; notification; repeated request behavior. Design the mutation endpoint and UI only after lifecycle decision. |
 | Safe invariant | Removing a Membership must never delete the global User or erase independently governed Student/Employee and historical records. All protected requests must revalidate membership state. |
@@ -248,7 +248,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 | RG-00 Accepted design | Accepted SRS, ADRs and five HUD-BE-03 documents | Review status and canonical IDs reconciled | PASS |
 | RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
 | RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; 38 tests green; no runtime imports or production adapters; see HUD-BE-04.2 | PASS — ACCEPTED AND CLOSED |
-| RG-03 UI and workflow completeness | Approved screen design + lifecycle decisions | REQ-009 reviewer path and membership-removal path traced through screen→action→interface→test | BLOCKED |
+| RG-03 UI and workflow completeness | Accepted screen designs + queue-read contract + approved membership lifecycle/interface | Reviewer screen and membership dialog are proposed; queue read/detail API and membership lifecycle remain unresolved | PARTIAL — NOT PASSED |
 | RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 decisions | ERD, constraints, audit and migration design reviewed | BLOCKED |
 | RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
 | RG-06 Authorization/Gate Attendance integration | Approved RBAC and trusted identity/membership context | Fail-closed, tenant-isolation and privilege-escalation tests pass | BLOCKED |
