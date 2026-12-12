@@ -212,3 +212,74 @@ Still open:
 - update canonical traceability/OpenAPI/AC and implement/tests only after those approvals.
 
 No production or local SQLite database was touched.
+
+## 7. Owner decision — configurable dual admission-source strategy (2026-12-12)
+
+**Decision status: ACCEPTED DIRECTION — detailed source, eligibility and matching policies remain open.**
+
+The project owner approved supporting both of the following admission-data source types, with configuration adjustable by authorized institutional administrators:
+
+1. **Structured file import:** CSV and Excel (XLSX) files supplied by the institution's authorized admissions/registration office.
+2. **Academic-system integration:** a connector to an existing institutional academic/admissions system, subject to a technical and security assessment.
+
+An institution may enable either source type or both concurrently. The product must not be hard-coded to a single source type or a single academic-system vendor.
+
+### 7.1 Configuration boundary
+
+The institutional configuration capability must allow authorized administrators to:
+- enable, disable and inspect each configured source independently;
+- configure the source's institution scope and, where operationally required, branch scope;
+- maintain versioned field mappings and validation rules;
+- select supported import/synchronization mode and frequency where the connector supports it;
+- set an explicit source precedence policy for overlapping fields/records, after the institution identifies the authoritative source;
+- inspect last successful synchronization/import, source health, rejected records and reconciliation conflicts.
+
+Configuration changes must be permission-checked, audited with actor/time/changed fields, and take effect through a controlled versioned configuration. The UI must not expose connector credentials or secrets. Secret material must be stored through a protected server-side secret mechanism, not in browser-visible settings or ordinary audit logs.
+
+“Editable” means authorized source configuration and mappings are maintainable without changing application code. It does not mean that imported academic facts can be freely edited to bypass the institution's authoritative source or admission controls.
+
+### 7.2 Source processing and reconciliation invariants
+
+- File imports must pass schema/column validation, type and value validation, duplicate detection, and a preview/review step before records become eligible for identity linking.
+- CSV/XLSX uploads must be treated as untrusted input. Formula execution, macros and executable content are not part of the import path.
+- Imports must be repeatable without duplicating the same source record. Each source record must retain a stable source identifier and provenance.
+- Academic-system integration must use an approved connector/API or institution-authorized export mechanism. Direct database access is not assumed or approved.
+- Each imported/synchronized record must retain source identity, source record key, source version or update marker where available, retrieval/import time and mapping version.
+- When the same person or admission record appears in more than one source, the system must reconcile by approved stable identifiers and source rules. It must not merge Users, reassign a Student record, or activate a membership based on name similarity, student number alone, or fuzzy matching.
+- Conflicting values, missing stable identifiers, ambiguous matches, or a source attempting to overwrite a protected field must be quarantined for authorized institutional review. No silent last-write-wins behavior is allowed.
+- Importing or synchronizing an admission record does not itself create an authenticated User, prove contact ownership, approve self-registration, or activate a student membership.
+- A source outage must not erase previously accepted admission records. Sync failures and stale-source status must be visible to authorized operators.
+
+### 7.3 Decisions intentionally not made
+
+This owner decision does not yet select:
+- the actual academic-system product, vendor, API, protocol or export format;
+- which source is authoritative for each data field or the global precedence order;
+- the canonical admission statuses eligible for claiming/linking;
+- the exact stable-key and cross-source identity-resolution policy;
+- who may approve exceptions and resolve conflicting records;
+- import size limits, file-retention duration, synchronization schedule/SLA or source freshness threshold.
+
+These remain within AUTH-OPEN-10 and the associated institution/security review. Student number alone remains insufficient proof of identity.
+
+### 7.4 Required follow-on design and tests
+
+A source-management screen or an approved extension of institutional settings must be added to Figma. Its actions must be mapped to a server-side configuration contract, requirements, authorization decisions and tests before it is accepted.
+
+Proposed acceptance/test obligations:
+- **SRC-01:** an institution may configure file import, academic integration, or both without a code change.
+- **SRC-02:** a user outside the authorized institution/branch scope cannot read or change source configuration.
+- **SRC-03:** configuration changes create versioned audit evidence and never disclose connector secrets.
+- **SRC-04:** invalid CSV/XLSX structure or unsafe content is rejected with a safe, actionable validation report.
+- **SRC-05:** re-importing the same source file/record does not create duplicate admission records.
+- **SRC-06:** source conflicts and ambiguous identity matches are quarantined; no automatic User merge, Student reassignment or membership activation occurs.
+- **SRC-07:** connector outage preserves previously accepted records and exposes synchronization health.
+- **SRC-08:** changing source precedence/mapping does not silently rewrite historical identity links; a controlled reconciliation is required.
+
+These are proposal-local test IDs, not canonical test identifiers. No import service, connector, route, schema, permission grant or UI implementation is authorized by this decision record alone.
+
+## 8. Current RG-03 status after owner decision
+
+The admission-source strategy is now **partially decided**: both file import and academic-system integration are supported, and source configuration must be adjustable by authorized institutional administrators.
+
+RG-03 remains **PARTIAL — NOT READY TO CLOSE**. AUTH-OPEN-10 remains open for authoritative source selection, eligible statuses, stable identifiers, collision handling and exception authority. The source-management screen and its contract/permission/test traceability are also still required.
