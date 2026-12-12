@@ -6,6 +6,10 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.database import engine
 from backend.recognition import FaceRecognizer
+from backend.modules.attendance.api import (
+    admin_router as attendance_admin_router,
+    router as gate_attendance_router,
+)
 
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -54,9 +58,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Hudoorak API",
     description="Smart Attendance Management System",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan
 )
+
+app.include_router(gate_attendance_router)
+app.include_router(attendance_admin_router)
 
 
 @app.get("/")
@@ -101,7 +108,7 @@ async def health(request: Request):
     return {
         "status": service_status,
         "service": "Hudoorak API",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "ai_engine": ai_status,
         "database": database_status
     }

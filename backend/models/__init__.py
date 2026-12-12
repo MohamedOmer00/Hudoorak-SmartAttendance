@@ -3,6 +3,13 @@ from .branch import Branch
 from .student import Student
 from .biometric_consent import BiometricConsent
 from .face_embedding import FaceEmbedding
+from .gate_attendance import GateAttendanceEvent, GateAttendanceState
+from .audit_event import AuditEvent
+from .attendance_point import AttendancePoint
+from .attendance_device import AttendanceDevice
+from .gate_attendance_manual_event import GateAttendanceManualEvent
+from .gate_attendance_correction import GateAttendanceCorrection
+from .retention_hold import RetentionHold
 
 __all__ = [
     "Organization",
@@ -10,4 +17,12 @@ __all__ = [
     "Student",
     "BiometricConsent",
     "FaceEmbedding",
+    "GateAttendanceEvent",
+    "GateAttendanceState",
+    "AuditEvent",
+    "AttendancePoint",
+    "AttendanceDevice",
+    "GateAttendanceManualEvent",
+    "GateAttendanceCorrection",
+    "RetentionHold",
 ]
