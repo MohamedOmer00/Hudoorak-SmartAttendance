@@ -310,3 +310,13 @@ The RG-03 branch now includes a separate non-operative proposal document:
 `docs/backend/identity/HUD-BE-04.3-rg03-reviewer-read-contract-and-membership-lifecycle-proposals-v0.1.md`.
 
 It documents candidate reviewer queue/detail read operations, the missing admission-record-resolution contract, security-decision links and membership lifecycle options. The accepted OpenAPI document remains unchanged; candidate routes, operation names and logical identifiers remain unapproved. AUTH-OPEN-09, AUTH-OPEN-10 and AUTH-OPEN-12 remain open, and RG-03 remains PARTIAL.
+
+### RG-03 owner decision — configurable dual admission sources (2026-12-12)
+
+The project owner approved a configurable dual-source strategy for institutional admission data: authorized CSV/XLSX file import and integration with an existing academic/admissions system. Either source may be enabled independently, or both may operate concurrently. Authorized institutional administrators must be able to maintain source activation, scope, versioned field mappings, supported synchronization/import settings and explicit source precedence without an application-code change.
+
+This resolves the product-direction question of whether the pilot is limited to one admission-source type. It does **not** close AUTH-OPEN-10. The academic-system vendor/protocol, per-field source authority, eligible admission statuses, stable cross-source identifiers, conflict-resolution authority and freshness/retention thresholds remain open. No direct database integration, automatic identity merge, Student-record reassignment or membership activation from import is approved.
+
+A source-management/settings screen and its action-to-interface-to-requirement-to-security-to-test traceability are now required RG-03 work. The detailed invariants and proposal-local SRC-01..SRC-08 test obligations are recorded in HUD-BE-04.3 and HUD-03-23. No implementation, accepted API change, permission grant, schema or migration is authorized by this decision alone.
+
+RG-03 remains PARTIAL. The source-strategy decision is accepted, while the underlying admission eligibility and identity-resolution policy remains gated.
