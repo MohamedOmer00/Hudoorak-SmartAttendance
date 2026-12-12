@@ -5,7 +5,7 @@ behavior remains blocked by the corresponding AUTH-OPEN decision and RG gate.
 """
 from __future__ import annotations
 
-from typing import ContextManager, Mapping, Protocol, Sequence
+from typing import ContextManager, Mapping, Protocol, Sequence, runtime_checkable
 
 from backend.modules.identity.domain.value_objects import (
     ActiveMembershipContext,
@@ -31,12 +31,14 @@ from backend.modules.identity.domain.value_objects import (
 )
 
 
+@runtime_checkable
 class IdentityContextPort(Protocol):
     def current_user(self) -> UserPrincipal: ...
 
     def current_session(self) -> SessionPrincipal: ...
 
 
+@runtime_checkable
 class MembershipContextPort(Protocol):
     def list_for_user(self, user_id: str) -> Sequence[MembershipSummary]: ...
 
@@ -49,6 +51,7 @@ class MembershipContextPort(Protocol):
     ) -> None: ...
 
 
+@runtime_checkable
 class AuthorizationPort(Protocol):
     def require(
         self, principal: UserPrincipal, permission_key: str, scope: ResourceScope
@@ -62,6 +65,7 @@ class AuthorizationPort(Protocol):
     ) -> AuthorizationDecision: ...
 
 
+@runtime_checkable
 class PasswordHasherPort(Protocol):
     def hash(self, plain_password: str) -> PasswordHash: ...
 
@@ -70,6 +74,7 @@ class PasswordHasherPort(Protocol):
     def needs_rehash(self, password_hash: PasswordHash) -> bool: ...
 
 
+@runtime_checkable
 class ContactVerificationPort(Protocol):
     def issue(self, user_id: str, channel: str, purpose: str) -> ChallengeReference: ...
 
@@ -83,6 +88,7 @@ class ContactVerificationPort(Protocol):
     ) -> VerificationOutcome: ...
 
 
+@runtime_checkable
 class MfaVerifierPort(Protocol):
     def begin(
         self, user_id: str, purpose: str, assurance_context: str
@@ -93,6 +99,7 @@ class MfaVerifierPort(Protocol):
     ) -> MfaOutcome: ...
 
 
+@runtime_checkable
 class SessionStorePort(Protocol):
     def create(
         self,
@@ -112,6 +119,7 @@ class SessionStorePort(Protocol):
     ) -> ConsumeOutcome: ...
 
 
+@runtime_checkable
 class InvitationTokenPort(Protocol):
     def issue(self, invitation_context: Mapping[str, str]) -> InvitationReference: ...
 
@@ -124,6 +132,7 @@ class InvitationTokenPort(Protocol):
     def revoke(self, invitation_id: str, actor_id: str) -> None: ...
 
 
+@runtime_checkable
 class RegistrationReviewPort(Protocol):
     def submit(
         self, user_id: str, organization_id: str
@@ -142,10 +151,12 @@ class RegistrationReviewPort(Protocol):
     ) -> RegistrationDecision: ...
 
 
+@runtime_checkable
 class AuditWriterPort(Protocol):
     def append(self, event: AuditEvent) -> None: ...
 
 
+@runtime_checkable
 class RateLimitPolicyPort(Protocol):
     def check(
         self, subject: str, operation: str, context: Mapping[str, str]
@@ -156,6 +167,7 @@ class RateLimitPolicyPort(Protocol):
     ) -> None: ...
 
 
+@runtime_checkable
 class UnitOfWorkPort(Protocol):
     """Transaction abstraction only; repositories are intentionally omitted here."""
 
@@ -168,6 +180,7 @@ class UnitOfWorkPort(Protocol):
     def __exit__(self, exc_type, exc_value, traceback) -> bool | None: ...
 
 
+@runtime_checkable
 class CsrfPolicyPort(Protocol):
     def validate(
         self, session_reference: str, submitted_token: str, origin: str
