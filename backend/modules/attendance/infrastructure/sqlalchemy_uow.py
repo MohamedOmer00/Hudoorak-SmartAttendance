@@ -121,7 +121,7 @@ class SqlAlchemyGateAttendanceRepository:
                 device_sequence=event.device_sequence,
                 occurred_at=event.occurred_at,
                 received_at=event.received_at,
-                payload_digest="",
+                payload_digest=event.payload_digest,
             )
         )
         state_row.state = (
@@ -169,10 +169,8 @@ class SqlAlchemyIdempotencyRepository:
         row = self.session.get(GateAttendanceEvent, event_id)
         if row is None:
             raise RuntimeError("Accepted event was not flushed.")
-        if row.payload_digest not in ("", record.payload_digest):
+        if row.payload_digest != record.payload_digest:
             raise ConflictError("The event_id already belongs to a different payload.")
-        row.payload_digest = record.payload_digest
-        self.session.flush()
 
 
 class SqlAlchemyAuditWriter:

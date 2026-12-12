@@ -157,6 +157,7 @@ class RecordGateEventService:
 
             event = GateEvent(
                 event_id=command.event_id,
+                payload_digest=digest,
                 student_id=student.student_id,
                 event_type=command.event_type,
                 organization_id=principal.organization_id,

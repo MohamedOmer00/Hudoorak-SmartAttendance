@@ -19,6 +19,7 @@ class GateState(str, Enum):
 @dataclass(frozen=True, slots=True)
 class GateEvent:
     event_id: str
+    payload_digest: str
     student_id: str
     event_type: GateEventType
     organization_id: str
