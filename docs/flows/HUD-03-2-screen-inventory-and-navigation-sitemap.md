@@ -5,10 +5,10 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.2 |
-| Version | 1.9 |
-| Status | ACCEPTED — expanded HUD-03.20 institution and branch settings routes |
+| Version | 2.0 |
+| Status | ACCEPTED — expanded HUD-03.21 biometric and HUD-03.22 operational/mobile routes |
 | Date | 2026-12-12 |
-| Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports |
+| Related requirements | HUD-01 — Roles, Memberships, Tenant Isolation, Academic Operations, Attendance, Reports, Biometric Consent |
 | Related architecture | ADR-HUD-002-001, ADR-HUD-002-002, ADR-HUD-002-003 |
 | Related flow specification | HUD-03.1 — Identity and Onboarding User Flows |
 
@@ -75,7 +75,7 @@ All shared routes require an authenticated session and a verified active members
 | `/app/security/sessions` | Active sessions | Review and revoke the user's own authenticated sessions |
 | `/app/notifications` | Notifications | Shared notification center |
 | `/app/help` | Help and support | Help articles, current support requests, and support entry |
-| `/app/help/new` | Create support request | Submit a support ticket under the authenticated user's account |
+| `/app/help/new` | Create support request | Submit a support ticket under the authenticated user's account |\n| `/app/help/tickets/:ticketId` | Support ticket detail | Review the user's own support request and its authorized conversation; platform support has a separate purpose-limited view |
 | `/app/settings/language` | Language settings | Arabic/English preference and RTL/LTR display setting |
 
 The common shell includes the active user/account control, active organization/branch context where relevant, primary navigation, notification access, breadcrumbs, and a consistent error/loading region.
@@ -223,11 +223,55 @@ Manual attendance is a restricted operation. It requires a granted backend permi
 | `/student/requests` | Student requests |
 | `/student/excuses` | Student excuse list, statuses, and supporting submissions |
 | `/student/excuses/new` | Submit an absence/late-arrival excuse linked to an eligible attendance record or lecture |
-| `/student/biometric-consent` | Optional face consent, enrollment status, and withdrawal |
+| `/student/biometric-consent` | Biometric settings and consent status | Review current consent/enrollment status, notice version, and withdrawal entry |\n| `/student/biometric-consent/notice` | Face consent disclosure | Explain purpose, processing, rights, optional participation, and manual alternative before requesting consent |\n| `/student/biometric-consent/enroll/prepare` | Face enrollment preparation | Explain camera permission and preparation; camera access starts only after explicit consent and user action |\n| `/student/biometric-consent/enroll/capture` | Face capture and liveness | Capture sample and show distinct permission, quality, and liveness states |\n| `/student/biometric-consent/enroll/result` | Face enrollment result | Show success only after service confirmation; failure/camera-denied are explicit states |\n| `/student/biometric-consent/manual-alternative` | Manual attendance alternative | Explain authorized supervisor verification using university card or student number |\n| `/student/biometric-consent/withdraw/confirm` | Confirm consent withdrawal | Explain immediate disable/invalidation/deletion and require explicit confirmation |\n| `/student/biometric-consent/withdraw/status` | Withdrawal/deletion status | Show pending, confirmed, or unconfirmed deletion outcome without false success |
 | `/student/notifications` | Student notifications |
 | `/student/security` | Account security and sessions |
 
 Student pages must never expose other students' records, class rosters, face embeddings, staff-only notes, or institution-wide reports.
+
+### 4.6.1 Biometric consent and enrollment journey (HUD-03.21)
+
+The biometric journey uses the existing student route family and keeps the choice independent from account creation and ordinary sign-in:
+
+1. `/student/biometric-consent` — status and settings.
+2. `/student/biometric-consent/notice` — explicit consent disclosure; unchecked by default.
+3. `/student/biometric-consent/enroll/prepare` — preparation and camera-permission explanation.
+4. `/student/biometric-consent/enroll/capture` — capture, quality, and liveness states.
+5. `/student/biometric-consent/enroll/result` — service-confirmed enrollment result.
+6. `/student/biometric-consent/manual-alternative` — authorized staff-assisted attendance alternative.
+7. `/student/biometric-consent/withdraw/confirm` — explicit withdrawal confirmation.
+8. `/student/biometric-consent/withdraw/status` — pending, confirmed, or unconfirmed deletion state.
+
+Camera-denied, quality/liveness failure, and retry are states within the enrollment journey. They do not require separate public routes. The same applies to the withdrawal status variants.
+
+Figma frames:
+- Consent and enrollment: `73:1404`, `73:1433`, `73:1459`, `73:1486`, `73:1513`.
+- Manual alternative and settings: `73:1539`, `73:1562`, `73:1636`.
+- Withdrawal and deletion: `73:1587`, `73:1612`, `74:1566`, `74:1583`, `74:1544`.
+
+The flow is optional. Declining or withdrawing consent does not block manual attendance. Temporary capture material is deleted after the embedding operation. The backend must not mark enrollment complete until the protected template and consent association are confirmed. Withdrawal immediately disables face verification, invalidates the associated template, and starts deletion. Consent/audit evidence remains without retaining the deleted embedding. A deletion timeout/error must not re-enable face verification.
+
+Exact quality thresholds, liveness technique, model acceptance threshold, legal copy, and retention durations remain deferred; the interface must not invent these values.
+
+### 4.7 Operational and responsive screen coverage (HUD-03.22)
+
+The route catalogue includes the following completed design references:
+
+| Area | Screen references |
+|---|---|
+| Platform subscriptions | `77:1578` |
+| Platform system health | `77:1652` |
+| Platform users | `77:1720` |
+| Supervisor gate event history | `77:1799` |
+| Supervisor attendance exceptions | `77:1868` |
+| Support ticket detail | `77:1926` |
+| Language preferences — mobile | `77:1978` |
+| Shared 403 / 404 / maintenance | `77:2001`, `77:2014`, `77:2025` |
+| Student schedule / attendance / notifications / excuse — mobile | `77:2036`, `77:2059`, `77:2082`, `77:2105` |
+| Supervisor gate — mobile | `77:2128` |
+| Doctor lecture attendance — mobile | `77:2151` |
+
+Mobile views are responsive presentation references for the existing role routes; they do not create a separate mobile authorization model. Platform/system-health data and subscription values are illustrative until connected to approved services. Support access remains purpose-limited and does not confer general attendance or biometric access. The doctor confirms lecture completion only; no per-lecture checkout is introduced.
 
 ## 5. Route and layout behavior
 
@@ -369,6 +413,6 @@ Before implementation, the frontend route catalogue must be reconciled with the 
 
 HUD-03.2 — Screen Inventory and Navigation Sitemap is complete and accepted as a design baseline.
 
-The public/shared route map and six role-level maps were visually reviewed. The two wide diagrams are explicitly identified as overview summaries. The route inventory and acceptance criteria are documented.
+The public/shared route map and six role-level maps were visually reviewed. The two wide diagrams are explicitly identified as overview summaries. HUD-03.21 adds the complete optional biometric consent/enrollment/withdrawal route family; HUD-03.22 adds the remaining operational screens, support ticket detail, and key mobile presentation references. The route inventory and acceptance criteria are documented.
 
-This approval covers route and navigation design only. It does not mean the frontend has been implemented or that the listed routes currently exist in the backend.
+This approval covers route and navigation design only. It does not mean the frontend has been implemented or that the listed routes currently exist in the backend. Biometric and mobile screens are design references, not working camera flows or responsive application code.
