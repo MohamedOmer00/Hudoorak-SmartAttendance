@@ -5,7 +5,7 @@ behavior remains blocked by the corresponding AUTH-OPEN decision and RG gate.
 """
 from __future__ import annotations
 
-from typing import ContextManager, Mapping, Protocol, Sequence, runtime_checkable
+from typing import Mapping, Protocol, Sequence, runtime_checkable
 
 from backend.modules.identity.domain.value_objects import (
     ActiveMembershipContext,
@@ -21,6 +21,7 @@ from backend.modules.identity.domain.value_objects import (
     PasswordHash,
     RateLimitDecision,
     RegistrationDecision,
+    RegistrationSubmission,
     ResourceScope,
     SessionDescriptor,
     SessionPrincipal,
@@ -129,14 +130,12 @@ class InvitationTokenPort(Protocol):
 
     def consume(self, reference: str, user_id: str) -> ConsumeOutcome: ...
 
-    def revoke(self, invitation_id: str, actor_id: str) -> None: ...
+    def revoke(self, invitation_id: str, actor: UserPrincipal) -> None: ...
 
 
 @runtime_checkable
 class RegistrationReviewPort(Protocol):
-    def submit(
-        self, user_id: str, organization_id: str
-    ) -> StudentRegistrationRequest: ...
+    def submit(self, request: RegistrationSubmission) -> StudentRegistrationRequest: ...
 
     def get_pending(
         self, request_id: str, scope: ResourceScope
@@ -145,7 +144,7 @@ class RegistrationReviewPort(Protocol):
     def decide(
         self,
         request_id: str,
-        reviewer_id: str,
+        reviewer: UserPrincipal,
         decision: str,
         reason: str,
     ) -> RegistrationDecision: ...
