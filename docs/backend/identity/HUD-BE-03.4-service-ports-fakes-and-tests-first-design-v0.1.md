@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-03 — Identity and Membership Foundation |
 | Stage | 4 of 5 |
 | Version | 0.1 |
-| Status | PROPOSED — REVIEW REQUIRED |
+| Status | ACCEPTED — DESIGN BASELINE ONLY |
 | Branch | feature/hudoorak-identity-foundation-spec |
 | Baselines | HUD-SRS-001 v1.0; HUD-BE-03.1; HUD-BE-03.2; HUD-BE-03.3 |
 
@@ -359,11 +359,11 @@ Additional open gaps:
 - [x] Deferred security decisions linked to affected ports and implementation gates.
 - [x] Reviewer-screen and membership-removal gaps retained.
 - [x] No production code, identity router, schema or migration created.
-- [ ] User review and acceptance.
-- [ ] If approved, proceed to Stage 5 deferred security decision integration; do not enable production identity behavior until affected security decisions are resolved.
+- [x] User review and acceptance recorded in project conversation and PR #2.
+- [x] Stage 5 deferred security decision integration prepared; production identity behavior remains blocked until affected security decisions are resolved.
 
 ## 10. Review decision
 
-**PROPOSED — REVIEW REQUIRED.**
+**ACCEPTED — DESIGN BASELINE ONLY.**
 
-Requested review: approve the port boundaries, fake-adapter constraints, package layout and tests-first implementation sequence, or identify corrections. Approval closes the Stage 4 design artifact only; it does not authorize production identity implementation or database changes.
+The project owner accepted the port boundaries, fake-adapter constraints, package layout and tests-first implementation sequence. This acceptance closes the Stage 4 design artifact only; it does not authorize production identity implementation, identity router wiring, real adapters, or database schema/migrations.
