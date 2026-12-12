@@ -131,6 +131,9 @@ class SqlAlchemyGateAttendanceRepository:
         )
         state_row.last_event_id = event.event_id
         state_row.last_event_at = event.occurred_at
+        # Flush the attendance ledger and state update before the audit insert. This
+        # makes audit failure exercise rollback of already-written uncommitted rows.
+        self.session.flush()
 
 
 class SqlAlchemyIdempotencyRepository:
