@@ -19,6 +19,7 @@ from backend.modules.identity.domain.value_objects import (
     MembershipSummary,
     OpaqueReference,
     RateLimitDecision,
+    RegistrationSubmission,
     ResourceScope,
     UserPrincipal,
 )
@@ -284,12 +285,12 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         fake.expire_for_test(issued.secret)
         self.assertEqual(fake.validate(issued.secret, {}).reason_code, "EXPIRED")
         another = fake.issue({"email": "person@example.test"})
-        fake.revoke(another.invitation_id.value, "admin-001")
+        fake.revoke(another.invitation_id.value, UserPrincipal(ref("admin-001"), "test"))
         self.assertEqual(fake.validate(another.secret, {}).reason_code, "REVOKED")
 
     def test_registration_is_pending_until_explicit_decision(self) -> None:
         fake = FakeRegistrationReview()
-        request = fake.submit("user-001", "org-001")
+        request = fake.submit(RegistrationSubmission(ref("user-001"), ref("org-001")))
         pending = fake.get_pending(
             request.request_id.value, ResourceScope(ref("org-001"))
         )
@@ -301,11 +302,11 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         fake = FakeRegistrationReview()
         request = fake.submit("user-001", "org-001")
         with self.assertRaises(ValidationFailed):
-            fake.decide(request.request_id.value, "reviewer-1", "reject", "  ")
-        result = fake.decide(request.request_id.value, "reviewer-1", "reject", "Not eligible")
+            fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "reject", "  ")
+        result = fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "reject", "Not eligible")
         self.assertEqual(result.status, "rejected")
         with self.assertRaises(Conflict):
-            fake.decide(request.request_id.value, "reviewer-1", "approve", "later")
+            fake.decide(request.request_id.value, UserPrincipal(ref("reviewer-1"), "test"), "approve", "later")
 
     def test_audit_fake_rejects_sensitive_metadata_keys(self) -> None:
         fake = FakeAuditWriter()
