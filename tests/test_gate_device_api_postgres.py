@@ -481,11 +481,55 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 "student_id": "99999999",
                 "event_type": "ENTRY",
                 "verification_method": "STUDENT_NUMBER",
+                "verified_student_number": f"DS-{self.suffix}",
                 "reason": "Student number verified against active roster.",
             },
         )
         self.assertEqual(missing_reason.status_code, 422)
         self.assertEqual(unknown_student.status_code, 404)
+
+    def test_manual_student_number_verification_matches_student_code(self):
+        self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
+            user_id="manual-supervisor-01",
+            organization_id=self.organization_id,
+            branch_id=self.branch_id,
+            permissions=frozenset({"attendance.gate.manual"}),
+        )
+        missing_number = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+                "reason": "Student number must be supplied and matched.",
+            },
+        )
+        mismatched_number = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+                "verified_student_number": "WRONG-STUDENT-CODE",
+                "reason": "Student number supplied does not belong to this record.",
+            },
+        )
+        valid_number = self.client.post(
+            "/api/v1/admin/attendance/gate-events:manual",
+            json={
+                "manual_event_id": str(uuid4()),
+                "student_id": str(self.student_id),
+                "event_type": "ENTRY",
+                "verification_method": "STUDENT_NUMBER",
+                "verified_student_number": f"DS-{self.suffix}",
+                "reason": "Student number matched the institutional student record.",
+            },
+        )
+        self.assertEqual(missing_number.status_code, 422)
+        self.assertEqual(mismatched_number.status_code, 404)
+        self.assertEqual(valid_number.status_code, 200, valid_number.text)
 
     def test_manual_gate_route_checks_state_and_audits_both_directions(self):
         self.app.state.attendance_admin_authorizer = lambda request: AttendanceAdminPrincipal(
@@ -502,6 +546,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 "student_id": str(self.student_id),
                 "event_type": "ENTRY",
                 "verification_method": "STUDENT_NUMBER",
+                "verified_student_number": f"DS-{self.suffix}",
                 "reason": "Student number matched the official student register.",
             },
         )
@@ -512,6 +557,7 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 "student_id": str(self.student_id),
                 "event_type": "ENTRY",
                 "verification_method": "STUDENT_NUMBER",
+                "verified_student_number": f"DS-{self.suffix}",
                 "reason": "Second entry should not be accepted.",
             },
         )

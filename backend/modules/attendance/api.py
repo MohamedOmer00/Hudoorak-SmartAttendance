@@ -144,6 +144,7 @@ class ManualGateEventInput(BaseModel):
     event_type: Literal["ENTRY", "EXIT"]
     verification_method: Literal["UNIVERSITY_CARD", "STUDENT_NUMBER"]
     reason: str = Field(min_length=1, max_length=500)
+    verified_student_number: str | None = Field(default=None, max_length=64)
 
 
 class ManualGateEventOutput(BaseModel):
@@ -623,6 +624,7 @@ def record_manual_gate_event_api(
         event_type=GateEventType(payload.event_type),
         verification_method=payload.verification_method,
         reason=payload.reason,
+        verified_student_number=payload.verified_student_number,
     )
     try:
         result = record_manual_gate_event(

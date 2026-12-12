@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import sessionmaker
 
@@ -32,6 +32,7 @@ class ManualGateEventCommand:
     event_type: GateEventType
     verification_method: VerificationMethod
     reason: str
+    verified_student_number: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,19 @@ def record_manual_gate_event(
         raise ValidationError("event_type must be ENTRY or EXIT.")
     if command.verification_method not in ("UNIVERSITY_CARD", "STUDENT_NUMBER"):
         raise ValidationError("A supported student verification method is required.")
+    if command.verification_method == "STUDENT_NUMBER":
+        if (
+            not command.verified_student_number
+            or command.verified_student_number != command.verified_student_number.strip()
+            or len(command.verified_student_number) > 64
+        ):
+            raise ValidationError(
+                "verified_student_number is required when using STUDENT_NUMBER verification."
+            )
+    elif command.verified_student_number is not None:
+        raise ValidationError(
+            "Do not include a student number when UNIVERSITY_CARD verification is selected."
+        )
     reason = command.reason.strip()
     if not reason or len(reason) > 500:
         raise ValidationError("A reason of 1 to 500 characters is required.")
@@ -74,6 +88,7 @@ def record_manual_gate_event(
         "student_id": command.student_id,
         "event_type": command.event_type.value,
         "verification_method": command.verification_method,
+        "verified_student_number": command.verified_student_number,
         "reason": reason,
         "actor_id": actor_id,
         "organization_id": organization_id,
@@ -84,6 +99,11 @@ def record_manual_gate_event(
     ).hexdigest()
 
     with session_factory.begin() as session:
+        # Serialize duplicate manual_event_id retries, including the first insert.
+        session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"manual-gate:{command.manual_event_id}"},
+        )
         existing = session.get(GateAttendanceManualEvent, command.manual_event_id)
         if existing is not None:
             if not hmac.compare_digest(existing.payload_digest, payload_digest):
@@ -112,6 +132,14 @@ def record_manual_gate_event(
         )
         if student is None:
             raise NotFoundError("Student record was not found in the active staff scope.")
+
+        if command.verification_method == "STUDENT_NUMBER":
+            supplied = command.verified_student_number.strip().casefold()
+            registered = student.student_code.strip().casefold()
+            if not hmac.compare_digest(supplied, registered):
+                raise NotFoundError(
+                    "Student verification did not match the selected student record."
+                )
 
         session.execute(
             pg_insert(GateAttendanceState)

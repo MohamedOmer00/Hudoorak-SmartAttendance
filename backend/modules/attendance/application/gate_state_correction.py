@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import sessionmaker
 
@@ -78,6 +78,11 @@ def correct_gate_state(
     ).hexdigest()
 
     with session_factory.begin() as session:
+        # Serialize duplicate correction_id retries, including the first insert.
+        session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"gate-correction:{command.correction_id}"},
+        )
         prior = session.get(GateAttendanceCorrection, command.correction_id)
         if prior is not None:
             if not hmac.compare_digest(prior.payload_digest, digest):
