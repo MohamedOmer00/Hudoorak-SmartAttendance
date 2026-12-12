@@ -3,14 +3,16 @@ name: Identity OpenAPI Contract Validation
 on:
   push:
     branches:
-      - feature/hudoorak-identity-foundation-spec
+      - 'feature/hudoorak-identity-*'
     paths:
       - "docs/backend/identity/**/*.yaml"
       - ".github/workflows/identity-openapi-validation.yml"
+      - ".github/scripts/**"
   pull_request:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - 'feature/hudoorak-identity-*'
     paths:
       - "docs/backend/identity/**/*.yaml"
       - ".github/workflows/identity-openapi-validation.yml"
@@ -34,5 +36,7 @@ jobs:
           python-version: "3.13"
       - name: Install OpenAPI validator
         run: python -m pip install "openapi-spec-validator>=0.7,<1"
+      - name: Validate Hudoorak identity contract invariants
+        run: python .github/scripts/validate_identity_openapi_contract.py
       - name: Validate OpenAPI 3.1 document
         run: openapi-spec-validator docs/backend/identity/hudoorak-identity-v1.openapi.yaml
