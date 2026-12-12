@@ -162,7 +162,11 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
                 )
             )
             connection.execute(delete(Student).where(Student.id == self.student_id))
-            connection.execute(delete(Branch).where(Branch.id == self.branch_id))
+            # Clean up every branch created for this test institution, including
+            # the extra branch used by the cross-branch provisioning rejection test.
+            connection.execute(
+                delete(Branch).where(Branch.organization_id == self.organization_id)
+            )
             connection.execute(
                 delete(Organization).where(Organization.id == self.organization_id)
             )
