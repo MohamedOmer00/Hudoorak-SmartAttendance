@@ -190,7 +190,7 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
             fake.can_delegate(
                 UserPrincipal(ref("user-001"), "test"),
                 frozenset({"profile.read", "attendance.devices.manage"}),
-                ResourceScope(ref("org-001")),
+                ResourceScope(ref("org-001"), ref("branch-001")),
             )
 
     def test_password_fake_is_explicitly_test_only_and_never_verifies_wrong_value(self) -> None:
@@ -262,10 +262,10 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
     def test_invitation_is_single_use_and_bound_to_invitee(self) -> None:
         fake = FakeInvitationTokens()
         issued = fake.issue({"email": "person@example.test", "scope": "branch-01"})
-        valid = fake.validate(issued.secret, {"email": "person@example.test"})
-        self.assertTrue(valid.valid)
         mismatch = fake.validate(issued.secret, {"email": "other@example.test"})
         self.assertFalse(mismatch.valid)
+        valid = fake.validate(issued.secret, {"email": "person@example.test"})
+        self.assertTrue(valid.valid)
         fake.consume(issued.secret, "user-001")
         self.assertEqual(
             fake.validate(issued.secret, {"email": "person@example.test"}).reason_code,
