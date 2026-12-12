@@ -1,0 +1,358 @@
+"""PostgreSQL integration tests for device credentials, gate API and offline sync."""
+from __future__ import annotations
+
+import hashlib
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, delete, select
+from sqlalchemy.orm import sessionmaker
+
+from backend.models import (
+    AttendanceDevice, AttendancePoint, Branch, Organization, Student,
+)
+from backend.models.audit_event import AuditEvent
+from backend.models.gate_attendance import GateAttendanceEvent, GateAttendanceState
+from backend.modules.attendance.api import get_gate_event_service, router
+from backend.modules.attendance.application.device_provisioning import (
+    DeviceProvisioningError,
+    create_attendance_point,
+    issue_device_credential,
+    revoke_device,
+    rotate_device_credential,
+)
+from backend.modules.attendance.application.fakes import (
+    FakeAttendanceDatabase, FakeDeviceAuthenticator,
+)
+from backend.modules.attendance.application.ports import DevicePrincipal
+from backend.modules.attendance.application.record_gate_event import (
+    RecordGateEventService,
+)
+from backend.modules.attendance.domain.errors import DeviceAuthenticationError
+from backend.modules.attendance.domain.gate_event import GateEventType
+from backend.modules.attendance.infrastructure.device_authentication import (
+    SqlAlchemyDeviceAuthenticator,
+)
+from backend.modules.attendance.infrastructure.sqlalchemy_uow import (
+    SqlAlchemyGateAttendanceUnitOfWorkFactory,
+)
+
+
+DATABASE_URL = os.getenv("HUDOORAK_TEST_DATABASE_URL")
+
+
+@unittest.skipUnless(DATABASE_URL, "requires disposable PostgreSQL test database")
+class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.engine = create_engine(
+            DATABASE_URL, pool_pre_ping=True, pool_size=8, max_overflow=2
+        )
+        cls.SessionFactory = sessionmaker(
+            bind=cls.engine, autoflush=False, expire_on_commit=False
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.engine.dispose()
+
+    def setUp(self) -> None:
+        self.suffix = uuid4().hex[:10]
+        with self.SessionFactory.begin() as session:
+            organization = Organization(
+                name=f"Device Test Org {self.suffix}",
+                code=f"DO-{self.suffix}",
+                status="active",
+            )
+            session.add(organization)
+            session.flush()
+            branch = Branch(
+                organization_id=organization.id,
+                name=f"Device Test Branch {self.suffix}",
+                code=f"DB-{self.suffix}",
+                status="active",
+            )
+            session.add(branch)
+            session.flush()
+            student = Student(
+                organization_id=organization.id,
+                branch_id=branch.id,
+                student_code=f"DS-{self.suffix}",
+                full_name="Gate API Test Student",
+                status="active",
+            )
+            session.add(student)
+            session.flush()
+            self.organization_id = organization.id
+            self.branch_id = branch.id
+            self.student_id = student.id
+
+            point = create_attendance_point(
+                session,
+                organization_id=self.organization_id,
+                branch_id=self.branch_id,
+                code=f"MAIN-{self.suffix}",
+                name="Main Gate",
+                actor_id="integration-admin",
+            )
+            self.attendance_point_id = point.attendance_point_id
+            issued = issue_device_credential(
+                session,
+                organization_id=self.organization_id,
+                branch_id=self.branch_id,
+                attendance_point_id=self.attendance_point_id,
+                actor_id="integration-admin",
+            )
+            self.device_id = issued.device_id
+            self.device_token = issued.token
+
+        self.authenticator = SqlAlchemyDeviceAuthenticator(self.SessionFactory)
+        fake_db = FakeAttendanceDatabase()
+        fake_db.add_device(
+            DevicePrincipal(
+                device_id=self.device_id,
+                organization_id=str(self.organization_id),
+                branch_id=str(self.branch_id),
+                attendance_point_id=self.attendance_point_id,
+                allowed_event_types=frozenset(
+                    {GateEventType.ENTRY, GateEventType.EXIT}
+                ),
+            ),
+            proof="unused-test-fake",
+        )
+        self.service = RecordGateEventService(
+            self.authenticator,
+            SqlAlchemyGateAttendanceUnitOfWorkFactory(self.SessionFactory),
+            _FixedClock(datetime.now(timezone.utc)),
+        )
+        self.app = FastAPI()
+        self.app.include_router(router)
+        self.app.dependency_overrides[get_gate_event_service] = lambda: self.service
+        self.client = TestClient(self.app)
+
+    def tearDown(self) -> None:
+        with self.engine.begin() as connection:
+            connection.execute(
+                delete(AuditEvent).where(
+                    AuditEvent.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(AttendanceDevice).where(
+                    AttendanceDevice.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(AttendancePoint).where(
+                    AttendancePoint.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(GateAttendanceState).where(
+                    GateAttendanceState.organization_id == self.organization_id
+                )
+            )
+            connection.execute(
+                delete(GateAttendanceEvent).where(
+                    GateAttendanceEvent.organization_id == self.organization_id
+                )
+            )
+            connection.execute(delete(Student).where(Student.id == self.student_id))
+            connection.execute(delete(Branch).where(Branch.id == self.branch_id))
+            connection.execute(
+                delete(Organization).where(Organization.id == self.organization_id)
+            )
+
+    def auth_headers(self, token: str | None = None, device_id: str | None = None):
+        return {
+            "X-Device-ID": device_id or self.device_id,
+            "Authorization": f"Bearer {token or self.device_token}",
+        }
+
+    def payload(self, *, event_id: str | None = None, event_type: str = "ENTRY", sequence: int = 1):
+        return {
+            "event_id": event_id or str(uuid4()),
+            "student_id": str(self.student_id),
+            "event_type": event_type,
+            "device_sequence": sequence,
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    def test_token_is_not_stored_and_database_authentication_returns_approved_scope(self):
+        with self.SessionFactory() as session:
+            row = session.get(AttendanceDevice, self.device_id)
+            self.assertNotEqual(row.credential_digest, self.device_token)
+            self.assertEqual(
+                row.credential_digest,
+                hashlib.sha256(self.device_token.encode("ascii")).hexdigest(),
+            )
+
+        principal = self.authenticator.authenticate(
+            _auth_request(self.device_id, self.device_token)
+        )
+        self.assertEqual(principal.organization_id, str(self.organization_id))
+        self.assertEqual(principal.branch_id, str(self.branch_id))
+        self.assertEqual(principal.attendance_point_id, self.attendance_point_id)
+        self.assertEqual(
+            principal.allowed_event_types,
+            frozenset({GateEventType.ENTRY, GateEventType.EXIT}),
+        )
+
+    def test_invalid_device_token_is_rejected(self):
+        with self.assertRaises(DeviceAuthenticationError):
+            self.authenticator.authenticate(
+                _auth_request(self.device_id, "hud_dev_invalid-token")
+            )
+
+    def test_rotation_invalidates_old_token_and_accepts_new_token(self):
+        with self.SessionFactory.begin() as session:
+            rotated = rotate_device_credential(
+                session,
+                device_id=self.device_id,
+                organization_id=self.organization_id,
+                branch_id=self.branch_id,
+                actor_id="integration-admin",
+            )
+
+        with self.assertRaises(DeviceAuthenticationError):
+            self.authenticator.authenticate(
+                _auth_request(self.device_id, self.device_token)
+            )
+        principal = self.authenticator.authenticate(
+            _auth_request(self.device_id, rotated.token)
+        )
+        self.assertEqual(principal.device_id, self.device_id)
+        self.assertEqual(rotated.credential_version, 2)
+
+    def test_revocation_immediately_disables_device(self):
+        with self.SessionFactory.begin() as session:
+            revoke_device(
+                session,
+                device_id=self.device_id,
+                organization_id=self.organization_id,
+                branch_id=self.branch_id,
+                actor_id="integration-admin",
+            )
+        with self.assertRaises(DeviceAuthenticationError):
+            self.authenticator.authenticate(
+                _auth_request(self.device_id, self.device_token)
+            )
+
+    def test_device_cannot_be_provisioned_against_another_branch_point(self):
+        with self.SessionFactory.begin() as session:
+            other_branch = Branch(
+                organization_id=self.organization_id,
+                name=f"Other Branch {self.suffix}",
+                code=f"OB-{self.suffix}",
+                status="active",
+            )
+            session.add(other_branch)
+            session.flush()
+            with self.assertRaises(DeviceProvisioningError):
+                issue_device_credential(
+                    session,
+                    organization_id=self.organization_id,
+                    branch_id=other_branch.id,
+                    attendance_point_id=self.attendance_point_id,
+                    actor_id="integration-admin",
+                )
+
+    def test_single_gate_event_api_requires_registered_device_and_replays_safely(self):
+        body = self.payload()
+        headers = self.auth_headers()
+        first = self.client.post("/api/v1/attendance/gate-events", json=body, headers=headers)
+        second = self.client.post("/api/v1/attendance/gate-events", json=body, headers=headers)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertFalse(first.json()["replayed"])
+        self.assertTrue(second.json()["replayed"])
+
+    def test_single_gate_event_api_rejects_missing_or_invalid_credentials(self):
+        body = self.payload()
+        missing = self.client.post("/api/v1/attendance/gate-events", json=body)
+        invalid = self.client.post(
+            "/api/v1/attendance/gate-events",
+            json=body,
+            headers=self.auth_headers("not-a-real-token"),
+        )
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(invalid.status_code, 401)
+
+    def test_offline_sync_processes_events_and_retries_as_replays(self):
+        entry_id, exit_id = str(uuid4()), str(uuid4())
+        occurred = datetime.now(timezone.utc).isoformat()
+        events = [
+            {
+                "event_id": entry_id, "student_id": str(self.student_id),
+                "event_type": "ENTRY", "device_sequence": 41, "occurred_at": occurred,
+            },
+            {
+                "event_id": exit_id, "student_id": str(self.student_id),
+                "event_type": "EXIT", "device_sequence": 42, "occurred_at": occurred,
+            },
+        ]
+        first = self.client.post(
+            "/api/v1/attendance/gate-events:sync",
+            json={"events": events},
+            headers=self.auth_headers(),
+        )
+        retry = self.client.post(
+            "/api/v1/attendance/gate-events:sync",
+            json={"events": events},
+            headers=self.auth_headers(),
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual((first.json()["accepted"], first.json()["rejected"]), (2, 0))
+        self.assertEqual((retry.json()["replayed"], retry.json()["rejected"]), (2, 0))
+
+    def test_offline_sync_reports_partial_conflict_without_reverting_successful_items(self):
+        now = datetime.now(timezone.utc).isoformat()
+        events = [
+            {
+                "event_id": str(uuid4()), "student_id": str(self.student_id),
+                "event_type": "ENTRY", "device_sequence": 51, "occurred_at": now,
+            },
+            {
+                "event_id": str(uuid4()), "student_id": str(self.student_id),
+                "event_type": "ENTRY", "device_sequence": 52, "occurred_at": now,
+            },
+        ]
+        response = self.client.post(
+            "/api/v1/attendance/gate-events:sync",
+            json={"events": events},
+            headers=self.auth_headers(),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["accepted"], 1)
+        self.assertEqual(response.json()["rejected"], 1)
+        self.assertEqual(response.json()["items"][1]["http_status"], 409)
+
+    def test_batch_limit_is_enforced(self):
+        events = [self.payload(sequence=i + 1) for i in range(101)]
+        response = self.client.post(
+            "/api/v1/attendance/gate-events:sync",
+            json={"events": events},
+            headers=self.auth_headers(),
+        )
+        self.assertEqual(response.status_code, 422)
+
+
+class _FixedClock:
+    def __init__(self, value: datetime) -> None:
+        self.value = value
+
+    def now(self) -> datetime:
+        return self.value
+
+
+def _auth_request(device_id: str, token: str):
+    from backend.modules.attendance.application.ports import DeviceAuthenticationRequest
+    return DeviceAuthenticationRequest(device_id=device_id, proof=token.encode("ascii"))
+
+
+if __name__ == "__main__":
+    unittest.main()

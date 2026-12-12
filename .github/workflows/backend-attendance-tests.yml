@@ -42,6 +42,8 @@ jobs:
           "SQLAlchemy>=2.0,<3"
           "alembic>=1.13,<2"
           "psycopg[binary]>=3.2,<4"
+          "fastapi>=0.115,<1"
+          "httpx>=0.27,<1"
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
       - name: Apply migrations to disposable PostgreSQL 18
