@@ -12,7 +12,7 @@
 
 ## Review outcome
 
-73 proposed crosswalk rows are now dispositioned: 35 remain current design/core constraints, 23 are pre-pilot/pre-production/release/migration gates, and 15 are deferred or not applicable to the on-premises pilot. No canonical requirement was removed, renumbered or downgraded.
+73 proposed crosswalk rows now have refined row-level REQ/IF/Port/Gap targets in the workbook sheet `Crosswalk Review 73`, plus a delivery disposition and reminder trigger in `Decisions & Reminders`: 35 remain current design/core constraints, 23 are pre-pilot/pre-production/release/migration gates, and 15 are deferred or not applicable to the on-premises pilot. All referenced REQ/IF IDs resolve to the known catalogues; the associations remain proposals pending final owner acceptance. No canonical requirement was removed, renumbered or downgraded.
 
 Verification: OpenAPI YAML parses as 3.1.0 with 81 unique operations across 75 paths; the isolated Phase 4 sample has 6 passing unit tests. The existing 51 baseline test cases remain unexecuted.
 
