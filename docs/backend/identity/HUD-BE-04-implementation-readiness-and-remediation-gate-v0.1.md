@@ -317,6 +317,6 @@ The project owner approved a configurable dual-source strategy for institutional
 
 This resolves the product-direction question of whether the pilot is limited to one admission-source type. It does **not** close AUTH-OPEN-10. The academic-system vendor/protocol, per-field source authority, eligible admission statuses, stable cross-source identifiers, conflict-resolution authority and freshness/retention thresholds remain open. No direct database integration, automatic identity merge, Student-record reassignment or membership activation from import is approved.
 
-A source-management/settings screen and its action-to-interface-to-requirement-to-security-to-test traceability are now required RG-03 work. The detailed invariants and proposal-local SRC-01..SRC-08 test obligations are recorded in HUD-BE-04.3 and HUD-03-23. No implementation, accepted API change, permission grant, schema or migration is authorized by this decision alone.
+A candidate source-management/settings screen now exists in Figma at node `86:1882`. Owner review, English LTR review and action-to-interface-to-requirement-to-security-to-test traceability remain RG-03 work. The detailed invariants and proposal-local SRC-01..SRC-08 test obligations are recorded in HUD-BE-04.3 and HUD-03-23. No implementation, accepted API change, permission grant, schema or migration is authorized by this decision alone.
 
 RG-03 remains PARTIAL. The source-strategy decision is accepted, while the underlying admission eligibility and identity-resolution policy remains gated.
