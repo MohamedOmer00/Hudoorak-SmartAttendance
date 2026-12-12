@@ -196,7 +196,7 @@ class FakeContactVerification:
             "consumed": False,
             "expired": False,
         }
-        return ChallengeReference(__ref(challenge_id))
+        return ChallengeReference(_make_ref(challenge_id))
 
     def proof_for_test(self, challenge_reference: str) -> str:
         record = self._records.get(challenge_reference)
@@ -250,8 +250,8 @@ class FakeMfaVerifier:
             "consumed": False,
         }
         return MfaChallenge(
-            challenge_id=__ref(challenge_id),
-            user_id=__ref(user_id),
+            challenge_id=_make_ref(challenge_id),
+            user_id=_make_ref(user_id),
             purpose=purpose,
         )
 
@@ -293,10 +293,10 @@ class FakeSessionStore:
         self._sequence += 1
         session_id = f"test-session-{self._sequence:04d}"
         descriptor = SessionDescriptor(
-            session_id=__ref(session_id),
-            user_id=__ref(user_id),
+            session_id=_make_ref(session_id),
+            user_id=_make_ref(user_id),
             assurance_context=assurance_context,
-            active_membership_id=__ref(membership_context) if membership_context else None,
+            active_membership_id=_make_ref(membership_context) if membership_context else None,
         )
         self._sessions[session_id] = {
             "descriptor": descriptor,
@@ -377,7 +377,7 @@ class FakeInvitationTokens:
             "revoked": False,
             "expired": False,
         }
-        return InvitationReference(__ref(invitation_id), secret)
+        return InvitationReference(_make_ref(invitation_id), secret)
 
     def validate(
         self, reference: str, invitee_binding: Mapping[str, str]
@@ -432,9 +432,9 @@ class FakeRegistrationReview:
     def submit(self, user_id: str, organization_id: str) -> StudentRegistrationRequest:
         self._sequence += 1
         request = StudentRegistrationRequest(
-            request_id=__ref(f"test-registration-{self._sequence:04d}"),
-            user_id=__ref(user_id),
-            organization_id=__ref(organization_id),
+            request_id=_make_ref(f"test-registration-{self._sequence:04d}"),
+            user_id=_make_ref(user_id),
+            organization_id=_make_ref(organization_id),
             status="pending",
         )
         self._requests[request.request_id.value] = request
@@ -467,7 +467,7 @@ class FakeRegistrationReview:
         self._requests[request_id] = replace(request, status=status)
         result = RegistrationDecision(
             request_id=request.request_id,
-            reviewer_id=__ref(reviewer_id),
+            reviewer_id=_make_ref(reviewer_id),
             decision=normalized,
             status=status,
         )
@@ -587,5 +587,5 @@ class FakeCsrfPolicy:
             raise Forbidden("CSRF test token or origin did not match.")
 
 
-def __ref(value: str) -> OpaqueReference:
+def _make_ref(value: str) -> OpaqueReference:
     return OpaqueReference(value)
