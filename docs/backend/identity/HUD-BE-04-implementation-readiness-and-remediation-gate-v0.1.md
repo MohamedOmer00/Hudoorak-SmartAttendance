@@ -777,3 +777,18 @@ The recommendation is to enforce MFA from effective privilege and operation risk
 - privileged assignment remains pending until MFA enrollment prerequisites pass; no password-only temporary administrator mode or permanent bypass.
 
 The catalogue is explicitly a proposal, not a list of effective permission keys. MFA-SCOPE-T01..T18 are test obligations only. AUTH-OPEN-02 remains OPEN for additional account categories, exact sensitive-operation catalogue, exceptions, enrollment deadline and step-up assurance. No middleware, permission flag, factor, route or runtime behavior was implemented.
+
+
+## 44. R-07 Gate Attendance trusted Identity/Authorization integration proposal — 2026-12-14
+
+Added `HUD-BE-04.32-rg07-gate-attendance-identity-authorizer-integration-proposal-v0.1.md` after inspecting the existing Gate Attendance API, AttendanceAdminPrincipal, AuthorizationPort and transaction/audit adapters.
+
+Verified existing behavior:
+- AttendanceAdminPrincipal contains server-resolved User, Organization INTEGER, Branch INTEGER and permission set.
+- Every admin dependency resolves app.state.attendance_admin_authorizer; missing resolver returns 503, invalid/missing identity returns 401, missing exact permission or incomplete scope is denied.
+- Existing route permissions are attendance.points.manage, attendance.devices.manage, attendance.gate.manual, attendance.gate.correct and retention.holds.manage.
+- Device APIs use DeviceAuthenticatorPort/DevicePrincipal and remain a separate machine identity boundary.
+
+The recommendation is a narrow server-side adapter: resolve authenticated User + one current Membership context, map public references to trusted legacy INTEGER keys, evaluate the exact route permission through the approved AuthorizationPort and only then construct the existing AttendanceAdminPrincipal. No client-supplied actor/scope/permissions, implicit branch inheritance, permission union or fake authorizer is allowed. Existing branch-only routes remain branch-scoped; Organization-level administrators do not automatically access every branch.
+
+The proposal identifies the dependencies on AUTH-OPEN-01/02/03/12/14/16 and defines GATE-AUTH-T01..T21. These are test obligations only, not executed. Protected Gate Attendance admin routes remain fail-closed. No runtime adapter, permission, route, ORM or database wiring was changed.
