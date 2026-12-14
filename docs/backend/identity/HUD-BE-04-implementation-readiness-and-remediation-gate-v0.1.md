@@ -320,3 +320,14 @@ This resolves the product-direction question of whether the pilot is limited to 
 A candidate source-management/settings screen now exists in Figma at node `86:1882`. Owner review, English LTR review and action-to-interface-to-requirement-to-security-to-test traceability remain RG-03 work. The detailed invariants and proposal-local SRC-01..SRC-08 test obligations are recorded in HUD-BE-04.3 and HUD-03-23. No implementation, accepted API change, permission grant, schema or migration is authorized by this decision alone.
 
 RG-03 remains PARTIAL. The source-strategy decision is accepted, while the underlying admission eligibility and identity-resolution policy remains gated.
+
+
+## 13. RG-03 first-task evidence — reviewer screen action traceability (2026-12-14)
+
+**Status: COMPLETED AS DESIGN TRACEABILITY; RG-03 REMAINS PARTIAL.**
+
+Added `docs/backend/identity/HUD-BE-04.4-rg03-student-review-screen-action-traceability-v0.1.md`. It maps the reviewer screen actions to canonical requirements, the existing `decideStudentRegistration` / `IF-IDENTITY-003` decision contract, security dependencies AUTH-OPEN-09/10/12, and proposal-local UI-RVW-01..09 test obligations.
+
+The mapping confirms that queue/search/filter/pagination and request-detail reads still have no approved OpenAPI operation. The existing approve/reject operation retains `x-authz: TBD` and `x-required-permission: TBD`; it is not authorized for live use. Admission-record resolution remains gated by AUTH-OPEN-10.
+
+No production API, route, permission, code, schema, migration, or database was changed. UI-RVW tests were documented, not executed. The next RG-03 task is to design and review the missing queue/detail read contract without assigning canonical identifiers or permissions until approved.
