@@ -230,7 +230,7 @@ These test IDs are proposal-local, not canonical AC/IF IDs. None is claimed as i
 |---|---|---|
 | API-RVW-LIST-01 | REQ-009; AUTH-OPEN-12 | Missing, Draft or unavailable reviewer-read policy denies and returns no queue data |
 | API-RVW-LIST-02 | REQ-009; AUTH-OPEN-09/12 | Authorized reviewer receives only pending requests for the server-derived institution |
-| API-RVW-LIST-03 | REQ-009; tenant isolation | Client-supplied tenant/branch/status parameters cannot widen or change scope; unsupported parameters are rejected or ignored under the final parameter policy |
+| API-RVW-LIST-03 | REQ-009; tenant isolation | Client-supplied tenant/branch/status/department/program parameters are rejected with 422; none can widen or change the server-derived scope |
 | API-RVW-LIST-04 | REQ-009 | Query searches only opaque registration ID and applicant display name; no contact/student-reference search |
 | API-RVW-LIST-05 | REQ-009; privacy | Queue projection contains only approved fields and no contact/secret/admission details |
 | API-RVW-LIST-06 | REQ-009 | Cursor is bound to user, membership, institution, query, ordering and policy context; tampering or cross-scope reuse is rejected |
@@ -278,9 +278,16 @@ When the contract is promoted, the reviewed change must:
 | Accepted OpenAPI YAML | Unchanged; remains 34 operations / 22 interfaces |
 | AUTH-OPEN-09 / AUTH-OPEN-12 | OPEN; block live reviewer access |
 | AUTH-OPEN-10 | OPEN/CRITICAL; blocks admission-source matching and approval |
-| UI status/academic filter alignment in Figma | Not yet changed; required follow-up |
+| Pending-only queue and field-projection alignment in Figma | Structurally applied; final visual review and residual reference consistency fix remain open |
 | API/React implementation and executed tests | Not started |
 
 **Task 3 is complete as a read-contract design proposal and traceability artifact. It is not an accepted OpenAPI amendment or a runtime implementation. RG-03 remains PARTIAL.**
 
 No production code, local database, schema, migration, accepted OpenAPI operation, permission key or live reviewer capability was changed.
+
+
+## 11. Contract wording correction — 2026-12-14
+
+The unsupported-query-parameter behavior is now explicit: the proposed list endpoint returns `422 ValidationError` when the caller supplies unsupported tenant, branch, status-history, department or program filters. The API will not silently ignore unsupported filters, which could otherwise lead the UI or caller to believe a constraint was applied when it was not.
+
+The Figma reviewer screen has been structurally changed to remove the status and department/program filter controls and present fixed pending-only and server-derived institution context instead. Final screenshot inspection is still outstanding; see `HUD-BE-04.7-rg03-reviewer-screen-contract-alignment-review-v0.1.md`.
