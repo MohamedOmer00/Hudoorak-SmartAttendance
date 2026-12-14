@@ -197,7 +197,7 @@ No migration is authorized by this document. Do not run this work against SQLite
 | HOLD-T12 | Audit insertion failure rolls back hold creation/release |
 | HOLD-T13 | Release requires exact scope, active hold, actor and reason |
 | HOLD-T14 | Repeated active placement/release returns conflict without duplicate audit writes |
-| HOLD-T15 | Current branch-only API remains backward compatible and fails closed without trusted authorizer |
+| HOLD-T15 | Legacy branch-hold writers remain compatible during the temporary BRANCH default; after rollout, the branch API explicitly supplies BRANCH and fails closed without the trusted authorizer |
 | HOLD-T16 | Unknown/out-of-scope hold IDs are non-enumerating |
 | HOLD-T17 | No automatic purge occurs without an approved retention policy |
 | HOLD-T18 | Downgrade refuses to discard non-branch holds |
