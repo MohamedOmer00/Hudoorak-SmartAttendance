@@ -888,3 +888,10 @@ The project owner accepted:
 This is a bounded owner sign-off, not a substitute for Security/Audit or Legal/Privacy approval. The existing branch-only legal-hold API remains branch-only. No new audit-read operation, IF/REQ identifier, permission, Platform Admin workflow, retention duration or purge authority is approved by this record.
 
 **Implementation gate remains closed:** HUD-BE-04.10 physical ERD review, Security/Audit and Legal/Privacy/Security decisions, disposable PostgreSQL 18 preflight, migration review and the specified database test families must be completed before ORM/DDL changes are treated as approved or enabled. The 397 RG-04/R-05/R-06/R-07 proposal-local test obligations remain specified / not executed. No code, database, migration, local SQLite or runtime change is claimed.
+
+
+## 54. RG-04 read-only PostgreSQL preflight script prepared — 2026-12-14
+
+Added `scripts/preflight/rg04_student_tenant_integrity_preflight.sql` and linked it from HUD-BE-04.13. It is a fail-fast, SELECT-only PostgreSQL 18.x script that enforces REPEATABLE READ READ ONLY, verifies transaction_read_only=on, records the Alembic revision and Student/Organization/Branch integrity, inventories constraints/indexes, and rolls back.
+
+The script is **prepared but not executed**. It requires an authorized disposable PostgreSQL 18.x database with synthetic/anonymized data. It must not run against SQLite or live institutional data. No schema, data, ORM or migration change was made. RG-04 remains BLOCKED until the preflight is run safely, the physical ERD and remaining authority decisions are approved, and the required database tests pass.
