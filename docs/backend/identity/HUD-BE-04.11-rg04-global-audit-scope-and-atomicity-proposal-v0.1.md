@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 |
 | Version | 0.1 |
-| Status | ENGINEERING RECOMMENDATION — SECURITY / OWNER ACCEPTANCE REQUIRED |
+| Status | OWNER-ACCEPTED DESIGN DIRECTION — SECURITY / AUDIT APPROVAL AND IMPLEMENTATION GATES OPEN |
 | Branch | `feature/hudoorak-identity-domain-model-proposal` |
 | Related physical model | HUD-BE-04.10 |
 | Decision | AUD-ERD-01 — platform/global identity audit scope |
@@ -36,7 +36,7 @@ The gate attendance writers currently create Organization/Branch-scoped audit ro
 
 Use Option A: a single authoritative `audit.audit_events` ledger with an explicit scope discriminator. Keep the audit table in the same PostgreSQL database and transaction as the identity/attendance state being changed. A protected off-site replica may be maintained as a separate resilience control, but it is not the synchronous source of truth.
 
-This is an engineering recommendation. It does not become an approved schema or migration until the security/audit owner and project owner accept it.
+The project owner accepted Option A on 2026-12-14. This records project-owner acceptance of the design direction only; it does not represent security/audit sign-off, legal approval, physical-ERD approval, or authorization to apply a migration.
 
 ## 3. Proposed row-scope model
 
@@ -271,4 +271,17 @@ The migration sequence has been corrected to an expand/compatibility/contract pl
 - require explicit PLATFORM scope for global rows (never infer PLATFORM from null identifiers);
 - remove the compatibility trigger only after every application writer explicitly supplies the correct scope.
 
-AUD-T06 and AUD-T07 now test the correct legacy-writer compatibility behavior. No code or migration has been implemented; AUD-ERD-01 remains an unapproved design recommendation.
+AUD-T06 and AUD-T07 now test the correct legacy-writer compatibility behavior. No code or migration has been implemented; AUD-ERD-01 is owner-accepted as a design direction; security/audit review, physical-ERD approval, PostgreSQL implementation and test gates remain open.
+
+
+## 15. Project-owner design acceptance — 2026-12-14
+
+The project owner has accepted **Option A**:
+
+- retain one authoritative audit.audit_events ledger in the same PostgreSQL database and transaction as the business change;
+- add explicit PLATFORM, ORGANIZATION and BRANCH scope semantics;
+- permit NULL tenant identifiers only for the explicitly declared PLATFORM scope;
+- preserve tenant/branch composite-FK integrity and fail-closed query authorization;
+- use the documented expand/compatibility/contract migration sequence for existing Gate Attendance writers.
+
+This acceptance resolves the project-owner choice between the documented alternatives. It does **not** substitute for Security/Audit review of tenant isolation, audit-read authorization, metadata minimization and migration safety. It does not approve an audit-read API, permission, ORM model, migration or production data change. AUD-ERD-01 remains implementation-blocked until those reviews, the physical ERD gate and the disposable PostgreSQL test evidence are complete. The existing SQLite prototype must remain untouched.
