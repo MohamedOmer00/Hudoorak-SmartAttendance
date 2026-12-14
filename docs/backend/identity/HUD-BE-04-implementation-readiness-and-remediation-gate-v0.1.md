@@ -446,3 +446,32 @@ Engineering recommendation: retain one authoritative `audit.audit_events` table 
 The proposal includes the three options considered, backward-compatible migration sequence, actor attribution, read isolation requirements, current writer impact map, AUD-T01..T18 obligations and screen/interface/test traceability. It also identifies AUD-ERD-02: the existing RetentionHold model/API requires branch scope and cannot hold global or organization-level audit events; a separate scope-aware legal-hold design and authority are required.
 
 This is a recommendation, not an accepted schema or migration. AUD-ERD-01 remains pending Security/Audit and owner acceptance; AUD-ERD-02 remains OPEN. AUTH-OPEN-12 blocks platform audit read authorization. RG-04 remains BLOCKED. No code, ORM, DDL, migration, API, permission, database, local SQLite or Figma artifact was changed. No tests were executed for this documentation-only task.
+
+
+## 23. RG-04 global legal-hold design proposal — 2026-12-14
+
+Added `HUD-BE-04.12-rg04-global-audit-retention-and-legal-hold-proposal-v0.1.md` after inspecting the current RetentionHold ORM model, PostgreSQL migration, application service and API.
+
+The current implementation is strictly branch-scoped: organization_id and branch_id are both required; target lookup filters on both; active-hold uniqueness is branch-scoped; and the API requires a trusted branch-scoped AttendanceAdminPrincipal.
+
+The proposal recommends a scope-aware hold model aligned with the proposed audit scope vocabulary (PLATFORM / ORGANIZATION / BRANCH), with separate partial unique indexes per scope, exact target-scope matching, and same-transaction hold + audit writes. It keeps the existing branch-only operations unchanged and requires new platform/organization legal-hold authority, canonical interfaces and Platform Admin workflows before such actions can exist.
+
+AUD-ERD-02 remains OPEN pending legal/privacy/security authority, permitted categories, retention duration and interface approval. No hold schema, route, permission, UI or runtime behavior changed.
+
+## 24. RG-04 legacy Student integrity preflight plan — 2026-12-14
+
+Added `HUD-BE-04.13-rg04-legacy-student-key-and-tenant-preflight-v0.1.md`.
+
+It provides read-only PostgreSQL queries to inspect:
+- Student/Organization ownership;
+- NULL branch distribution without auto-assignment;
+- cross-Organization Student/Branch mismatches;
+- dangling Branch references;
+- candidate-key and student-code uniqueness;
+- the actual database constraint/index catalog.
+
+The plan distinguishes the identity-link FK `(organization_id, student_id) → students(organization_id, id)` from the optional legacy Student Branch relationship. It proposes only an additive candidate key after preflight and forbids automatic correction of branch mismatches.
+
+The queries were not run; no local SQLite or live database was accessed. A target PostgreSQL preflight result remains a required future evidence item before any Student identity-link migration.
+
+RG-04 remains BLOCKED. No executable code, DDL or migration was created.
