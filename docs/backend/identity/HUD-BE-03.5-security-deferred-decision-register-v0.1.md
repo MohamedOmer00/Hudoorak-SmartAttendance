@@ -372,3 +372,13 @@ The project owner requested reminders when deferred items become due. This table
 The project owner accepted HUD-BE-03.5. This closes the decision-register integration artifact only. It does not close any AUTH-OPEN decision, approve the missing UI, approve membership removal, authorize identity production implementation, merge PR #2, or enable Gate Attendance administration.
 
 After acceptance, the five design stages HUD-BE-03.1 through HUD-BE-03.5 have completed their review sequence. The next work must be separately planned and gated: resolve implementation-blocking security decisions, complete missing screen/workflow design, then begin identity implementation tests-first. Do not start real identity adapters or schema/migrations merely because this register is accepted.
+
+
+## 9. RG-03 reviewer-authority design proposal — 2026-12-14
+
+A focused least-privilege reviewer-authority proposal is recorded at:
+`docs/backend/identity/HUD-BE-04.5-rg03-student-registration-reviewer-authority-proposal-v0.1.md`.
+
+The proposal recommends explicit institution-scoped reviewer capability, server-derived tenant context, registrar/admissions nomination, two-person approval for privilege grants, self-review/conflict prohibition, restricted reviewer actions, admission-record escalation, and audit/privacy safeguards.
+
+**Decision status is unchanged:** AUTH-OPEN-09 and AUTH-OPEN-12 remain OPEN; AUTH-OPEN-10 remains OPEN/CRITICAL. The proposal does not establish a canonical permission key or role mapping and does not authorize any effective grant or live reviewer workflow. Formal institution operations and security approval plus the linked API/read-contract and test work are still required.
