@@ -156,7 +156,7 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Status | BLOCKED — PHYSICAL ERD DRAFT PREPARED; OWNER/INSTITUTION / AUDIT GAPS OPEN |
 | Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-13 |
 | Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; approve global audit scope and public-reference compatibility. Bounded contact and UUID decisions are already owner-accepted. |
-| Design output | Draft physical PostgreSQL ERD and constraint catalogue in HUD-BE-04.10, including table/column candidates, composite tenant FKs, partial unique indexes, audit boundary, migration sequence and ERD-T01..T20 obligations |
+| Design output | Draft physical PostgreSQL ERD and constraint catalogue in HUD-BE-04.10, including table/column candidates, composite tenant FKs, partial unique indexes, audit boundary, migration sequence and ERD-T01..T21 obligations |
 | Acceptance evidence | Owner/institution decision records; accepted physical ERD; global/platform audit-scope decision; legacy Student branch-data preflight; PostgreSQL FK/unique/concurrency/audit rollback tests; reviewed migration/backfill plan |
 | Gate | No identity ORM models or Alembic migration before these decisions and ERD are approved |
 | Constraint | Existing SQLite prototype keys are not re-keyed or migrated by this work item |
@@ -415,7 +415,7 @@ The owner directed work to proceed after the three engineering recommendations w
 Updated the canonical deferred decision register and proposal/review records to reflect these accepted sub-decisions. AUTH-OPEN-07 remains OPEN for proof/release/recovery, collision/history cleanup and provider/transaction controls. AUTH-OPEN-13 remains OPEN for legacy public-reference mapping and API compatibility. No AUTH-OPEN item is marked RESOLVED.
 
 Added:
-- `HUD-BE-04.10-rg04-postgresql-physical-erd-and-constraint-proposal-v0.1.md` — candidate identity schema tables, native UUIDs, legacy INTEGER references, composite tenant FKs, partial unique indexes, migration sequence and ERD-T01..T20 test obligations.
+- `HUD-BE-04.10-rg04-postgresql-physical-erd-and-constraint-proposal-v0.1.md` — candidate identity schema tables, native UUIDs, legacy INTEGER references, composite tenant FKs, partial unique indexes, migration sequence and ERD-T01..T21 test obligations.
 - The design review identifies `AUD-ERD-01`: current shared `audit.audit_events` requires non-null organization_id and cannot represent global User/contact events before institutional membership. No sentinel Organization may be invented; audit scope design must be approved.
 - The physical model keeps Membership overlap, Employee termination/access behavior, student link cardinality, admission eligibility/source authority and legacy public references conditional or open.
 
