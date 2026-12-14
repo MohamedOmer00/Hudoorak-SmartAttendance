@@ -139,17 +139,21 @@ The current shared model is `backend/models/audit_event.py`; the table is create
 
 ### 6.1 Backward-compatible migration concept
 
-If Option A is approved, the additive migration should:
+If Option A is approved, use an expand/compatibility/contract migration. **Do not use a temporary `ORGANIZATION` column default:** existing Gate Attendance writers commonly supply both Organization and Branch. A literal ORGANIZATION default would conflict with a BRANCH row CHECK as soon as the scope constraint is enforced.
 
-1. Add `scope_type` with a temporary server default of `ORGANIZATION` so existing writers that omit the new field continue to create correctly scoped organization rows during a controlled rollout.
-2. Backfill existing rows to `BRANCH` when branch_id is non-null, otherwise `ORGANIZATION`.
-3. Validate the backfill and row counts before changing nullability.
-4. Drop NOT NULL from `organization_id`.
-5. Add the scope CHECK constraint.
-6. Add a platform-scope time index, for example `(scope_type, recorded_at)`, and retain the existing tenant scope indexes.
-7. Update the SQLAlchemy model and all writers to set `scope_type` explicitly.
-8. Remove the transitional database default only after all application versions set scope explicitly.
-9. Add disposable PostgreSQL migration, upgrade, compatibility and authorization tests.
+Recommended sequence:
+
+1. Add nullable `scope_type VARCHAR(16)` with no default.
+2. Backfill existing rows to `BRANCH` when `branch_id` is non-null, otherwise `ORGANIZATION`. Validate row counts and scope distribution.
+3. Install a temporary `BEFORE INSERT` compatibility trigger for legacy application versions that omit `scope_type`. When scope is omitted and `organization_id` is present, derive `BRANCH` if `branch_id` is present, otherwise `ORGANIZATION`. If both tenant identifiers are NULL and `scope_type` is omitted, reject the insert: a global PLATFORM event must set `scope_type='PLATFORM'` explicitly.
+4. Drop NOT NULL from `organization_id` only after the compatibility trigger is active, allowing a new, explicitly scoped PLATFORM writer to insert null Organization/Branch identifiers.
+5. Add the PLATFORM/ORGANIZATION/BRANCH CHECK constraint and make `scope_type` NOT NULL. The compatibility trigger ensures old writers still receive the correct legacy scope during the rollout.
+6. Add the platform-scope time index, for example `(scope_type, recorded_at)`, and retain existing tenant-scope indexes.
+7. Deploy the updated SQLAlchemy model and every application writer so each writer explicitly sets its correct `scope_type`. Keep the trigger temporarily as a safety net for old application processes during rolling deployment.
+8. After all old application instances are drained and compatibility tests prove every writer supplies scope explicitly, remove the temporary trigger/function. Do not add a permanent default.
+9. Add disposable PostgreSQL migration, rolling-compatibility, upgrade/downgrade and authorization tests.
+
+The trigger is only a compatibility mechanism for the legacy row shape; it must not infer actor identity, authorize a tenant, or accept client-supplied scope as authority. New PLATFORM writes must always declare PLATFORM explicitly. The application still derives ORGANIZATION/BRANCH scope from trusted server-side context.
 
 The migration must be additive. It must not rewrite the existing Gate Attendance table's primary key, actor/target identifiers, event payload, or current Organization/Branch/Student keys.
 
@@ -197,8 +201,8 @@ These are proposed obligations only; none is claimed executed.
 | AUD-T03 | ORGANIZATION row requires organization_id and forbids branch_id |
 | AUD-T04 | BRANCH row requires organization_id and branch_id and both FKs resolve to the same Organization |
 | AUD-T05 | Cross-organization Branch reference is rejected by the composite FK |
-| AUD-T06 | Existing Gate Attendance writers remain compatible during the temporary ORGANIZATION default period |
-| AUD-T07 | After default removal, every writer supplies explicit scope_type |
+| AUD-T06 | Legacy Gate Attendance writer payloads without scope_type are mapped by the temporary trigger to BRANCH when branch_id is present, or ORGANIZATION when branch_id is NULL |
+| AUD-T07 | After trigger removal, every current writer explicitly supplies scope_type; new PLATFORM writes are always explicit and legacy rows remain unchanged |
 | AUD-T08 | Global User create plus PLATFORM audit insert commit atomically |
 | AUD-T09 | Audit insert failure rolls back User/contact state change |
 | AUD-T10 | Institution audit reader cannot read PLATFORM or another Organization's rows |
@@ -255,3 +259,16 @@ The recommended single-ledger approach removes the conceptual need for a separat
 **RECOMMEND OPTION A — ONE SHARED AUDIT LEDGER WITH EXPLICIT SCOPE. ACCEPTANCE AND FOLLOW-UP LEGAL-HOLD DESIGN REQUIRED.**
 
 This recommendation preserves atomicity and a single audit history while making global account events representable without false tenant scope. It does not authorize the migration or any new audit API. AUD-ERD-01 remains awaiting acceptance; AUD-ERD-02 remains open; RG-04 remains blocked.
+
+
+## 14. Migration compatibility correction — 2026-12-14
+
+The first migration outline proposed a temporary `ORGANIZATION` default for `scope_type`. Review found that this is unsafe: legacy Gate Attendance writers pass a non-null `branch_id`, so the default would produce a row labeled ORGANIZATION with a Branch identifier and fail the proposed scope CHECK.
+
+The migration sequence has been corrected to an expand/compatibility/contract plan:
+- add nullable scope_type without a default and backfill existing rows;
+- temporarily derive the legacy BRANCH/ORGANIZATION scope in a BEFORE INSERT trigger only when old application code omits scope_type;
+- require explicit PLATFORM scope for global rows (never infer PLATFORM from null identifiers);
+- remove the compatibility trigger only after every application writer explicitly supplies the correct scope.
+
+AUD-T06 and AUD-T07 now test the correct legacy-writer compatibility behavior. No code or migration has been implemented; AUD-ERD-01 remains an unapproved design recommendation.
