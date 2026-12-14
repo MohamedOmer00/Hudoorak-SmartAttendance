@@ -70,7 +70,7 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 | RG-00 | Requirements and design baseline | PASS | All five HUD-BE-03 stages accepted |
 | RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
 | RG-02 | Isolated domain/port/fake test scaffolding | PASS — ACCEPTED AND CLOSED | 13 ports, test-only fakes, architecture boundary checks and 38 unit tests; push and PR CI succeeded; no runtime wiring |
-| RG-03 | Screen/workflow completeness | BLOCKED | Student-registration reviewer screen and membership-removal workflow unresolved |
+| RG-03 | Screen/workflow completeness | PARTIAL — PROPOSED DESIGN ADDED; OPEN API/LIFECYCLE GAPS | Figma proposes the student reviewer screen and membership lifecycle dialog; queue/detail read contract is missing; membership lifecycle and IF-MEM-002 remain unapproved |
 | RG-04 | Identity domain and persistence design | BLOCKED | AUTH-OPEN-07, 10, 11 and 13 plus ERD/tenant/audit constraints need decisions |
 | RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
 | RG-06 | Contact, registration and invitation adapters | BLOCKED BY COMPONENT | AUTH-OPEN-04, 05, 07, 08, 09, 10 and 15 apply to their affected paths |
@@ -127,8 +127,8 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P1 — student onboarding completeness |
-| Status | OPEN |
-| Related | REQ-009; IF-IDENTITY-003; AUTH-OPEN-09; AC-009-A..D; operation `decideStudentRegistration` |
+| Status | PROPOSED SCREEN ADDED; API/ROLE GAPS OPEN |
+| Related | REQ-009; IF-IDENTITY-003; AUTH-OPEN-09; AC-009-A..D; operation `decideStudentRegistration`; queue/detail read interface not yet defined |
 | Work | Add a dedicated reviewer screen or formally map the decision to an existing approved institutional workspace. Must cover queue, detail, approve, reject with reason, duplicate/ambiguous identity, empty/loading/error/denied states, audit context and Arabic RTL/English LTR. |
 | Dependencies | Existing Figma screen library and approved review-authority boundary; authorization remains fail closed until approved |
 | Acceptance evidence | Figma frame and workflow reviewed; screen-to-action-to-interface traceability updated; UI acceptance and accessibility tests defined |
@@ -140,7 +140,7 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P1 — membership lifecycle and access revocation |
-| Status | OPEN |
+| Status | PROPOSED LIFECYCLE SCREEN ADDED; LIFECYCLE/INTERFACE GAPS OPEN |
 | Related | HUD-FR-LIFE-002; REQ-021; current IF-MEM-001 is read/list only; proposal IF-MEM-002-PROPOSAL |
 | Work | Decide who may remove a membership; whether the operation is deactivate/suspend/remove; effective time; reason and audit; impact on active sessions and currently selected membership; historical attendance/academic record preservation; reactivation; branch transfer; notification; repeated request behavior. Design the mutation endpoint and UI only after lifecycle decision. |
 | Safe invariant | Removing a Membership must never delete the global User or erase independently governed Student/Employee and historical records. All protected requests must revalidate membership state. |
@@ -248,7 +248,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 | RG-00 Accepted design | Accepted SRS, ADRs and five HUD-BE-03 documents | Review status and canonical IDs reconciled | PASS |
 | RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
 | RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; 38 tests green; no runtime imports or production adapters; see HUD-BE-04.2 | PASS — ACCEPTED AND CLOSED |
-| RG-03 UI and workflow completeness | Approved screen design + lifecycle decisions | REQ-009 reviewer path and membership-removal path traced through screen→action→interface→test | BLOCKED |
+| RG-03 UI and workflow completeness | Accepted screen designs + queue-read contract + approved membership lifecycle/interface | Reviewer screen and membership dialog are proposed; queue read/detail API and membership lifecycle remain unresolved | PARTIAL — NOT PASSED |
 | RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 decisions | ERD, constraints, audit and migration design reviewed | BLOCKED |
 | RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
 | RG-06 Authorization/Gate Attendance integration | Approved RBAC and trusted identity/membership context | Fail-closed, tenant-isolation and privilege-escalation tests pass | BLOCKED |
@@ -285,3 +285,76 @@ Acceptance does not resolve any AUTH-OPEN decision, approve the two missing UI/w
 - RG-02 is submitted for separate owner acceptance in HUD-BE-04.2. The exact implementation and test inventory is recorded in `HUD-BE-04.2-isolated-identity-test-scaffolding-v0.1.md`.
 
 The next engineering gate is RG-03: resolve the missing REQ-009 student-registration reviewer screen and the membership-removal lifecycle/interface/workflow. This work belongs in the approved Figma design inventory and traceability. Do not start RG-04 identity persistence or real identity adapters until their component-specific security and data-design gates pass.
+
+## 12. RG-02 local verification and RG-03 proposal update — 2026-12-12
+
+### RG-02 local verification
+
+The project owner executed the following checks locally on branch `feature/hudoorak-identity-test-scaffolding` at the previously reviewed head `0f46e7f`:
+
+| Check | Local result |
+|---|---|
+| `compileall -q backend/modules/identity tests/identity` | PASS |
+| `unittest discover -s tests -p "test_identity_*.py" -t . -v` | PASS — 38/38 tests |
+| Project-specific identity OpenAPI checker | PASS — 34 unique operations and 22 logical interface identifiers; requirement, idempotency and CSRF declarations checked |
+| Independent OpenAPI 3.1 validator | PASS — contract file reported OK |
+| Git working tree | CLEAN; local branch tracked the corresponding origin branch |
+
+The OpenAPI validator dependencies were installed in a temporary validation virtual environment under the user's TEMP directory, not in the Hudoorak project virtual environment. The local verification did not change tracked project files, the SQLite database, migrations or production configuration.
+
+**Interpretation:** RG-02 is locally verified and remains ACCEPTED AND CLOSED for isolated domain/port/fake test scaffolding. These results do not test real identity routes, authentication, authorization, persistence, PostgreSQL integration, UI, accessibility or production security behavior.
+
+### RG-03 proposal update
+
+The RG-03 branch now includes a separate non-operative proposal document:
+`docs/backend/identity/HUD-BE-04.3-rg03-reviewer-read-contract-and-membership-lifecycle-proposals-v0.1.md`.
+
+It documents candidate reviewer queue/detail read operations, the missing admission-record-resolution contract, security-decision links and membership lifecycle options. The accepted OpenAPI document remains unchanged; candidate routes, operation names and logical identifiers remain unapproved. AUTH-OPEN-09, AUTH-OPEN-10 and AUTH-OPEN-12 remain open, and RG-03 remains PARTIAL.
+
+### RG-03 owner decision — configurable dual admission sources (2026-12-12)
+
+The project owner approved a configurable dual-source strategy for institutional admission data: authorized CSV/XLSX file import and integration with an existing academic/admissions system. Either source may be enabled independently, or both may operate concurrently. Authorized institutional administrators must be able to maintain source activation, scope, versioned field mappings, supported synchronization/import settings and explicit source precedence without an application-code change.
+
+This resolves the product-direction question of whether the pilot is limited to one admission-source type. It does **not** close AUTH-OPEN-10. The academic-system vendor/protocol, per-field source authority, eligible admission statuses, stable cross-source identifiers, conflict-resolution authority and freshness/retention thresholds remain open. No direct database integration, automatic identity merge, Student-record reassignment or membership activation from import is approved.
+
+A candidate source-management/settings screen now exists in Figma at node `86:1882`. Owner review, English LTR review and action-to-interface-to-requirement-to-security-to-test traceability remain RG-03 work. The detailed invariants and proposal-local SRC-01..SRC-08 test obligations are recorded in HUD-BE-04.3 and HUD-03-23. No implementation, accepted API change, permission grant, schema or migration is authorized by this decision alone.
+
+RG-03 remains PARTIAL. The source-strategy decision is accepted, while the underlying admission eligibility and identity-resolution policy remains gated.
+
+
+## 13. RG-03 first-task evidence — reviewer screen action traceability (2026-12-14)
+
+**Status: COMPLETED AS DESIGN TRACEABILITY; RG-03 REMAINS PARTIAL.**
+
+Added `docs/backend/identity/HUD-BE-04.4-rg03-student-review-screen-action-traceability-v0.1.md`. It maps the reviewer screen actions to canonical requirements, the existing `decideStudentRegistration` / `IF-IDENTITY-003` decision contract, security dependencies AUTH-OPEN-09/10/12, and proposal-local UI-RVW-01..09 test obligations.
+
+The mapping confirms that queue/search/filter/pagination and request-detail reads still have no approved OpenAPI operation. The existing approve/reject operation retains `x-authz: TBD` and `x-required-permission: TBD`; it is not authorized for live use. Admission-record resolution remains gated by AUTH-OPEN-10.
+
+No production API, route, permission, code, schema, migration, or database was changed. UI-RVW tests were documented, not executed. The next RG-03 task is to design and review the missing queue/detail read contract without assigning canonical identifiers or permissions until approved.
+
+
+## 14. RG-03 task 2 — reviewer authority proposal — 2026-12-14
+
+Added `docs/backend/identity/HUD-BE-04.5-rg03-student-registration-reviewer-authority-proposal-v0.1.md` on the RG-03 feature branch.
+
+The proposal recommends explicit institution-scoped reviewer capability, server-derived scope, registrar/admissions nomination, two-person approval for privilege assignment, conflict/self-review prohibition, narrowly limited review actions, escalation for unresolved admission records, and auditable deny-by-default enforcement.
+
+This does not close AUTH-OPEN-09 or AUTH-OPEN-12 and does not resolve AUTH-OPEN-10. No permission key, role mapping, effective grant, reviewer assignment, route, runtime authorization, schema or migration was created. Queue/detail read contracts remain missing. The proposal's AUTH-RVW tests are specified only, not executed. RG-03 remains PARTIAL and no real reviewer workflow may be enabled.
+
+## 15. RG-03 task 3 — student registration read API contract proposal — 2026-12-14
+
+Added `docs/backend/identity/HUD-BE-04.6-rg03-student-registration-read-api-contract-proposal-v0.1.md`.
+
+The proposal defines the queue-list GET on the existing `/student-registration-requests` collection and the request-detail GET route, with search, stable cursor pagination, field-level response minimization, masked contact values, server-derived institution scope, read/decision capability separation, non-enumerating 404 behavior, private/no-store cache controls, access audit metadata and proposal-local tests.
+
+No accepted OpenAPI operation or canonical IF ID/permission key was added. The accepted contract remains 34 operations / 22 logical interfaces and existing CI inventory is unchanged. AUTH-OPEN-09 and AUTH-OPEN-12 continue to block live reviewer access; AUTH-OPEN-10 continues to block student-record resolution and approval. The Figma status and academic filters need alignment to the pending-only queue. No runtime code, schema, migration, database, React UI or test was changed/executed. Task 3 is complete as a proposal only; RG-03 remains PARTIAL.
+
+## 16. RG-03 task 4 — reviewer screen contract alignment — 2026-12-14
+
+**Updated owner-acceptance status — 2026-12-14:** The owner explicitly reviewed and accepted both desktop Arabic RTL proposal frames: Student Registration Review (`82:1803`, 1440×960) and Membership Lifecycle (`82:2006`, 1440×960). This closes the owner visual-approval item for those two desktop frames only. It does not approve reviewer authority, RBAC, admission-record resolution, membership mutation semantics, supporting read APIs or runtime actions. The assistant did not independently inspect a post-edit screenshot in this conversation because Figma MCP access was quota-blocked.
+
+The reviewer Figma frame `82:1803` was structurally aligned with the pending-only read API proposal. The status and department/program filter inputs were removed; institution scope and pending-only state are shown as non-interactive context. Historical KPI counts were replaced by static context cards, queue rows no longer expose department/program, detail no longer displays the submitted student/admission reference or program, and decision controls are visually disabled while AUTH-OPEN gates remain open.
+
+The full review record is `docs/backend/identity/HUD-BE-04.7-rg03-reviewer-screen-contract-alignment-review-v0.1.md`. Structural read-back confirmed 1440×960 frame dimensions, 107 descendants, removal of old filter instances, presence of context badges, and dimmed action controls.
+
+**RG-03 task 4 remains PARTIAL, not closed:** owner acceptance is recorded for the two desktop Arabic RTL designs, but the selected detail reference still requires correction to match the first queue row; the context-card layer names need cleanup; badge clipping needs visual review; English LTR and 390×844 / 834×1194 responsive variants remain unverified. No frontend/API/accessibility tests have run. No accepted OpenAPI, runtime route, DB schema, migration, local SQLite or production authorization behavior was changed.
