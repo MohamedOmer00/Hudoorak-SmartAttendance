@@ -331,3 +331,12 @@ Added `docs/backend/identity/HUD-BE-04.4-rg03-student-review-screen-action-trace
 The mapping confirms that queue/search/filter/pagination and request-detail reads still have no approved OpenAPI operation. The existing approve/reject operation retains `x-authz: TBD` and `x-required-permission: TBD`; it is not authorized for live use. Admission-record resolution remains gated by AUTH-OPEN-10.
 
 No production API, route, permission, code, schema, migration, or database was changed. UI-RVW tests were documented, not executed. The next RG-03 task is to design and review the missing queue/detail read contract without assigning canonical identifiers or permissions until approved.
+
+
+## 14. RG-03 task 2 — reviewer authority proposal — 2026-12-14
+
+Added `docs/backend/identity/HUD-BE-04.5-rg03-student-registration-reviewer-authority-proposal-v0.1.md` on the RG-03 feature branch.
+
+The proposal recommends explicit institution-scoped reviewer capability, server-derived scope, registrar/admissions nomination, two-person approval for privilege assignment, conflict/self-review prohibition, narrowly limited review actions, escalation for unresolved admission records, and auditable deny-by-default enforcement.
+
+This does not close AUTH-OPEN-09 or AUTH-OPEN-12 and does not resolve AUTH-OPEN-10. No permission key, role mapping, effective grant, reviewer assignment, route, runtime authorization, schema or migration was created. Queue/detail read contracts remain missing. The proposal's AUTH-RVW tests are specified only, not executed. RG-03 remains PARTIAL and no real reviewer workflow may be enabled.
