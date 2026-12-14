@@ -71,7 +71,7 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 | RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
 | RG-02 | Isolated domain/port/fake test scaffolding | PASS — ACCEPTED AND CLOSED | 13 ports, test-only fakes, architecture boundary checks and 38 unit tests; push and PR CI succeeded; no runtime wiring |
 | RG-03 | Screen/workflow completeness | PARTIAL — PROPOSED DESIGN ADDED; OPEN API/LIFECYCLE GAPS | Figma proposes the student reviewer screen and membership lifecycle dialog; queue/detail read contract is missing; membership lifecycle and IF-MEM-002 remain unapproved |
-| RG-04 | Identity domain and persistence design | BLOCKED — DESIGN CONSISTENCY REVIEW COMPLETE; PHYSICAL ERD NOT APPROVED | HUD-BE-04.8..04.18 contain the logical model, physical ERD, audit/hold, source, import-history, Membership and Employee proposals; AUTH-OPEN-07/10/11/12/13, AUTH-OPEN-01/14/16, AUD-ERD-01/02 and PostgreSQL preflight/test evidence remain outstanding |
+| RG-04 | Identity domain and persistence design | BLOCKED — OWNER-ACCEPTED AUDIT DESIGN; SECURITY / LEGAL / INSTITUTIONAL AND POSTGRESQL EVIDENCE OPEN | HUD-BE-04.8..04.18 contain the logical model, physical ERD, audit/hold, source, import-history, Membership and Employee proposals; owner acceptance for AUD-ERD-01 Option A and the AUD-ERD-02 scope-aware hold direction is recorded, while AUTH-OPEN-07/10/11/12/13, AUTH-OPEN-01/14/16, Security/Audit and Legal/Privacy approvals, and PostgreSQL preflight/test evidence remain outstanding |
 | RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
 | RG-06 | Contact, registration and invitation adapters | BLOCKED BY COMPONENT | AUTH-OPEN-04, 05, 07, 08, 09, 10 and 15 apply to their affected paths |
 | RG-07 | Effective authorization/RBAC and Gate Attendance admin integration | BLOCKED | AUTH-OPEN-12 is unresolved; role-permission matrix remains Draft/non-operational |
@@ -153,11 +153,11 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P0 — persistence foundation |
-| Status | BLOCKED — FINAL DESIGN CONSISTENCY REVIEW COMPLETE; OWNER / INSTITUTION / SECURITY / LEGAL / DATA-PREFLIGHT GAPS OPEN |
+| Status | BLOCKED — OWNER ACCEPTED AUDIT DESIGN DIRECTIONS; INSTITUTION / SECURITY / LEGAL / DATA-PREFLIGHT GAPS OPEN |
 | Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-12, AUTH-OPEN-13, AUTH-OPEN-01/14/16 as applicable; AUD-ERD-01/02 |
-| Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; accept the single-ledger audit-scope recommendation; define global legal-hold scope; complete legacy Student preflight and public-reference compatibility. Bounded contact and UUID decisions are already owner-accepted. |
+| Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; complete Security/Audit review of the owner-accepted single-ledger audit scope; complete Legal/Privacy/Security approval of the owner-accepted global legal-hold direction; complete legacy Student preflight and public-reference compatibility. Bounded contact, UUID and audit design-direction decisions are owner-accepted. |
 | Design output | HUD-BE-04.10 physical PostgreSQL ERD; HUD-BE-04.11/04.12 audit and legal-hold scope; HUD-BE-04.13 Student preflight; HUD-BE-04.14/04.15 admissions source and row-history; HUD-BE-04.16 Membership scope; HUD-BE-04.17 Employee boundary; HUD-BE-04.18 consistency review |
-| Acceptance evidence | Owner/institution/security/legal decisions; accepted physical ERD; accepted AUD-ERD-01/02; read-only legacy Student preflight on disposable PostgreSQL; ERD-T01..T21, AUD-T01..T18, HOLD-T01..T18, IMP-T01..T13, MEM-SCOPE-01..15 and EMP-T01..T15 executed; reviewed migration/backfill plan |
+| Acceptance evidence | Remaining institution/security/legal decisions; approved physical ERD; Security/Audit sign-off for AUD-ERD-01 and Legal/Privacy/Security sign-off for AUD-ERD-02; read-only legacy Student preflight on disposable PostgreSQL; ERD-T01..T21, AUD-T01..T18, HOLD-T01..T18, IMP-T01..T13, MEM-SCOPE-01..15 and EMP-T01..T15 executed; reviewed migration/backfill plan |
 | Gate | No identity ORM models or Alembic migration before these decisions and ERD are approved |
 | Constraint | Existing SQLite prototype keys are not re-keyed or migrated by this work item |
 
@@ -877,3 +877,14 @@ HUD-BE-04.14 was updated after comparing the current official OIU homepage with 
 The indexed `ereg.oiu.edu.sd` registration-completion host could not be independently opened during the read-only check. It may be an alias, replacement or separate entry point for the `student.oiuictc.com` service; its relationship is unverified. Do not hard-code cohort-specific student-number prefixes or select a canonical endpoint based on login screens. OIU ICTC/Registrar must confirm the authoritative source, current host, eligible registration status, stable source key and authorized API/export.
 
 AUTH-OPEN-10 remains OPEN/CRITICAL. No authenticated portal, student data, credential, API or database was accessed.
+
+
+## 53. Project-owner acceptance of audit design directions — 2026-12-14
+
+The project owner accepted:
+- **AUD-ERD-01 Option A:** one shared audit ledger with explicit PLATFORM / ORGANIZATION / BRANCH scope and same-transaction business/audit writes.
+- **AUD-ERD-02:** a scope-aware legal-hold model aligned with that ledger, including the three replacement partial unique indexes, trusted target-scope derivation and the AUDIT_EVENT-only restriction for non-branch holds.
+
+This is a bounded owner sign-off, not a substitute for Security/Audit or Legal/Privacy approval. The existing branch-only legal-hold API remains branch-only. No new audit-read operation, IF/REQ identifier, permission, Platform Admin workflow, retention duration or purge authority is approved by this record.
+
+**Implementation gate remains closed:** HUD-BE-04.10 physical ERD review, Security/Audit and Legal/Privacy/Security decisions, disposable PostgreSQL 18 preflight, migration review and the specified database test families must be completed before ORM/DDL changes are treated as approved or enabled. The 397 RG-04/R-05/R-06/R-07 proposal-local test obligations remain specified / not executed. No code, database, migration, local SQLite or runtime change is claimed.
