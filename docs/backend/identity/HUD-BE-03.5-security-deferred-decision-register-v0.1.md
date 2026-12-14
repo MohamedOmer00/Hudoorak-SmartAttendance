@@ -217,6 +217,9 @@ Gate meanings:
 | Acceptance / tests | AC-003-A..C, AC-009-A..D, AC-010-A..C, AC-011-A..D, AC-013-A..D, AC-016-A..D, AC-021-A..D, AC-022-A..C, AC-023-A..C, AC-024-A..D, AC-025-A..D; permission matrix state, unknown permission, privilege escalation, cross-tenant, delegation ceiling, revoked delegation and fail-closed tests. |
 | Accountable role / trigger | Security owner accountable; platform and institution product owners approve their respective scopes. Decide before AuthorizationPort real adapter and before any protected admin route is enabled. |
 
+
+
+**RG-07 design proposal link — 2026-12-14:** The engineering recommendation for the existing IF-RBAC-001..004 contract is recorded in `HUD-BE-04.27-auth-open-12-rbac-permission-role-assignment-and-delegation-proposal-v0.1.md`. It recommends Membership-bound RBAC with server-side resource/scope checks, deny-by-default, one selected Membership context per request, grant ceilings, independent approval for privileged grants, and bounded delegation. It deliberately assigns no canonical permission keys or effective role mappings. AUTH-OPEN-12 remains OPEN; all `x-authz: TBD` / `x-required-permission: TBD` declarations remain fail-closed.
 ### AUTH-OPEN-13 — User and Membership identifier strategy
 
 | Field | Binding |
