@@ -532,3 +532,14 @@ The engineering recommendation:
 HUD-BE-04.10 now includes these candidate indexes and links the scope proposal. Scope coexistence, multiple-branch policy, state lifecycle and effective role/permission mapping remain subject to institution/product/security acceptance. AUTH-OPEN-12 remains OPEN; no RBAC permission or mutation interface is authorized.
 
 No OpenAPI operation, canonical IF ID, ORM, migration, route or database was changed. The 15 MEM-SCOPE test obligations are proposals and have not been executed. RG-04 remains BLOCKED.
+
+
+## 28. RG-04 Employee pilot boundary and lifecycle proposal — 2026-12-14
+
+Added `HUD-BE-04.17-rg04-employee-pilot-boundary-and-lifecycle-proposal-v0.1.md`.
+
+The recommendation follows the already accepted staff invitation-only direction and keeps external HR integration out of the first pilot. The Employee entity remains separate from global User and Membership, contains only minimum institution-scoped attributes, and does not receive a role or permission merely by existing.
+
+The document maps the existing `createStaffInvitation` / `acceptStaffInvitation` contract and HUD-03.6/HUD-03.17 screens. It proposes creating/linking Employee only after verified invitation acceptance and server-side institution/scope validation. It also defines the mandatory invariant that SUSPENDED/ENDED employees cannot retain effective staff authorization, while leaving the actual Membership/session revocation strategy for AUTH-OPEN-01/11/12/14/16 approval.
+
+Employee lifecycle, authority, employee-reference need, rehire/multiple appointment semantics and termination/revocation behavior remain institution/security decisions. EMP-T01..T15 are design test obligations only. No API, HR adapter, role grant, ORM model, migration or database was changed. AUTH-OPEN-11 remains OPEN and RG-04 remains BLOCKED.
