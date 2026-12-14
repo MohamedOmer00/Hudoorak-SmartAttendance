@@ -166,7 +166,7 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P0 — real authentication security |
-| Status | BLOCKED BY DECISIONS |
+| Status | BLOCKED BY DECISIONS; SESSION LIFETIME/REVOCATION PROPOSAL PREPARED |
 | Related decisions | AUTH-OPEN-01, AUTH-OPEN-02, AUTH-OPEN-03, AUTH-OPEN-05, AUTH-OPEN-06, AUTH-OPEN-14, AUTH-OPEN-16 |
 | Work | Decide session expiry/renewal/revocation propagation; preserve MFA mandatory minimum and finalize factors/recovery; define abuse thresholds and lockout recovery; benchmark Argon2id against approved pilot host before selecting parameters; finalize cookie/CSRF/origin/proxy trust; determine password-change/recovery effects on sessions |
 | Acceptance evidence | Security decision records; architecture/host benchmark evidence; threat review; contract and security tests for the affected paths |
@@ -573,3 +573,21 @@ None of these 100 proposal-local cases has been executed. They do not replace ca
 **Final verdict: RG-04 BLOCKED — NOT PASSED.** Remaining blockers include institution/registrar/ICTC facts for AUTH-OPEN-10/11; unresolved security/RBAC/session decisions; AUD-ERD-01/02 acceptance; legacy Student preflight evidence; formal physical ERD acceptance; and disposable PostgreSQL integration/constraint/concurrency/atomicity tests.
 
 No production code, OpenAPI, ORM, migration, permission, database, Figma or local SQLite file was changed. This is a documentation-only consistency review.
+
+
+## 30. R-05 / AUTH-OPEN-01 session lifetime and revocation proposal — 2026-12-14
+
+Added `HUD-BE-04.19-auth-open-01-session-lifetime-and-revocation-proposal-v0.1.md`.
+
+The proposal recommends opaque server-side revocable sessions, both idle and absolute server-enforced expiry, session-secret rotation after authentication/MFA and privilege/context changes, server-side invalidation, revalidation of the single selected Membership context, and fail-closed behavior when revocation/authorization state is unavailable.
+
+Candidate pilot starting values are:
+- Student/general self-service: 30-minute idle, 12-hour absolute.
+- Staff/doctor/supervisor/management: 15-minute idle, 8-hour absolute.
+- Sensitive actions: fresh step-up authentication, with five minutes as a candidate freshness window pending Security Owner approval.
+
+The proposal recommends revoking all other sessions after authenticated password change, all sessions after password recovery, and all relevant sessions after User disablement, Membership ending/suspension or MFA compromise. Cookie/CSRF/origin settings remain separately governed by AUTH-OPEN-14; MFA factors and recovery remain AUTH-OPEN-03. No NIST AAL is assigned by this proposal.
+
+The document is informed by OWASP Session Management guidance and NIST SP 800-63B-4 (July 2025), but the final Hudoorak timeout values, assurance level, session policy and security exceptions still require owner/security review. SES-T01..SES-T22 are proposed test obligations, not executed.
+
+No session table, adapter, middleware, cookie, API route, permission or runtime behavior was implemented. AUTH-OPEN-01 remains OPEN and R-05 remains BLOCKED.
