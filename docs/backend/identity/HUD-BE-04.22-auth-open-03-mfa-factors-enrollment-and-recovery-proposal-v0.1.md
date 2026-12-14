@@ -191,7 +191,7 @@ These are proposal-local test obligations, not canonical AC IDs and not executed
 | Lost-device recovery roles/proof/separation | Institution management + security owner | Blocks factor reset/removal for privileged accounts |
 | Numeric retry/rate controls | Security/operations | AUTH-OPEN-05 |
 | Password minimum alignment with NIST AAL target | Product/security owner | Must reconcile accepted 12-character SRS rule before claiming NIST alignment |
-| Session revocation after factor changes | Security owner | AUTH-OPEN-01/16/19 |
+| Session revocation after factor changes | Security owner | AUTH-OPEN-01/03/16 |
 | Audit and platform scope | Security/audit owner | AUD-ERD-01/02 and AUTH-OPEN-12 |
 
 ## 13. References
