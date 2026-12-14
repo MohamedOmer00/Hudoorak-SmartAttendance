@@ -504,17 +504,25 @@ The physical ERD draft must be read together with these supporting artifacts:
 - `HUD-BE-04.11-rg04-global-audit-scope-and-atomicity-proposal-v0.1.md` — recommends one shared audit ledger with PLATFORM / ORGANIZATION / BRANCH scope. AUD-ERD-01 remains pending security/audit and owner acceptance.
 - `HUD-BE-04.12-rg04-global-audit-retention-and-legal-hold-proposal-v0.1.md` — recommends a scope-aware RetentionHold structure; AUD-ERD-02 remains open and no new legal-hold API is authorized.
 - `HUD-BE-04.13-rg04-legacy-student-key-and-tenant-preflight-v0.1.md` — exact read-only SQL and safe decision rules for the existing Student/Branch data preflight. It has not been executed.
+- `HUD-BE-04.14-rg04-oiu-admissions-source-discovery-note-v0.1.md` — official OIU service entry points and the institutional facts still needed to confirm source authority and integration method.
+- `HUD-BE-04.15-rg04-admission-import-versioning-and-row-audit-review-v0.1.md` — why row-level import outcomes and exact config-version provenance are required.
+- `HUD-BE-04.16-rg04-membership-scope-and-uniqueness-proposal-v0.1.md` — scope coexistence, current-row uniqueness and one-selected-context authorization rule.
+- `HUD-BE-04.17-rg04-employee-pilot-boundary-and-lifecycle-proposal-v0.1.md` — invite-only/minimal Employee pilot boundary and termination/access invariant.
+- `HUD-BE-04.18-rg04-final-design-consistency-review-v0.1.md` — final cross-artifact review and RG-04 gate verdict.
 
-The audit proposals do not constitute a final physical audit design. The Student preflight plan is not target-database evidence. No new acceptance status is inferred from the existence of these documents.
+The audit proposals do not constitute a final physical audit design. The Student preflight plan is not target-database evidence. Public source discovery does not constitute an integration authorization. No new acceptance status is inferred from the existence of these documents.
 
-### Updated audit and preflight test cross-references
+### Updated audit, import, Membership, Employee and preflight test cross-references
 
 - Identity data/tenant constraints: ERD-T01..T21.
 - Global audit scope, atomicity and access: AUD-T01..T18.
-- Scope-aware legal holds: HOLD-T01..T18.
+- Scope-aware legal holds: HOLD-T01..HOLD-T18.
+- Admission import row history: IMP-T01..IMP-T13.
+- Membership scope and uniqueness: MEM-SCOPE-01..15.
+- Employee pilot lifecycle: EMP-T01..EMP-T15.
 - Legacy Student/Branch preflight and compatibility: the Section 11 migration tests plus the evidence checklist in HUD-BE-04.13.
 
-All tests remain specified, not executed.
+All these test families remain specified, not executed.
 
 
 ## 17. Admission import row-history extension — 2026-12-14
