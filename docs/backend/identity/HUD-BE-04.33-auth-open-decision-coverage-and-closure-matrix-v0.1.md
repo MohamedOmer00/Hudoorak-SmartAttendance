@@ -41,8 +41,8 @@ This matrix consolidates every AUTH-OPEN decision, its latest design proposal, e
 
 | Blocker | Supporting artifact | Required closure evidence |
 |---|---|---|
-| AUD-ERD-01 global audit scope | HUD-BE-04.11 | Security/Audit/Owner accept PLATFORM/ORGANIZATION/BRANCH single-ledger scope and same-transaction design |
-| AUD-ERD-02 global legal hold | HUD-BE-04.12 | Legal/Privacy/Security approve platform/organization hold authority, permitted records, retention and purge behavior |
+| AUD-ERD-01 global audit scope | HUD-BE-04.11 | Project-owner acceptance recorded for Option A; Security/Audit review of tenant isolation, authorized reads, metadata minimization and migration safety remains required |
+| AUD-ERD-02 global legal hold | HUD-BE-04.12 | Project-owner acceptance recorded for scope-aware design; Legal/Privacy/Security must still approve authority, permitted records, retention schedule and purge behavior |
 | Student legacy integrity | HUD-BE-04.13 | Read-only preflight from a disposable PostgreSQL 18 database: Student↔Organization, branch mismatch, dangling branch, NULL branch distribution and constraint inventory |
 | Admissions integration | HUD-BE-04.14/.15 | Written OIU ICTC/Registrar source authority and supported API/export plus field/status mapping and import tests |
 | Physical ERD | HUD-BE-04.10/.18 | Formal schema/constraint/audit/retention/migration review and PostgreSQL tests |
@@ -130,3 +130,10 @@ The proposal-local HOLD test count remains 18; HOLD-T02/HOLD-T03 were clarified,
 HUD-BE-04.14 now records the current official OIU homepage's distinct registration-completion, academic admission/registration, results, student-number lookup and student-services links plus the public ICTC directory's 20 services. An alternate indexed registration-completion host `ereg.oiu.edu.sd` was found but could not be independently opened; its relationship with `student.oiuictc.com` is unverified.
 
 This discovery does not establish the authoritative pilot admission source, supported API/export, eligibility milestone/status, source key or legal data-sharing authority. AUTH-OPEN-10 remains OPEN/CRITICAL; no student data or portal credentials were accessed.
+
+
+## 10. Project-owner acceptance recorded — 2026-12-14
+
+The project owner accepted the recommended design directions for AUD-ERD-01 Option A and the AUD-ERD-02 scope-aware hold model. These approvals resolve the project-owner selection only. They do not close either decision for implementation: Security/Audit review remains required for the shared audit ledger, while Legal/Privacy/Security approval remains required for global/organization legal-hold authority and policy.
+
+No canonical requirement/interface/permission or UI action is added by this approval. No migration or executable test is authorized or claimed. AUD-T01..T18 and HOLD-T01..T18 remain specified / not executed; the overall proposal-local inventory remains 397 specified / 0 executed.
