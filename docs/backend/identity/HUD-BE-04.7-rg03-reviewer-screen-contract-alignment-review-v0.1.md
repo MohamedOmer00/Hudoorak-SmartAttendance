@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-03 |
 | Version | 0.1 |
-| Status | STRUCTURAL ALIGNMENT APPLIED — VISUAL REVIEW OPEN; KNOWN CONTENT DEFECTS REMAIN |
+| Status | OWNER-ACCEPTED DESKTOP RTL BASELINE — RESPONSIVE / ACCESSIBILITY / CONTRACT GAPS REMAIN |
 | Branch | feature/hudoorak-identity-ui-coverage |
 | Figma file/page/frame | `EHrrWJU5FVvyfRFmquG9F7` / `10:14` / `82:1803` |
 | Contract proposal | HUD-BE-04.6 |
@@ -83,12 +83,12 @@ This evidence verifies Figma structure and text values only. It does not establi
 
 ## 5. Remaining defects and incomplete verification
 
-The screen is **not visually accepted** yet.
+The project owner explicitly confirmed on 2026-12-14 that they personally reviewed and accepted the two existing desktop Arabic RTL designs: reviewer frame `82:1803` and membership lifecycle frame `82:2006`. This records owner acceptance of those desktop RTL design baselines. It is not a claim that this assistant independently inspected a post-edit screenshot, nor does it approve responsive variants, accessibility, API contracts, RBAC, reviewer authority, or membership lifecycle behavior.
 
-1. **Selected detail reference mismatch:** detail heading `82:1984` still says `REG-DEMO-003`, while the first queue row is `REG-DEMO-001`. Change detail heading to `REG-DEMO-001` or select the matching row; the recommended correction is to match the first displayed row.
+1. **Demo selection consistency:** the last recorded Figma read-back showed detail heading `82:1984` as `REG-DEMO-003` while the first queue row was `REG-DEMO-001`. The owner has accepted the desktop RTL design baseline, but this synthetic-data mismatch remains a content-quality correction before connecting the screen to real queue data. The selected row and detail panel must always refer to the same request.
 2. **Layer-name cleanup:** card nodes `82:1911`, `82:1914`, and `82:1917` still have old KPI-oriented layer names even though their visible content is static context. Rename to `Review Scope Context`, `Pending Queue State Context`, and `Queue Ordering Context`.
 3. **Badge clipping:** the context badge text widths were not confirmed visually after resizing. Inspect both badges in the final screenshot and adjust the badge width/text sizing if needed.
-4. **Post-edit screenshot:** the Figma MCP call quota was reached before a screenshot of the updated frame could be inspected. The current visual composition is not verified; do not report it as passed.
+4. **Independent post-edit screenshot evidence:** the Figma MCP call quota was reached before this assistant could inspect a post-edit screenshot. The owner's explicit visual review is recorded as the acceptance evidence for the two desktop RTL frames; independent pixel-level inspection by this assistant remains unperformed.
 5. **Responsive coverage:** only the 1440×960 desktop frame is present in this review. English LTR plus 834×1194 tablet and 390×844 phone variants remain to be designed/reviewed under HUD-ADR-UI-001.
 6. **Accessibility and behavior:** no keyboard/focus review, WCAG/axe review, screen-reader check, browser test, React UI test or API integration test was executed.
 
@@ -115,7 +115,7 @@ The accepted OpenAPI YAML remains unchanged at 34 operations / 22 logical interf
 
 ## 8. Completion verdict and next correction gate
 
-**Task 4: PARTIAL — STRUCTURAL ALIGNMENT APPLIED, VISUAL AND RESPONSIVE ACCEPTANCE OPEN.**
+**Task 4: PARTIAL — DESKTOP ARABIC RTL DESIGNS ACCEPTED BY OWNER; RESPONSIVE, ACCESSIBILITY AND CONTENT-CONSISTENCY VERIFICATION OPEN.**
 
 Before Task 4 can close:
 1. Correct `82:1984` to match the first queue row (`REG-DEMO-001`).
@@ -126,3 +126,22 @@ Before Task 4 can close:
 6. Update HUD-03-23, HUD-BE-04.4 and HUD-BE-04 readiness evidence with final screenshot and responsive verification.
 
 Do not close RG-03 from this document. The reviewer workflow and membership lifecycle gaps remain separate from this screen-alignment task.
+
+
+## 9. Owner acceptance record — desktop Arabic RTL designs (2026-12-14)
+
+The project owner stated: “اعتمدها انا راجعتها” (“Approved; I reviewed them”) after being offered export/review options. This is recorded as explicit owner acceptance of the two current desktop Arabic RTL designs:
+
+- Student Registration Review — frame `82:1803`, 1440×960.
+- Membership Lifecycle — frame `82:2006`, 1440×960.
+
+The acceptance applies to the current desktop Arabic RTL design baseline only. No screenshot files were uploaded in this conversation, and no new Figma read-back or visual inspection by this assistant was performed for this acceptance record.
+
+The following remain open and are not waived by this owner decision:
+- English LTR and responsive review at 834×1194 tablet and 390×844 phone;
+- keyboard, focus, screen-reader and WCAG 2.2 AA verification;
+- the synthetic selected-row/detail reference consistency correction noted in Section 5;
+- all API, reviewer-authority, admission-resolution, RBAC and membership-lifecycle blockers;
+- implementation and automated test obligations.
+
+Accordingly, owner acceptance of the desktop design baseline does **not** close RG-03 or authorize production behavior.
