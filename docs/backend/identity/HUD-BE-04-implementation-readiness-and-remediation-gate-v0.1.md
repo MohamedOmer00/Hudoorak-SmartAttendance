@@ -665,3 +665,14 @@ The proposal keeps the accepted Argon2id algorithm and defines a benchmark plan 
 The document explicitly rejects selecting production parameters from the user's development laptop; the actual pilot host must be benchmarked. It also flags a password-length alignment issue: the accepted SRS minimum is 12 characters, while NIST SP 800-63B-4 distinguishes the minimum for single-factor passwords from passwords used only as part of MFA. The accepted SRS is not silently changed and no NIST AAL conformance is claimed.
 
 ARGON-T01..ARGON-T18 are proposed test/benchmark obligations only. AUTH-OPEN-06 remains OPEN until the actual pilot host and concurrency profile are available and the Security/Operations owners approve the parameters. No password adapter, stored hash, credential model, dependency or runtime configuration was changed.
+
+
+## 36. R-06 / AUTH-OPEN-04 contact verification provider and challenge proposal — 2026-12-14
+
+Added `HUD-BE-04.25-auth-open-04-contact-verification-provider-and-challenge-proposal-v0.1.md`.
+
+The proposal preserves the accepted contact policy: students require verified phone and may omit email; staff/admin users require verified phone and email; verified contacts alone may be used for sign-in/recovery; contact equality does not prove admission-record ownership.
+
+It recommends a provider-neutral ContactVerificationPort; challenge binding to exact purpose/User/Contact; one-time cryptographically generated codes; keyed verifiers rather than raw code or plain hash storage; resend invalidation; anti-enumeration responses; rate limits under AUTH-OPEN-05; and transactional outbox delivery so provider calls do not hold database transactions open. An 8-digit code and 10-minute TTL are candidate product defaults only; attempts/resend/cooldown are left to approved security policy.
+
+No SMS/email vendor or OIU gateway is selected. Provider capability, Sudan reachability, deliverability, cost, privacy terms, service level and fallback require Product/ICTC/Security/Legal confirmation. CONTACT-T01..T24 are proposal-local test obligations only. AUTH-OPEN-04 remains OPEN; no provider integration, credentials, challenge table, adapter or route was implemented.
