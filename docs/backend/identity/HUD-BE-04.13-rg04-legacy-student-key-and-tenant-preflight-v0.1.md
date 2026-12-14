@@ -288,7 +288,7 @@ The script implements the read-only checks in this document and adds explicit fa
 Run it only against an authorized disposable PostgreSQL 18.x database restored from synthetic or anonymized data, using psql:
 
 ```powershell
-psql -X -v ON_ERROR_STOP=1 -d <DISPOSABLE_DATABASE> -f scripts/preflight/rg04_student_tenant_integrity_preflight.sql
+psql -X -v ON_ERROR_STOP=1 -d "REPLACE_WITH_DISPOSABLE_DB" -f "scripts/preflight/rg04_student_tenant_integrity_preflight.sql"
 ```
 
 Replace the placeholder only with the approved disposable database connection target. Do not place passwords in the command line or commit connection secrets. This script has **not** been executed; the preflight evidence, schema review and all follow-up database tests remain outstanding. It must never be run against the local SQLite prototype or a live institutional database.
