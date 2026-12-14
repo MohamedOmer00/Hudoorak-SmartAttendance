@@ -636,3 +636,21 @@ The recommendation is:
 The proposal also identifies a password-policy alignment issue: the accepted Hudoorak minimum is 12 characters, while NIST SP 800-63B-4 distinguishes 15 characters for single-factor passwords and a lower bound for passwords used only as part of MFA. The project must not silently alter its accepted SRS or claim NIST assurance without choosing its target and reconciling the password policy.
 
 MFA-T01..MFA-T22 are proposed test obligations only. AUTH-OPEN-03 remains OPEN; AUTH-OPEN-02 scope exceptions, AUTH-OPEN-05 rate limits, AUTH-OPEN-12 authorization and the factor-reset authority remain gated. No MFA runtime, factor table, API, permission or secret store was implemented.
+
+
+## 34. R-05 / AUTH-OPEN-05 rate limits, lockout and abuse policy proposal — 2026-12-14
+
+Added `HUD-BE-04.23-auth-open-05-rate-limits-lockout-and-abuse-policy-proposal-v0.1.md`.
+
+The proposal recommends:
+- independent account-identity and trusted-source buckets for sign-in, not a single IP+username pair bucket;
+- purpose-specific limits for MFA, recovery, contact verification, registration and invitations;
+- token-bucket/sliding-window controls with shared state across application processes;
+- progressive cooldowns and temporary throttling without permanent account lockout from remote failed attempts alone;
+- generic 429/error behavior that does not reveal account existence or which bucket fired;
+- keyed pseudonymous account/contact bucket identifiers instead of raw PII;
+- proxy-derived client IP only from the trusted Nginx chain;
+- conditional CAPTCHA as accessible defense-in-depth, never a replacement for MFA;
+- fail-closed RateLimitPolicyPort behavior for authentication/security-sensitive operations.
+
+No numeric thresholds are set because OIU campus/NAT conditions, legitimate peak traffic, provider capacities, operations response and pilot concurrency are not measured yet. RATE-T01..RATE-T20 are proposal-local obligations, not executed. AUTH-OPEN-05 remains OPEN. No adapter, counter store, middleware or route was implemented.
