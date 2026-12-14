@@ -123,3 +123,35 @@ The following must be answered by named OIU authorities, not inferred from publi
 The research establishes that the university publicly exposes distinct student-services and academic admission/registration entry points. It does not establish the authoritative backend record, current vendor, API/export access, status eligibility, or legal authority to process student data.
 
 AUTH-OPEN-10 remains OPEN/CRITICAL and RG-04 remains BLOCKED. No runtime, API, schema, migration, credential or data access was performed.
+
+
+## 10. Updated public-source check — 2026-12-14
+
+A second read-only review of the current official university pages confirmed and refined the public entry-point inventory:
+
+- The current OIU home page's electronic-services section links separately to the student registration-data completion service, electronic academic registration, electronic results, student-number lookup, and the student services portal. It also lists the Faculty of Human Development among the university colleges.
+- The academic registration login at `reg.oiuictc.com/login` identifies itself as the OIU Academic Admission and Registration System and presents a username/password login. No public API specification or machine integration instructions were visible in the reviewed page.
+- The registration-data completion entry point `student.oiuictc.com` is linked from the official university site. Its publicly indexed login currently asks for a university number. Search indexing also surfaced a new-admission instruction describing a form-number-to-student-number prefix for one admission cohort. Treat that as cohort-specific presentation guidance only: do not hard-code the prefix, infer a stable identity key from it, or apply it to the Al-Arda pilot population without Registrar confirmation.
+- The university's digital-services hub currently describes multiple student, academic, administrative and graduate service portals. This confirms a multi-system environment, not a single unified source or a supported integration API.
+- An official OIU ICTC announcement about launching the student portal describes services such as profile/basic data, results, courses, fees/receipts, certificates, schedules and examinations. Those are student-portal capabilities; they do not establish that the portal is the authoritative admission source or exposes data to Hudoorak.
+- Public announcements for special admission categories during academic year 2026/2027 are category-specific. They do not establish the regular Faculty of Human Development pilot's eligibility status mapping.
+
+**Updated engineering conclusion:** retain `reg.oiuictc.com` as the first system for OIU ICTC/Registrar to confirm or reject as the authoritative source for the pilot. The official links prove the existence of separate entry points only. The currently visible login screens do not publish a machine API contract. Until a named university authority confirms the source, source-specific key, eligible statuses, field ownership and approved API/export, AUTH-OPEN-10 remains OPEN/CRITICAL.
+
+Privacy controls remain unchanged:
+- Do not automate browser login, scrape pages, enumerate student numbers or reuse a staff/student account.
+- Do not collect national identifiers simply because another OIU service requests them for its own workflow.
+- Do not use the student-number lookup as an identity-proofing or admission reconciliation interface.
+- Do not treat a university-number prefix, name, college label or portal access as proof that the claimant owns a particular admission record.
+
+No authenticated page was accessed, no API endpoint was probed, and no student record, credential or personal data was collected.
+
+### Additional official pages reviewed
+
+8. OIU home page — `https://oiu.edu.sd/?language=ar` — current navigation to distinct student/admission services and Faculty of Human Development listing.
+9. OIU digital services hub — `https://oiuictc.com/` — public service-directory entry point.
+10. OIU ICTC student portal launch announcement — `https://gaict.oiu.edu.sd/site/pages?id=4205` — published student-portal service summary.
+11. OIU Student Services Portal — `https://portal.oiu.edu.sd/` — public authentication entry point.
+12. OIU Student Registration Data Completion — `https://student.oiuictc.com/` — public indexed university-number entry screen.
+13. OIU Academic Admission and Registration System — `https://reg.oiuictc.com/login` — public login entry point.
+14. OIU 2026/2027 special-admission announcement — `https://www.fic.oiu.edu.sd/site/pages?id=5030` — category-specific notice; not treated as general pilot eligibility policy.
