@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 |
 | Version | 0.1 |
-| Status | READ-ONLY PREFLIGHT PLAN — NOT EXECUTED |
+| Status | READ-ONLY PREFLIGHT PLAN AND SCRIPT ADDED — NOT EXECUTED |
 | Branch | `feature/hudoorak-identity-domain-model-proposal` |
 | Related physical design | HUD-BE-04.10 |
 | Existing schema dependency | Gate Attendance PostgreSQL branch |
@@ -136,11 +136,12 @@ Expected: zero rows. Since `students.id` is already a primary key, duplicates sh
 ```sql
 SELECT organization_id, student_code, COUNT(*) AS row_count
 FROM public.students
+WHERE student_code IS NOT NULL
 GROUP BY organization_id, student_code
 HAVING COUNT(*) > 1;
 ```
 
-Expected: zero rows. No student_code repair or account merge may be performed automatically.
+Expected: zero rows. NULL student_code values are excluded because PostgreSQL UNIQUE constraints normally allow multiple NULL values unless NULLS NOT DISTINCT is explicitly configured. No student_code repair or account merge may be performed automatically.
 
 ### 3.8 Existing constraint inventory
 
@@ -268,3 +269,26 @@ The preflight query set now:
 - ends with `ROLLBACK` because no writes are expected.
 
 This avoids dependence on a customized `search_path` and makes the read-only execution boundary explicit. The queries remain unexecuted and must only be run against the authorized disposable PostgreSQL target.
+
+
+## 11. Executable read-only preflight script added — 2026-12-14
+
+Added:
+
+- `scripts/preflight/rg04_student_tenant_integrity_preflight.sql`
+
+The script implements the read-only checks in this document and adds explicit fail-fast guards:
+- requires PostgreSQL 18.x;
+- starts a REPEATABLE READ READ ONLY transaction;
+- verifies transaction_read_only is on;
+- enables psql stop-on-error behavior;
+- uses public-qualified legacy tables and catalog queries;
+- ends with ROLLBACK and performs no data correction or DDL.
+
+Run it only against an authorized disposable PostgreSQL 18.x database restored from synthetic or anonymized data, using psql:
+
+```powershell
+psql -X -v ON_ERROR_STOP=1 -d <DISPOSABLE_DATABASE> -f scripts/preflight/rg04_student_tenant_integrity_preflight.sql
+```
+
+Replace the placeholder only with the approved disposable database connection target. Do not place passwords in the command line or commit connection secrets. This script has **not** been executed; the preflight evidence, schema review and all follow-up database tests remain outstanding. It must never be run against the local SQLite prototype or a live institutional database.
