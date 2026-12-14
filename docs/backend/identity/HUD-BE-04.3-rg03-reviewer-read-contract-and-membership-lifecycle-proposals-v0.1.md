@@ -283,3 +283,16 @@ These are proposal-local test IDs, not canonical test identifiers. No import ser
 The admission-source strategy is now **partially decided**: both file import and academic-system integration are supported, and source configuration must be adjustable by authorized institutional administrators.
 
 RG-03 remains **PARTIAL — NOT READY TO CLOSE**. AUTH-OPEN-10 remains open for authoritative source selection, eligible statuses, stable identifiers, collision handling and exception authority. The candidate source-management screen now exists at Figma node `86:1882`; owner review, LTR review and contract/permission/test traceability remain outstanding.
+
+## 8. Detailed read API contract addendum — 2026-12-14
+
+A field-level read API contract proposal is now recorded at:
+`docs/backend/identity/HUD-BE-04.6-rg03-student-registration-read-api-contract-proposal-v0.1.md`.
+
+It refines the two candidate operations already identified here:
+- `GET /student-registration-requests` — `listPendingStudentRegistrationRequests`;
+- `GET /student-registration-requests/{registration_id}` — `readStudentRegistrationRequest`.
+
+The collection GET is proposed alongside the existing `submitStudentRegistration` POST on the same path; the existing POST operations are not changed. The proposal defines pending-only queue results, server-derived institution scope, limited search, stable cursor pagination, minimal/masked detail, identical 404 behavior for unknown/out-of-scope detail IDs, private/no-store caching, access audit metadata, error behavior and proposal-local contract/UI tests.
+
+No canonical IF IDs or permission keys are assigned. The accepted OpenAPI remains unchanged at 34 operations / 22 logical interfaces. The reviewer read capability is conceptually separate from the approve/reject capability, but both remain unauthorized until AUTH-OPEN-12 is approved. AUTH-OPEN-09 and AUTH-OPEN-10 remain open. Task 3 is design-complete only; no route or test was implemented.
