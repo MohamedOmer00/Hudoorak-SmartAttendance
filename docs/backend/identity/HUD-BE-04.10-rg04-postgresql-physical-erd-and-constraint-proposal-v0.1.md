@@ -497,3 +497,59 @@ The audit proposals do not constitute a final physical audit design. The Student
 - Legacy Student/Branch preflight and compatibility: the Section 11 migration tests plus the evidence checklist in HUD-BE-04.13.
 
 All tests remain specified, not executed.
+
+
+## 17. Admission import row-history extension — 2026-12-14
+
+Following the review in `HUD-BE-04.15-rg04-admission-import-versioning-and-row-audit-review-v0.1.md`, the physical proposal should include one additional candidate table:
+
+### 17.1 `identity.admission_import_record_results`
+
+| Column | Candidate PostgreSQL type | Null | Notes |
+|---|---|---:|---|
+| `import_record_result_id` | UUID | NO | PK; UUIDv4 |
+| `organization_id` | INTEGER | NO | Tenant scope |
+| `admission_source_id` | UUID | NO | Source namespace |
+| `import_batch_id` | UUID | NO | Specific batch |
+| `source_config_id` | UUID | NO | Exact mapping/status-rule version |
+| `admission_source_record_id` | UUID | YES | NULL only when row cannot be resolved to a stable source record |
+| `row_reference` | VARCHAR(128) | NO | Opaque reference unique within batch; not a full source row |
+| `outcome` | VARCHAR(24) | NO | Approved outcome vocabulary is a workflow decision |
+| `eligibility_result` | VARCHAR(16) | NO | Candidate ELIGIBLE / INELIGIBLE / UNKNOWN; UNKNOWN must never authorize linking |
+| `source_version` | VARCHAR(128) | YES | Source version/ETag where available |
+| `payload_digest` | BYTEA | YES | SHA-256 of approved normalized fields only |
+| `safe_error_code` | VARCHAR(64) | YES | Allow-listed code; no raw row or provider exception text |
+| `observed_at` | TIMESTAMPTZ | NO | Source observation time |
+| `created_at` | TIMESTAMPTZ | NO | Server persistence time |
+
+Candidate constraints:
+- `PK(import_record_result_id)`.
+- Composite FK `(organization_id, admission_source_id, import_batch_id)` to `admission_import_batches`.
+- Composite FK `(organization_id, admission_source_id, source_config_id)` to `admission_source_configs`.
+- Nullable composite FK `(organization_id, admission_source_id, admission_source_record_id)` to `admission_source_records`.
+- `UNIQUE(organization_id, admission_source_id, import_batch_id, row_reference)`.
+- Candidate key `UNIQUE(organization_id, admission_source_id, admission_source_record_id)` on AdmissionSourceRecord to support the composite reference.
+- `CHECK(payload_digest IS NULL OR octet_length(payload_digest)=32)`.
+- Append-only row results; corrections create a new reviewed result rather than rewriting earlier evidence.
+
+### 17.2 Relationship and migration consequences
+
+The logical relationship diagram is extended:
+- AdmissionImportBatch has many AdmissionImportRecordResults;
+- AdmissionSourceConfig has many row results that used that exact mapping/status version;
+- AdmissionSourceRecord may have many observations over different batches/config versions.
+
+AdmissionSourceRecord remains the stable current projection, while the row-result table is the append-only import-observation history. Batch aggregate counts remain for summary/reporting and are reconciled against row outcomes. No raw CSV/XLSX row or arbitrary academic payload is persisted.
+
+### 17.3 Import invariants and traceability
+
+- Same row reference within the same batch is idempotent.
+- A repeated new batch may record an unchanged observation; it must not create duplicate Student/User links.
+- A changed digest/source version creates a new row result. Conflicting source identity or ownership is quarantined.
+- The exact source configuration version is pinned for every result so later mapping changes cannot rewrite history.
+- Unknown/unmapped/stale statuses never become eligible by default.
+- No import row creates a User, StudentIdentityLink, Membership or attendance event. Linking remains a separate authorized workflow.
+
+Proposal-local obligations IMP-T01..IMP-T13 are recorded in HUD-BE-04.15 and have not been executed. No canonical IF/AC ID is invented.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL. The row-history table itself is still a design proposal and is not authorized DDL.
