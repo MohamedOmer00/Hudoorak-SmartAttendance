@@ -96,7 +96,7 @@ SELECT
     s.organization_id AS student_organization_id,
     s.branch_id,
     b.organization_id AS branch_organization_id
-FROM students s
+FROM public.students s
 JOIN public.branches b ON b.id = s.branch_id
 WHERE s.organization_id <> b.organization_id
 ORDER BY s.organization_id, s.id;
@@ -111,7 +111,7 @@ SELECT
     s.id AS student_id,
     s.organization_id,
     s.branch_id
-FROM students s
+FROM public.students s
 LEFT JOIN public.branches b ON b.id = s.branch_id
 WHERE s.branch_id IS NOT NULL
   AND b.id IS NULL
@@ -135,7 +135,7 @@ Expected: zero rows. Since `students.id` is already a primary key, duplicates sh
 
 ```sql
 SELECT organization_id, student_code, COUNT(*) AS row_count
-FROM students
+FROM public.students
 GROUP BY organization_id, student_code
 HAVING COUNT(*) > 1;
 ```
