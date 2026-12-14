@@ -233,7 +233,7 @@ No canonical IF ID, API route, permission key or new requirement ID is invented 
 
 | Item | Recommendation | Approval required | Status |
 |---|---|---|---|
-| AUD-ERD-01 shared ledger scope | One `audit.audit_events` ledger with scope_type and nullable organization_id governed by CHECK | Project owner + security/audit owner + backend/database architect | RECOMMENDED; not yet accepted |
+| AUD-ERD-01 shared ledger scope | One `audit.audit_events` ledger with scope_type and nullable organization_id governed by CHECK | Security/Audit owner + backend/database architect; project-owner acceptance recorded | OWNER-ACCEPTED DESIGN DIRECTION; SECURITY/AUDIT AND IMPLEMENTATION GATES OPEN |
 | Atomicity | Same PostgreSQL database transaction for business state and authoritative audit row | Backend/database architect + security/audit owner | Aligns with existing Gate Attendance invariant; test required for identity writes |
 | Platform read access | Explicit platform-only authority; tenant readers cannot query PLATFORM rows | Security owner / AUTH-OPEN-12 | OPEN |
 | AUD-ERD-02 global legal hold | Scope-aware hold model or equivalent reviewed platform hold structure | Legal/privacy owner + security/audit owner + product owner | OPEN |
@@ -256,9 +256,9 @@ The recommended single-ledger approach removes the conceptual need for a separat
 
 ## 13. Review conclusion
 
-**RECOMMEND OPTION A — ONE SHARED AUDIT LEDGER WITH EXPLICIT SCOPE. ACCEPTANCE AND FOLLOW-UP LEGAL-HOLD DESIGN REQUIRED.**
+**OPTION A — ONE SHARED AUDIT LEDGER WITH EXPLICIT SCOPE — ACCEPTED BY THE PROJECT OWNER.**
 
-This recommendation preserves atomicity and a single audit history while making global account events representable without false tenant scope. It does not authorize the migration or any new audit API. AUD-ERD-01 remains awaiting acceptance; AUD-ERD-02 remains open; RG-04 remains blocked.
+This direction preserves atomicity and a single audit history while making global account events representable without false tenant scope. It does not authorize the migration or any new audit API. Security/Audit acceptance and implementation gates for AUD-ERD-01 remain open; the project-owner direction for AUD-ERD-02 is accepted while legal/privacy/security approval remains open; RG-04 remains blocked.
 
 
 ## 14. Migration compatibility correction — 2026-12-14
