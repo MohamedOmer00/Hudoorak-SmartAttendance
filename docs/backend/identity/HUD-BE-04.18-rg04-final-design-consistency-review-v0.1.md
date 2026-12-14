@@ -232,3 +232,12 @@ A final schema cross-check against the inherited `RetentionHold` model/migration
 The non-branch legal-hold proposal now has a database CHECK limiting PLATFORM and ORGANIZATION holds to `AUDIT_EVENT` targets; HOLD-T02/HOLD-T03 were refined. Existing branch targets and branch-only API remain unchanged.
 
 No code, model, migration or executable tests changed. AUD-ERD-02 remains open pending legal/privacy/security authority; RG-04 remains blocked.
+
+
+## 13. Updated OIU source-system discovery and eligibility boundary — 2026-12-14
+
+HUD-BE-04.14 was extended with a current official OIU homepage/service-directory comparison. The public ICTC directory describes 20 services across student, academic, administrative/financial and graduate domains. The university links separately to student registration-data completion, academic admission/registration, results, university-number lookup and student services.
+
+A second indexed registration-completion host (`ereg.oiu.edu.sd`) was surfaced, but the page could not be independently opened during read-only discovery. It may be an alias, replacement or separate deployment relative to `student.oiuictc.com`; no canonical host is inferred. The actual student eligibility milestone may occur after initial form submission, since the public university site describes further college review and fee steps. Registrar confirmation is mandatory.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL. No authenticated portal, student data, API, database or credential was accessed. The RG-04 design package remains blocked on institutional source/status/ownership evidence.
