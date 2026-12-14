@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-03 — Screen and workflow completeness |
 | Version | 0.1 |
-| Status | PROPOSED — SCREEN DESIGNS ADDED; API AND LIFECYCLE GAPS OPEN |
+| Status | DESKTOP RTL DESIGNS OWNER-ACCEPTED — API, LIFECYCLE AND RESPONSIVE GAPS OPEN |
 | Design surface | Figma Design / Components & Screens |
 | Figma file | https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7/ |
 | Reviewer screen | Node `82:1803` — Student Registration Review — Authorized Reviewer / RTL |
@@ -233,3 +233,19 @@ The alignment is **not visually closed**. The Figma MCP call quota was reached b
 The next Figma edit must change the selected-detail reference to `REG-DEMO-001`, rename the three card layers to static context names, verify the context badge text is not clipped, and inspect one full-frame post-fix screenshot. The screen also still requires English LTR review and responsive variants/reviews at 390×844 and 834×1194 under HUD-ADR-UI-001.
 
 These are design defects/verification gaps, not API behavior. No UI automation, accessibility, browser, API or runtime tests were executed. The screen remains a proposal and its controls must not be connected to live endpoints.
+
+
+## 11. Owner acceptance record — desktop Arabic RTL designs (2026-12-14)
+
+The project owner explicitly confirmed that they personally reviewed and accepted both existing desktop Arabic RTL frames:
+
+| Screen | Figma frame | Desktop size | Owner decision |
+|---|---:|---:|---|
+| Student Registration Review | `82:1803` | 1440×960 | ACCEPTED — desktop Arabic RTL design baseline |
+| Membership Lifecycle | `82:2006` | 1440×960 | ACCEPTED — desktop Arabic RTL design baseline |
+
+This is acceptance of the current design presentation, not approval of reviewer authority, RBAC permissions, registration/admission matching, membership-removal semantics, or executable API behavior.
+
+The owner acceptance does not imply that this assistant performed an independent post-edit screenshot inspection in this conversation. English LTR, tablet (834×1194), phone (390×844), keyboard/focus/screen-reader and WCAG 2.2 AA reviews remain outstanding. Synthetic demo data must be kept internally consistent when the screens are prepared for runtime integration.
+
+**RG-03 remains PARTIAL.** The design baseline is owner-accepted, while the contract, authorization, lifecycle, responsive, accessibility and implementation gates remain open.
