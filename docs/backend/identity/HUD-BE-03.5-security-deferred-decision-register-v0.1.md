@@ -290,6 +290,37 @@ The owner accepted the following bounded decisions within AUTH-OPEN-07 and AUTH-
 
 These are accepted sub-decisions only. AUTH-OPEN-07 remains OPEN for contact ownership proof/release, historical collision handling and provider/transaction controls. AUTH-OPEN-13 remains OPEN for legacy public-reference mapping and API compatibility. No AUTH-OPEN item is marked RESOLVED by this addendum, and no schema or runtime change is authorized.
 
+## 3.17 Current AUTH-OPEN proposal and evidence cross-reference — 2026-12-14
+
+The following artifacts are supporting design proposals and evidence records. They do not close the corresponding security decision or authorize implementation.
+
+| Decision | Current supporting artifact(s) | Closure still requires |
+|---|---|---|
+| AUTH-OPEN-01 | HUD-BE-04.19 session lifetime, renewal and revocation proposal | Security approval, selected expiry/concurrency/revocation policy, real session-store tests |
+| AUTH-OPEN-02 | HUD-BE-04.22 MFA factor proposal; HUD-BE-04.31 enforcement-scope proposal | Final mandatory account categories, sensitive-operation catalogue, exceptions and enrollment deadlines |
+| AUTH-OPEN-03 | HUD-BE-04.22 MFA factors, enrollment, recovery and reset proposal | Approved factor profile, recovery proof, lost-device authority and factor lifecycle tests |
+| AUTH-OPEN-04 | HUD-BE-04.25 contact provider and challenge lifecycle proposal | Approved email/SMS provider or gateway, data-processing terms, Sudan reachability, delivery policy and secrets controls |
+| AUTH-OPEN-05 | HUD-BE-04.23 rate-limits, lockout and abuse proposal | Numeric thresholds, OIU NAT/traffic evidence, provider throughput, operations capacity and abuse tests |
+| AUTH-OPEN-06 | HUD-BE-04.24 Argon2id parameter and benchmark proposal | Actual pilot host, cgroup/concurrency benchmark, approved cost profile, rehash and resource tests |
+| AUTH-OPEN-07 | HUD-BE-04.8/04.9 contact model; HUD-BE-04.29 contact release, collision and recovery proposal | Owner-approved release/recovery process, historical collision cleanup, recycled-number/retention policy and race tests |
+| AUTH-OPEN-08 | HUD-BE-04.26 staff invitation lifecycle proposal | Approved expiry, resend/cooldown, cancellation authority, token rotation, inviter revalidation and delivery policy |
+| AUTH-OPEN-09 | HUD-BE-04.4 action traceability; HUD-BE-04.5 reviewer authority; HUD-BE-04.6 read contract; HUD-BE-04.7 screen alignment; HUD-03-23 | Institution-approved reviewer appointment, authority/COI process, accepted read contract, complete responsive/accessibility evidence and end-to-end tests |
+| AUTH-OPEN-10 | HUD-BE-04.8/04.10 domain and source model; HUD-BE-04.14 OIU public source discovery; HUD-BE-04.15 import row-history review | Written Registrar/ICTC source authority, supported API/export, external key, eligible status map, field allowlist, ownership evidence and conflict authority |
+| AUTH-OPEN-11 | HUD-BE-04.8/04.9 Employee model; HUD-BE-04.17 pilot Employee lifecycle | Institution HR/Registrar confirmation of employment authority, employee reference, lifecycle, rehire, retention and access revocation |
+| AUTH-OPEN-12 | HUD-BE-04.16 Membership scope; HUD-BE-04.27 RBAC/role assignment/delegation; HUD-BE-04.32 Gate Attendance authorizer integration | Approved permission catalogue/keys, role mappings, grant and delegation authority, separation of duties, trusted adapter and PostgreSQL/API authorization tests |
+| AUTH-OPEN-13 | HUD-BE-04.8/04.9 identifier proposal; HUD-BE-04.30 legacy public-reference mapping | Backend/database acceptance of additive UUID public references, API exposure list, migration/backfill and legacy compatibility tests |
+| AUTH-OPEN-14 | HUD-BE-04.20 cookie, CSRF, origin and proxy trust proposal | Approved cookie/CSRF bootstrap, public origin, TLS/HSTS, Nginx forwarded-header trust and browser/proxy tests |
+| AUTH-OPEN-15 | HUD-BE-04.28 account linking and contact-change notification proposal; HUD-BE-04.29 contact release/recovery | Approved old-channel notification, lost-channel recovery, Student ownership evidence, collision support and provider failure policy |
+| AUTH-OPEN-16 | HUD-BE-04.19 session policy; HUD-BE-04.21 password-change/recovery session effects | Security approval of current-session rotation, all-session recovery revocation, credential-version/transaction semantics and concurrency tests |
+
+### Status control
+
+- All 16 AUTH-OPEN decisions remain OPEN in whole or in part.
+- The owner-approved bounded sub-decisions for AUTH-OPEN-07 (canonicalization and global verified-contact ownership) and AUTH-OPEN-13 (UUIDv4/native UUID for new identity keys while preserving legacy INTEGER keys) remain accepted but do not close either full decision.
+- The proposals assign no final role mapping, canonical permission key, provider, NIST AAL, numeric rate-limit threshold, retention duration, or institution-specific admission/employment policy unless a separate owner decision is recorded.
+- No proposal-local test ID is counted as executed evidence. The existing RG-02 38-test result remains separate and does not validate these proposals.
+- Re-check this cross-reference whenever a proposal, canonical decision, accepted API, screen or implementation gate changes.
+
 ## 4. Cross-workstream release blockers and existing Gate Attendance dependency
 
 The identity workstream is not isolated from the already-built Gate Attendance slice:
