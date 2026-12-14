@@ -1,0 +1,187 @@
+# HUD-DB-02 — PostgreSQL 18 Database Roles, RLS and Runtime Boundaries
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Version | 0.1 |
+| Status | SECURITY ARCHITECTURE PROPOSAL — NOT EXECUTABLE |
+| Target | PostgreSQL 18.x |
+| Related | HUD-DB-01; HUD-BE-04.11; HUD-BE-04.27; AUTH-OPEN-01/12/14 |
+
+## 1. Core decision
+
+Separate three authorization layers:
+
+1. **Database privileges (GRANT/REVOKE):** which database operations a service account may issue against a schema/table/function.
+2. **Row-Level Security (RLS):** which rows that database role may see or modify under a trusted transaction context.
+3. **Application authorization (RBAC + resource relationships):** whether the authenticated User may perform a specific business action on a specific resource.
+
+These layers are complementary. RLS is not a replacement for the AuthorizationPort, and a role label is not a database privilege.
+
+## 2. Proposed PostgreSQL role groups
+
+The names below are proposals, not yet-created cluster roles.
+
+| Role | LOGIN | Intended responsibility | Must not have |
+|---|---:|---|---|
+| hudoorak_owner | NO | Own schemas, tables, policies and reviewed security functions | Routine application connections |
+| hudoorak_migrator | YES, tightly controlled | Apply signed/reviewed Alembic migrations; assume owner role only during deployment | SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS for routine access |
+| hudoorak_runtime | NO | Group role holding explicit runtime object privileges | CREATE on schemas, ownership, broad grant option |
+| hudoorak_app | YES | FastAPI connection identity; member of runtime privilege group | SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS, schema CREATE |
+| hudoorak_worker | YES, separate secret | Narrow outbox/import/background task operations | Interactive administrator powers or unrestricted table access |
+| hudoorak_readonly | NO | Optional reporting privilege group with reviewed views | INSERT, UPDATE, DELETE, TRUNCATE or base-table bypass |
+
+Rules:
+- Application users (Student, Doctor, Supervisor, Institution Manager, Platform Admin) are not PostgreSQL LOGIN roles.
+- Do not create one PostgreSQL account per web user or per institution for the pilot.
+- Runtime role membership must be explicit; grant no privileges through PUBLIC.
+- Use separate secrets and connection pools for API, worker, migration and backup services.
+- Keep backup credentials under pgBackRest/operations ownership; never reuse the FastAPI database credential.
+
+## 3. Schema ownership and namespace hardening
+
+Proposed object ownership:
+
+- hudoorak_owner owns identity, security and future auth schemas.
+- The existing audit schema/table ownership is reviewed before any ownership change; do not transfer inherited Gate Attendance objects automatically.
+- public remains the namespace for the existing legacy Organization, Branch and Student objects during compatibility.
+- hudoorak_app receives USAGE and explicit object privileges only; it receives no CREATE on public, identity, audit, security or auth.
+- New ORM metadata and raw SQL must schema-qualify legacy and new objects.
+
+Review the existing database before revoking PUBLIC CREATE on public. PostgreSQL 15+ changed the fresh-database default, but upgraded databases may retain older grants. Check effective ACLs before making a change.
+
+Keep the runtime search_path minimal and deterministic. Prefer schema-qualified references and an application role search_path containing only trusted schemas (or pg_catalog alone where all application objects are schema-qualified). No schema writable by an untrusted role may appear before trusted objects.
+
+For every SECURITY DEFINER function:
+- use a dedicated NOLOGIN owner with only the required object rights;
+- set a fixed safe search_path that excludes user-writable schemas and places pg_temp last;
+- schema-qualify referenced objects;
+- revoke EXECUTE from PUBLIC in the same migration transaction;
+- grant EXECUTE only to the specific runtime role;
+- test malformed input, tenant crossover and privilege escalation.
+
+Do not introduce SECURITY DEFINER merely to make an RLS policy work. Each such function needs a threat review.
+
+## 4. RLS policy foundation
+
+RLS is mandatory for reviewed tenant-scoped identity, membership, admission and audit relations where direct table access is granted.
+
+For protected tenant tables:
+- enable RLS;
+- use FORCE ROW LEVEL SECURITY where compatible with migration/operations workflows;
+- create separate SELECT and write policies;
+- every INSERT/UPDATE policy includes a correct WITH CHECK condition;
+- no applicable policy means default deny;
+- do not create a broad PUBLIC policy;
+- deny access when tenant context is missing, invalid, stale or inconsistent;
+- test both positive and negative access as hudoorak_app, not as table owner or superuser.
+
+PostgreSQL table owners normally bypass RLS unless FORCE ROW LEVEL SECURITY is applied. Superusers and roles with BYPASSRLS bypass RLS regardless. Therefore hudoorak_app must never own protected tables and must never have BYPASSRLS/SUPERUSER.
+
+## 5. Request context contract
+
+Candidate transaction-local context:
+
+| Context | Source of truth | Client authority |
+|---|---|---|
+| app.user_id | Authenticated server-side session | None |
+| app.membership_id | Selected Membership loaded and verified against User | Opaque selector only; server revalidates |
+| app.organization_id | Membership's persisted Organization FK | None |
+| app.branch_id | Membership's persisted Branch FK or an explicitly authorized operation context | None |
+| app.policy_version | Approved server-side policy version | None |
+| app.request_id | Server-generated request correlation ID | None |
+
+The API must establish context only after session authentication and Membership ownership/state/scope verification. Set it transaction-locally (equivalent to set_config(..., true)) after BEGIN, and clear it automatically with COMMIT/ROLLBACK. Never use session-global SET for pooled connections.
+
+The browser must never supply app.user_id, app.organization_id, app.branch_id, permission lists or role names as authority. A submitted membership_id is only a request to select a context; the server must prove ownership and current status.
+
+**Important threat boundary:** custom PostgreSQL GUC values are not cryptographically protected. A client who can execute arbitrary SQL using the shared runtime database credential may be able to set them. Transaction-local GUC context is therefore defense-in-depth against accidental query omissions and ordinary tenant scoping mistakes; it is not, by itself, a security boundary against SQL injection or a compromised backend credential. Keep database credentials server-side, use parameterized queries, restrict database network access, minimize runtime grants, and review any signed/validated context mechanism before claiming stronger isolation.
+
+## 6. Table-family RLS policy intent
+
+| Data family | Candidate row boundary | Additional rule |
+|---|---|---|
+| identity.users | Self row for ordinary self-service operations | System onboarding/support paths require separately reviewed service boundary; no global user directory |
+| identity.user_contacts | Own contacts only for self-service | Raw contact data is sensitive; verification/recovery paths need narrowly scoped access |
+| identity.memberships | The authenticated User's own memberships; institution admin reads only within approved organization scope | Selected context does not let one Membership read another's data |
+| identity.employees | Approved organization/branch scope | Suspended/ended employee must not authorize staff requests |
+| identity.student_identity_links | Exact organization and authorized Student/User relationship | Do not expose cross-user linking or identity proof details |
+| identity.admission_* | Organization/source scoped | Import worker has narrow ingest permissions; normal app role cannot read secrets or raw rows |
+| audit.audit_events | Explicit PLATFORM / ORGANIZATION / BRANCH scope | Platform reads are separate from tenant reads; every audit read is itself governed |
+| security.* | No general table access for ordinary app routes | Access via narrowly reviewed application services or views after AUTH-OPEN-12 |
+
+RLS does not define which business action is allowed. For example, visibility of a Branch row does not imply permission to correct attendance at that Branch.
+
+## 7. Runtime privilege model
+
+Grant object privileges by allowlist, not by schema-wide ALL PRIVILEGES.
+
+The FastAPI app role should not receive:
+- CREATE on any schema;
+- ownership of schemas, tables, sequences or functions;
+- ALTER/DROP/TRUNCATE/TRIGGER/REFERENCES or MAINTAIN;
+- role creation, database creation, replication or admin options;
+- direct unrestricted write to append-only audit history;
+- direct writes to role/permission catalogue tables;
+- direct access to credential/session/MFA secrets unless a separately reviewed adapter needs it.
+
+State-changing workflows should use reviewed application services. If a database function is introduced as a narrow command boundary, give it only the required rights and test its search_path, SQL injection and row-scope behavior.
+
+## 8. RLS context and connection-pool lifecycle
+
+For each request:
+1. begin a database transaction;
+2. authenticate the session in the application boundary;
+3. load and revalidate the selected Membership;
+4. set transaction-local context using parameterized values;
+5. execute the protected query/command;
+6. commit business state, audit and idempotency state atomically where required;
+7. dispatch notifications/outbox work only after commit;
+8. on any exception, rollback and ensure the connection returns to the pool without tenant state leakage.
+
+Tests must deliberately reuse the same pooled connection across two different tenant contexts and then with no context; the second request must not inherit the first request's scope.
+
+## 9. Separation of human and machine identities
+
+- Human web requests use User + server-side Session + one selected Membership + AuthorizationPort.
+- Device requests use DeviceAuthenticatorPort and a device-specific principal.
+- Background workers use separate workload credentials and narrow table/function privileges.
+- Migration and backup credentials are separate from all runtime identities.
+- A device token never creates a human User principal or a role assignment.
+
+## 10. Mandatory PostgreSQL security tests
+
+| Test family | Required evidence |
+|---|---|
+| Role attributes | App is LOGIN only; NOBYPASSRLS; not owner; no CREATEDB/CREATEROLE/REPLICATION/SUPERUSER |
+| Schema ACL | App cannot CREATE in public, identity, audit, security or auth |
+| Object grants | Exact allowlist; no unintended table/sequence/function grants through PUBLIC |
+| RLS default deny | Missing context returns no tenant rows / rejects writes |
+| Cross-tenant SELECT | Organization A cannot read Organization B |
+| Cross-tenant INSERT/UPDATE | Row cannot be created/moved into another tenant |
+| Branch boundary | Branch A cannot read or write Branch B/sibling Branch |
+| Membership selection | Other User's, suspended or ended Membership denied |
+| Connection pool | Context never leaks after commit, rollback, timeout or exception |
+| Audit scope | Tenant role cannot read PLATFORM events; PLATFORM read requires explicit authority |
+| Security definer | Fixed search_path; no PUBLIC EXECUTE; no caller-controlled owner/scope |
+| Runtime DB compromise boundary | Documented SQL-injection threat tests; do not claim GUC alone defeats arbitrary SQL |
+| Owner/BYPASS controls | Verify privileged roles are separately controlled and never used by FastAPI |
+
+No RLS policy should be marked production-ready until these tests execute against disposable PostgreSQL 18.x under the actual runtime database role.
+
+## 11. Implementation gates
+
+Before creating roles or enabling RLS:
+1. verify exact PostgreSQL version and existing database roles/ACLs;
+2. verify current ownership of public, audit and legacy objects;
+3. run the RG-04 read-only Student/Branch preflight on disposable data;
+4. approve the physical ERD and audit/legal-hold model;
+5. approve authentication/session context and revocation consistency;
+6. define canonical permission catalogue and AUTH-OPEN-12 authority;
+7. review every RLS table family and its non-tenant/self-service exception;
+8. create an idempotent, reviewed bootstrap/migration with rollback/forward-recovery plan;
+9. test with non-owner runtime roles and inspect effective privileges.
+
+## 12. Conclusion
+
+PostgreSQL supplies object privileges and RLS, but business roles such as Student, Doctor, Supervisor, Institution Manager and Platform Admin must be evaluated by the Hudoorak authorization service. Use a non-owner, NOBYPASSRLS application role, explicit grants, transaction-local tenant context and tested RLS as defense-in-depth. Do not create production roles or policies until the database inventory, physical model and authorization contract are approved.
