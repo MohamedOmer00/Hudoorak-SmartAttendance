@@ -71,7 +71,7 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 | RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
 | RG-02 | Isolated domain/port/fake test scaffolding | PASS — ACCEPTED AND CLOSED | 13 ports, test-only fakes, architecture boundary checks and 38 unit tests; push and PR CI succeeded; no runtime wiring |
 | RG-03 | Screen/workflow completeness | PARTIAL — PROPOSED DESIGN ADDED; OPEN API/LIFECYCLE GAPS | Figma proposes the student reviewer screen and membership lifecycle dialog; queue/detail read contract is missing; membership lifecycle and IF-MEM-002 remain unapproved |
-| RG-04 | Identity domain and persistence design | BLOCKED — CONCEPTUAL PROPOSAL ADDED; DECISIONS OPEN | HUD-BE-04.8 proposes contact, admission, Employee and identifier semantics; owner/institution decisions and physical ERD remain outstanding |
+| RG-04 | Identity domain and persistence design | BLOCKED — PHYSICAL ERD DRAFT PREPARED; INSTITUTION / AUDIT / DATA-PREFLIGHT GAPS OPEN | Owner-approved AUTH-OPEN-07/13 sub-decisions are recorded; HUD-BE-04.10 drafts candidate tables and constraints; AUTH-OPEN-10/11/12, AUD-ERD-01, legacy Student preflight and public-reference mapping remain open |
 | RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
 | RG-06 | Contact, registration and invitation adapters | BLOCKED BY COMPONENT | AUTH-OPEN-04, 05, 07, 08, 09, 10 and 15 apply to their affected paths |
 | RG-07 | Effective authorization/RBAC and Gate Attendance admin integration | BLOCKED | AUTH-OPEN-12 is unresolved; role-permission matrix remains Draft/non-operational |
@@ -153,11 +153,11 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P0 — persistence foundation |
-| Status | BLOCKED — CONCEPTUAL PROPOSAL ADDED; OWNER/INSTITUTION DECISIONS OPEN |
+| Status | BLOCKED — PHYSICAL ERD DRAFT PREPARED; OWNER/INSTITUTION / AUDIT GAPS OPEN |
 | Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-13 |
-| Work | Decide canonical phone/email normalization and uniqueness; authoritative admission source/status and collision exception; Employee domain record fields/ownership/lifecycle; internal and public User/Membership ID strategy; compatibility mapping for current Organization/Branch/Student integer keys |
-| Design output | Identity ERD, key and uniqueness catalogue, tenant-scoped constraints, User↔Membership↔Student/Employee relationships, audit and transaction boundaries |
-| Acceptance evidence | ERD review; foreign-key and uniqueness rules; two-tenant isolation design; migration/backfill strategy; synthetic collision fixtures |
+| Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; approve global audit scope and public-reference compatibility. Bounded contact and UUID decisions are already owner-accepted. |
+| Design output | Draft physical PostgreSQL ERD and constraint catalogue in HUD-BE-04.10, including table/column candidates, composite tenant FKs, partial unique indexes, audit boundary, migration sequence and ERD-T01..T20 obligations |
+| Acceptance evidence | Owner/institution decision records; accepted physical ERD; global/platform audit-scope decision; legacy Student branch-data preflight; PostgreSQL FK/unique/concurrency/audit rollback tests; reviewed migration/backfill plan |
 | Gate | No identity ORM models or Alembic migration before these decisions and ERD are approved |
 | Constraint | Existing SQLite prototype keys are not re-keyed or migrated by this work item |
 
@@ -249,7 +249,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 | RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
 | RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; 38 tests green; no runtime imports or production adapters; see HUD-BE-04.2 | PASS — ACCEPTED AND CLOSED |
 | RG-03 UI and workflow completeness | Accepted screen designs + queue-read contract + approved membership lifecycle/interface | Reviewer screen and membership dialog are proposed; queue read/detail API and membership lifecycle remain unresolved | PARTIAL — NOT PASSED |
-| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 decisions | Owner/institution decisions accepted; physical ERD, constraints, audit and migration design reviewed | BLOCKED — conceptual proposal only |
+| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 + AUTH-OPEN-12 where Membership semantics apply; AUD-ERD-01 | Owner-approved sub-decisions recorded; physical ERD/constraint proposal drafted; institution policies, audit scope, legacy preflight and final review remain outstanding | BLOCKED — draft proposal, not accepted schema |
 | RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
 | RG-06 Authorization/Gate Attendance integration | Approved RBAC and trusted identity/membership context | Fail-closed, tenant-isolation and privilege-escalation tests pass | BLOCKED |
 | RG-07 Real-data/pilot | RG-03..06 as applicable + operational/privacy gates | Formal pilot readiness and restore/security evidence | BLOCKED |
