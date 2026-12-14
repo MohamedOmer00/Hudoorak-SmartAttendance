@@ -116,3 +116,14 @@ The second RG-03 task produced:
 It proposes an explicitly assigned, institution-scoped staff reviewer capability; server-derived tenant scope; registrar/admissions nomination; two-person approval for granting reviewer authority; self-review/conflict prohibition; narrow approve/reject/read scope; admission-source conflict escalation; audit/privacy minimums; and deny-by-default behavior.
 
 This is a recommended design direction only. No canonical permission key, role mapping, effective grant, reviewer assignment or live authorization is approved. AUTH-OPEN-09 and AUTH-OPEN-12 remain OPEN; AUTH-OPEN-10 remains a critical dependency. The queue/detail read API gap remains unresolved. The test IDs in the proposal are obligations and have not been executed.
+
+## 9. Read API contract proposal cross-reference — 2026-12-14
+
+The third RG-03 task produced:
+`docs/backend/identity/HUD-BE-04.6-rg03-student-registration-read-api-contract-proposal-v0.1.md`.
+
+The proposed GET operations are `listPendingStudentRegistrationRequests` at `GET /student-registration-requests` and `readStudentRegistrationRequest` at `GET /student-registration-requests/{registration_id}`. The first is a GET method on the existing self-registration collection path and does not alter `submitStudentRegistration` POST.
+
+The proposal maps queue list/search/pagination and selected-request detail to REQ-009; defines a minimal queue projection, masked detail projection, institution scope enforced by the server, cursor-bound scope/filter/order, and non-enumerating 404 behavior. It also identifies the Figma status-filter mismatch: this endpoint returns only pending requests; history/status filtering and department/program filtering are not part of this contract.
+
+No canonical interface IDs, permission keys or accepted operations were assigned. The accepted OpenAPI and strict CI inventory remain unchanged (34 operations / 22 interfaces). Read authority is conceptually separated from decision authority, with AUTH-OPEN-12 still open. API-RVW and UI-RVW obligations remain unexecuted. Task 3 is complete as a proposal only; RG-03 remains PARTIAL.
