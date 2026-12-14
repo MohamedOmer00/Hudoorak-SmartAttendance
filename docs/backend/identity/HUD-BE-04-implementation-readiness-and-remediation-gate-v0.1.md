@@ -403,3 +403,20 @@ No OpenAPI, canonical REQ/IF IDs, permissions, runtime code, ORM models, migrati
 Following finding F-01 in HUD-BE-04.9, the recommendation in HUD-BE-04.8 was clarified: a verified, non-retired canonical phone/email remains reserved to one global User regardless of whether that User account is active, suspended or disabled. Account status alone must not release a contact claim. The wording correction removes the internal “active Users” versus “verified, non-retired contacts” ambiguity.
 
 This is a correction to the proposal text only. The owner must still approve the contact-ownership and release policy; AUTH-OPEN-07 remains OPEN. No unique index, database change, account behavior or test was implemented.
+
+
+## 20. RG-04 owner decisions and physical PostgreSQL model draft — 2026-12-14
+
+The owner directed work to proceed after the three engineering recommendations were presented. This is recorded as acceptance of the following bounded design decisions:
+
+- AUTH-OPEN-07 sub-decisions: E.164 phone normalization with explicit region selection for national-format entry; case-insensitive Hudoorak email login/uniqueness; preserve display values and do not collapse provider aliases; verified non-retired contacts remain globally reserved to one User regardless of User account state.
+- AUTH-OPEN-13 sub-decision: UUIDv4/native PostgreSQL UUID for new identity-owned keys; preserve existing Organization, Branch and Student INTEGER primary keys; no re-keying of existing prototype/Gate Attendance data.
+
+Updated the canonical deferred decision register and proposal/review records to reflect these accepted sub-decisions. AUTH-OPEN-07 remains OPEN for proof/release/recovery, collision/history cleanup and provider/transaction controls. AUTH-OPEN-13 remains OPEN for legacy public-reference mapping and API compatibility. No AUTH-OPEN item is marked RESOLVED.
+
+Added:
+- `HUD-BE-04.10-rg04-postgresql-physical-erd-and-constraint-proposal-v0.1.md` — candidate identity schema tables, native UUIDs, legacy INTEGER references, composite tenant FKs, partial unique indexes, migration sequence and ERD-T01..T20 test obligations.
+- The design review identifies `AUD-ERD-01`: current shared `audit.audit_events` requires non-null organization_id and cannot represent global User/contact events before institutional membership. No sentinel Organization may be invented; audit scope design must be approved.
+- The physical model keeps Membership overlap, Employee termination/access behavior, student link cardinality, admission eligibility/source authority and legacy public references conditional or open.
+
+**Gate remains RG-04 BLOCKED.** The physical ERD is a draft proposal, not approved DDL. No ORM model, Alembic migration, API, permission, data import, database access or runtime implementation was performed. Figma remains deferred separately under RG-03.
