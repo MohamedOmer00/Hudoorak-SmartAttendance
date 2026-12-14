@@ -854,3 +854,10 @@ HUD-BE-04.12 now explicitly removes its temporary BRANCH default after the branc
 HUD-BE-04.13 now requires an explicit PostgreSQL REPEATABLE READ READ ONLY transaction and fully qualifies the public schema. Its preflight remains unexecuted. HUD-BE-04.14 records a current official OIU service-directory check, but OIU ICTC/Registrar have not confirmed the authoritative pilot admission source or a supported API/export.
 
 No executable tests were run; no Student preflight, live-data access, SQLAlchemy model, migration, route, OpenAPI change, permission or runtime behavior was performed. RG-04 remains BLOCKED.
+
+
+## 24. Proposal-local test inventory scope clarification — 2026-12-14
+
+The 397 test obligations enumerated in HUD-BE-04.33 are the explicitly tabulated RG-04 physical/audit/import/Membership/Employee and later R-05/R-06/R-07 proposal-local families only. This is not the project-wide test total. Separate RG-03 proposal-local families (including SRC-01..SRC-08 and UI-RVW-01..UI-RVW-09) and the canonical HUD-SRS-001 test suite remain additional obligations outside that count.
+
+All 397 listed obligations remain unexecuted. The separate RG-02 38-test pass does not execute them.
