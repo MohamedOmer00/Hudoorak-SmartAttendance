@@ -234,7 +234,7 @@ A final comparison against the actual inherited RetentionHold ORM model/migratio
 1. The existing partial unique index `uq_retention_holds_one_active_target` must be replaced, not retained alongside three new scope-specific indexes. The migration now creates/validates the three replacements and drops the legacy index only after they are valid, in the same transaction. ORM metadata must remove the old index and declare the new three, otherwise metadata drift remains.
 2. Non-branch holds in this proposal are only for `AUDIT_EVENT` targets. Added candidate database CHECK `scope_type='BRANCH' OR record_type='AUDIT_EVENT'`; HOLD-T02 and HOLD-T03 now assert this restriction for PLATFORM and ORGANIZATION scope.
 
-This is a design correction only. No model, migration, database, permission or executable test was changed. The existing branch-only APIs remain branch-only; AUD-ERD-02 remains OPEN pending legal/privacy/security authority. Project-owner acceptance does not grant any platform or organization operator a new hold permission.
+This is a design correction only. No model, migration, database, permission or executable test was changed. The existing branch-only APIs remain branch-only; AUD-ERD-02 remains OPEN for legal/privacy/security authority approval of hold powers and policy. The project owner has accepted the design direction only; no platform or organization operator receives a new hold permission.
 
 
 ## 14. Project-owner design acceptance — 2026-12-14
