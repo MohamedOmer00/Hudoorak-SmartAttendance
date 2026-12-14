@@ -130,7 +130,7 @@ SELECT
 FROM pg_default_acl AS default_acl
 LEFT JOIN pg_namespace AS namespace
     ON namespace.oid = default_acl.defaclnamespace
-ORDER BY object_creator_role::text, schema_name, object_type;
+ORDER BY default_acl.defaclrole, namespace.nspname, default_acl.defaclobjtype;
 
 -- 8. SECURITY DEFINER functions and their configured settings/ACLs.
 -- Function bodies are intentionally not printed to avoid exposing literals.
@@ -159,8 +159,8 @@ LEFT JOIN pg_database AS database
     ON database.oid = setting.setdatabase
 WHERE EXISTS (
     SELECT 1
-    FROM unnest(setting.setconfig) AS config_item
-    WHERE config_item LIKE 'search_path=%'
+    FROM unnest(setting.setconfig) AS cfg(config_item)
+    WHERE cfg.config_item LIKE 'search_path=%'
 )
 ORDER BY role_name, database_name;
 
