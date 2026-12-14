@@ -136,3 +136,15 @@ Accept the above as the **recommended design direction only**. Keep AUTH-OPEN-09
 ## 8. Implementation boundary
 
 No production route, permission key, role mapping, reviewer assignment, database schema, migration, React implementation or runtime authorization behavior is introduced here. No SQLite or local project files are changed. This is a GitHub feature-branch documentation proposal only.
+
+## 9. Read-versus-decision capability separation — 2026-12-14
+
+The read API proposal in `HUD-BE-04.6-rg03-student-registration-read-api-contract-proposal-v0.1.md` refines the authority model:
+
+- Reading/listing queue requests and reading a request detail are separate, non-mutating capabilities.
+- Approving/rejecting a registration remains a separate state-changing capability on `decideStudentRegistration`.
+- A read-only reviewer/triage assignment may inspect permitted requests but must not approve or reject them.
+- No canonical permission key, role label mapping, reviewer grant or scope grant is created by this distinction. AUTH-OPEN-12 remains OPEN until the permission catalogue and grant governance are approved.
+- Institution scope is server-derived. Cross-institution list/detail disclosure is denied; unknown and out-of-scope detail IDs must be indistinguishable.
+
+This is a design refinement only; it does not supersede the institutional nomination, two-person privilege approval, self-review prohibition, AUTH-OPEN-09 workflow decision or AUTH-OPEN-10 admission-resolution gate.
