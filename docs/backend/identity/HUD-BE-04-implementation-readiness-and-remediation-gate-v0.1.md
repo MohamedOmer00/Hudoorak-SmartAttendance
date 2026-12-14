@@ -805,3 +805,16 @@ It also consolidates AUD-ERD-01/02, the unexecuted Student PostgreSQL preflight,
 The current proposal-local test inventory totals 397 cases across physical ERD, audit/hold, import, Membership/Employee, session, browser/CSRF, password, MFA, rate limiting, Argon2, contact, invitation, RBAC, account linking, contact release, MFA scope, Gate Attendance authorization and legacy reference mapping. **All 397 are specified design obligations only; none is claimed executed.** They are not canonical AC IDs and do not replace the SRS test baseline or RG-02 38-test result.
 
 The matrix confirms that all 16 AUTH-OPEN decisions remain OPEN in whole or in part. RG-04/RG-05/RG-06 are not passed. No additional authority, permission, API, model, migration, provider or runtime behavior was approved by creating the matrix.
+
+
+## 46. Canonical security decision register cross-reference completed — 2026-12-14
+
+Updated HUD-BE-03.5 Section 3.17 with a proposal/evidence cross-reference for all AUTH-OPEN-01..16. Each decision now points to its current supporting proposal(s) and the authority/evidence still required before the decision can close.
+
+The cross-reference preserves the controlling statuses:
+- all 16 AUTH-OPEN decisions remain OPEN in whole or in part;
+- only bounded sub-decisions under AUTH-OPEN-07 and AUTH-OPEN-13 have owner approval;
+- no proposal-local test is treated as executed evidence;
+- no provider, canonical permission key, role mapping, NIST AAL, numeric rate limit, retention duration or institution-specific admission/employment rule is inferred.
+
+This closes a documentation traceability gap between the deferred security register and the HUD-BE-04 proposal package. It does not close any security decision or implementation gate.
