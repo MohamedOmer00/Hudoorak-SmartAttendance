@@ -76,6 +76,10 @@ The current single unique index includes nullable columns. Under the new three-s
 
 These enforce at most one active hold for a target within its exact scope while preserving past released holds.
 
+The existing index `uq_retention_holds_one_active_target` must not be left in place as a redundant fourth index. In the migration, create and validate the three replacement scope-specific unique indexes first, then drop the existing index in the same reviewed migration transaction. The ORM metadata must also remove the old single index and declare the three partial indexes; otherwise Alembic metadata checks will report drift.
+
+Add a database CHECK constraint `scope_type = 'BRANCH' OR record_type = 'AUDIT_EVENT'`. The current supported non-branch target is audit evidence only. Existing attendance gate events, manual events and corrections remain BRANCH-scoped. The service must still load the audit target and verify exact stored scope in the same transaction; the CHECK only prevents invalid record-type/scope combinations.
+
 The target record identifier is not a secret. It must still be validated against the target model and its real scope in the same transaction, and the target row should be protected from a time-of-check/time-of-use race where relevant.
 
 ## 4. Scope and authority rules
@@ -170,12 +174,13 @@ If approved, add an additive PostgreSQL migration using an expand/compatibility/
 
 1. Add `scope_type` to `retention_holds` with a temporary `BRANCH` default. This default is compatible with the current branch-only model/API, whose writes require both Organization and Branch identifiers.
 2. Backfill all existing rows to BRANCH; validate every existing row has non-null organization_id and branch_id and that the composite Branch FK is valid.
-3. Add/validate the three-scope CHECK and split active-target uniqueness into three scope-specific partial unique indexes. Existing and legacy writes remain BRANCH because the temporary default is explicit.
-4. Drop NOT NULL from organization_id and branch_id only after data validation and after the scope CHECK is active. The current branch API still supplies both identifiers and must continue to do so.
-5. Update the existing branch hold writer to set `scope_type='BRANCH'` explicitly. Once all current application instances are updated, remove the temporary BRANCH default so future writers must declare their scope.
-6. Add the platform/organization hold service only after authority, canonical contract, UI and AUTH-OPEN-12 permissions have been approved. Those new writers must set PLATFORM or ORGANIZATION explicitly and derive scope server-side from the trusted principal.
-7. Add test fixtures for all three scopes in disposable PostgreSQL, including old-writer compatibility during the default period and explicit-scope enforcement after default removal.
-8. Make downgrade refuse when PLATFORM or ORGANIZATION holds exist; do not erase or remap legal-hold evidence.
+3. Add/validate the three-scope CHECK plus `CHECK(scope_type='BRANCH' OR record_type='AUDIT_EVENT')`.
+4. Create and validate three new scope-specific partial unique indexes. Only after all three are valid, drop the existing `uq_retention_holds_one_active_target` index in the same migration transaction; this avoids both a uniqueness gap and an unnecessary redundant index.
+5. Drop NOT NULL from organization_id and branch_id only after data validation and after the scope CHECK is active. The current branch API still supplies both identifiers and must continue to do so.
+6. Update the existing branch hold writer and ORM metadata to set `scope_type='BRANCH'` explicitly and declare the three new partial indexes. Once all current application instances are updated, remove the temporary BRANCH default so future writers must declare their scope.
+7. Add the platform/organization hold service only after authority, canonical contract, UI and AUTH-OPEN-12 permissions have been approved. Those new writers must set PLATFORM or ORGANIZATION explicitly and derive scope server-side from the trusted principal.
+8. Add test fixtures for all three scopes in disposable PostgreSQL, including old-writer compatibility during the default period, exact record-type/scope matching, replacement-index uniqueness and explicit-scope enforcement after default removal.
+9. Make downgrade refuse when PLATFORM or ORGANIZATION holds exist; do not erase or remap legal-hold evidence.
 
 No migration is authorized by this document. Do not run this work against SQLite or a live institution database.
 
@@ -184,8 +189,8 @@ No migration is authorized by this document. Do not run this work against SQLite
 | Test ID | Expected invariant |
 |---|---|
 | HOLD-T01 | Existing branch holds backfill as BRANCH with all original values preserved |
-| HOLD-T02 | PLATFORM hold requires null organization_id and branch_id |
-| HOLD-T03 | ORGANIZATION hold requires organization_id and null branch_id |
+| HOLD-T02 | PLATFORM hold requires null organization_id and branch_id and is limited to AUDIT_EVENT targets |
+| HOLD-T03 | ORGANIZATION hold requires organization_id, null branch_id and an AUDIT_EVENT target |
 | HOLD-T04 | BRANCH hold requires a valid Organization/Branch composite reference |
 | HOLD-T05 | Each scope-specific index permits only one active hold per target |
 | HOLD-T06 | A branch authority cannot place an ORGANIZATION or PLATFORM hold |
@@ -220,3 +225,13 @@ AUD-ERD-02 remains OPEN until the legal/privacy authority, platform/institution 
 **RECOMMEND A SCOPE-AWARE RETENTION-HOLD MODEL ALIGNED WITH THE SHARED AUDIT LEDGER.**
 
 This permits global audit evidence to receive the same controlled hold protection without misusing institution scope. It does not grant platform authority or expand existing APIs. AUD-ERD-02 remains open pending legal/privacy/security approval. RG-04 remains BLOCKED.
+
+
+## 13. Physical-index and non-branch target correction — 2026-12-14
+
+A final comparison against the actual inherited RetentionHold ORM model/migration found two physical details that must be explicit before implementation:
+
+1. The existing partial unique index `uq_retention_holds_one_active_target` must be replaced, not retained alongside three new scope-specific indexes. The migration now creates/validates the three replacements and drops the legacy index only after they are valid, in the same transaction. ORM metadata must remove the old index and declare the new three, otherwise metadata drift remains.
+2. Non-branch holds in this proposal are only for `AUDIT_EVENT` targets. Added candidate database CHECK `scope_type='BRANCH' OR record_type='AUDIT_EVENT'`; HOLD-T02 and HOLD-T03 now assert this restriction for PLATFORM and ORGANIZATION scope.
+
+This is a design correction only. No model, migration, database, permission or executable test was changed. The existing branch-only APIs remain branch-only; AUD-ERD-02 remains OPEN pending legal/privacy/security authority.
