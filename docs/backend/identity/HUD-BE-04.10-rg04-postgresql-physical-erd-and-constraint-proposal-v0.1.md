@@ -116,6 +116,7 @@ Candidate constraints:
 - `PK(contact_id)`.
 - `FK(user_id) REFERENCES identity.users(user_id) ON DELETE RESTRICT`.
 - `CHECK(channel IN ('phone','email'))`.
+- `CHECK(NOT is_primary OR (verified_at IS NOT NULL AND retired_at IS NULL))` so an unverified or retired contact cannot be marked primary.
 - Partial unique index `UNIQUE(channel, canonical_value) WHERE verified_at IS NOT NULL AND retired_at IS NULL`. This is global; it must not filter on User account_state.
 - Partial unique index `UNIQUE(user_id, channel) WHERE is_primary AND verified_at IS NOT NULL AND retired_at IS NULL`.
 - Supporting index on `(user_id, channel, retired_at)`.
@@ -411,6 +412,7 @@ No tests in this catalogue have been run. These are proposed acceptance obligati
 | ERD-T18 | Legacy Student/Organization/Branch INTEGER keys remain unchanged |
 | ERD-T19 | UUID identifiers validate, remain unique, and are not treated as authorization credentials |
 | ERD-T20 | Migration preflight blocks unsafe composite constraints when legacy Student branch data is inconsistent |
+| ERD-T21 | A UserContact cannot be primary unless it is verified and non-retired |
 
 Required verification environment: disposable PostgreSQL 18.x only. No production or local SQLite database is to be used.
 
