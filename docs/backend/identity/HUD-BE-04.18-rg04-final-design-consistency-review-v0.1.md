@@ -216,3 +216,10 @@ The supporting design package received three precision updates after the initial
 3. **Legacy Student and OIU discovery:** HUD-BE-04.13 now requires a PostgreSQL read-only repeatable-read transaction, checks transaction_read_only=on, and explicitly qualifies the public schema. HUD-BE-04.14 has an updated official-service inventory, including separate student portal, academic registration and registration-completion pages. It still does not establish an authorized API/export or authoritative source.
 
 These are documentation/procedure corrections only. No database preflight was run; no code, model, migration, API, permission or live student data was changed. The proposal-local test count remains 397 specified / 0 executed.
+
+
+## 11. Proposal-local test inventory scope clarification — 2026-12-14
+
+The reported 397 proposal-local tests are the sum of the families explicitly tabulated in HUD-BE-04.33: RG-04 data/tenant/audit/import/Membership/Employee tests plus the later R-05/R-06/R-07 security proposals. This is not the total number of test obligations across the entire project. Separate RG-03 proposal-local families (including SRC-01..SRC-08 and UI-RVW-01..UI-RVW-09) and the canonical HUD-SRS-001 test suite are not included in the 397 count and remain required at their own gates.
+
+All 397 enumerated obligations remain specified / 0 executed; the RG-02 38-test pass remains separate.
