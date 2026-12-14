@@ -125,7 +125,7 @@ The scope-aware retention-hold proposal was refined to:
 The proposal-local HOLD test count remains 18; HOLD-T02/HOLD-T03 were clarified, not added. No migration or executable test was performed. AUD-ERD-02 remains OPEN.
 
 
-## 8. OIU admission-source discovery update — 2026-12-14
+## 9. OIU admission-source discovery update — 2026-12-14
 
 HUD-BE-04.14 now records the current official OIU homepage's distinct registration-completion, academic admission/registration, results, student-number lookup and student-services links plus the public ICTC directory's 20 services. An alternate indexed registration-completion host `ereg.oiu.edu.sd` was found but could not be independently opened; its relationship with `student.oiuictc.com` is unverified.
 
