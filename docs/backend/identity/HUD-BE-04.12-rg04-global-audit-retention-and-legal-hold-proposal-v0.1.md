@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 |
 | Version | 0.1 |
-| Status | DESIGN PROPOSAL — LEGAL / PRIVACY / SECURITY ACCEPTANCE REQUIRED |
+| Status | OWNER-ACCEPTED DESIGN DIRECTION — LEGAL / PRIVACY / SECURITY APPROVAL STILL REQUIRED |
 | Branch | `feature/hudoorak-identity-domain-model-proposal` |
 | Related design | HUD-BE-04.11 — AUD-ERD-01 |
 | Open decision | AUD-ERD-02 — platform/global audit retention and legal-hold scope |
@@ -31,7 +31,7 @@ The current retention-hold API must remain branch-scoped. It must not be weakene
 
 ## 2. Recommended data-model direction
 
-If the owner/security/audit authority accepts AUD-ERD-01 Option A (one shared audit ledger with PLATFORM / ORGANIZATION / BRANCH scope), evolve the hold model to use the same explicit scope vocabulary.
+Following the project owner's 2026-12-14 acceptance of AUD-ERD-01 Option A, the project owner also accepts this scope-aware legal-hold design direction, subject to legal/privacy/security review. Evolve the hold model to use the same explicit PLATFORM / ORGANIZATION / BRANCH scope vocabulary only after those authorities approve the permitted authority and policy boundaries.
 
 Candidate columns:
 - `scope_type VARCHAR(16) NOT NULL`;
@@ -218,13 +218,13 @@ These tests are specifications, not executed results.
 | Place/release platform hold | Platform Admin workspace only after approval | Canonical REQ/IF not assigned | Platform legal/privacy authority + AUTH-OPEN-12 | New contract/UI/accessibility tests required |
 | Automatic deletion/purge | System process only after retention design | Existing retention requirements; no implementation operation inferred | Legal/privacy approval and operational controls | HOLD-T17 plus restore/backup/hold tests |
 
-AUD-ERD-02 remains OPEN until the legal/privacy authority, platform/institution responsibilities, permitted record categories and retention schedule are approved.
+AUD-ERD-02 remains OPEN until the legal/privacy authority approves platform/institution responsibilities, permitted record categories, retention schedule, purge behavior and hold-placement/release authority.
 
 ## 12. Review conclusion
 
 **RECOMMEND A SCOPE-AWARE RETENTION-HOLD MODEL ALIGNED WITH THE SHARED AUDIT LEDGER.**
 
-This permits global audit evidence to receive the same controlled hold protection without misusing institution scope. It does not grant platform authority or expand existing APIs. AUD-ERD-02 remains open pending legal/privacy/security approval. RG-04 remains BLOCKED.
+This permits global audit evidence to receive the same controlled hold protection without misusing institution scope. It does not grant platform authority or expand existing APIs. The project owner accepts the engineering direction only; AUD-ERD-02 remains blocked pending legal/privacy/security approval of authority, retention and purge policy. RG-04 remains BLOCKED.
 
 
 ## 13. Physical-index and non-branch target correction — 2026-12-14
@@ -234,4 +234,17 @@ A final comparison against the actual inherited RetentionHold ORM model/migratio
 1. The existing partial unique index `uq_retention_holds_one_active_target` must be replaced, not retained alongside three new scope-specific indexes. The migration now creates/validates the three replacements and drops the legacy index only after they are valid, in the same transaction. ORM metadata must remove the old index and declare the new three, otherwise metadata drift remains.
 2. Non-branch holds in this proposal are only for `AUDIT_EVENT` targets. Added candidate database CHECK `scope_type='BRANCH' OR record_type='AUDIT_EVENT'`; HOLD-T02 and HOLD-T03 now assert this restriction for PLATFORM and ORGANIZATION scope.
 
-This is a design correction only. No model, migration, database, permission or executable test was changed. The existing branch-only APIs remain branch-only; AUD-ERD-02 remains OPEN pending legal/privacy/security authority.
+This is a design correction only. No model, migration, database, permission or executable test was changed. The existing branch-only APIs remain branch-only; AUD-ERD-02 remains OPEN pending legal/privacy/security authority. Project-owner acceptance does not grant any platform or organization operator a new hold permission.
+
+
+## 14. Project-owner design acceptance — 2026-12-14
+
+The project owner accepts the **scope-aware legal-hold design direction** aligned with the accepted shared audit-ledger direction:
+
+- model hold scope explicitly as PLATFORM, ORGANIZATION or BRANCH;
+- require the service to load the target audit event and derive its actual scope from trusted persisted data;
+- retain three separate partial unique indexes for active holds, replacing the legacy index only after all replacements are created and validated;
+- restrict non-branch holds to AUDIT_EVENT targets; existing attendance hold types and current APIs remain BRANCH-only;
+- keep hold placement/release and the corresponding audit write in one PostgreSQL transaction.
+
+This is not legal, privacy or security approval. It does not set retention durations, authorize automatic purge, establish who may place/release a platform or organization hold, approve new UI/API/permission keys, or enable global holds. Those matters remain blocked pending the responsible authorities' written decisions. The existing branch-only hold API and permissions must not be widened by this acceptance. HOLD-T01..T18 remain specified but unexecuted.
