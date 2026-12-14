@@ -143,3 +143,25 @@ Membership existence, role labels, valid UUIDs and foreign keys do not grant per
 - PostgreSQL 18 preflight and proposal-local database test execution.
 
 **Verdict:** input normalization and relational integrity are specified. No runtime schema, roles, RLS policies or effective permissions have been deployed.
+
+
+## 11. Test-data de-identification and input safety
+
+No real student/staff dataset has been supplied or modified. For database development and permission tests, use synthetic data by default. If an institution-authorized source snapshot is necessary, de-identify it in a controlled staging environment before it reaches developer laptops, GitHub, CI artifacts or shared test databases.
+
+Required process:
+
+1. **Classify fields.** Identify direct identifiers (name, phone, email, student/employee number, national ID, address, face image/embedding) and quasi-identifiers (fine-grained birth/attendance dates, small branch/course cohorts, rare status combinations and free text).
+2. **Prefer synthetic rows.** Generate fake Users, contacts, Students, Employees and attendance histories that satisfy the real constraints. Use mocked ContactVerificationPort and notification sinks; never send test messages to real phone/email destinations.
+3. **Replace direct identifiers.** Do not merely mask part of a real phone, student number or email. Generate synthetic values. Do not preserve real national IDs, contact values, credentials, face images or embeddings in test fixtures.
+4. **Preserve relational shape safely.** If a test needs a source snapshot's relationship graph, generate a new random mapping for surrogate IDs and consistently rewrite every PK/FK reference. Do not expose production identifiers in the development dataset. Keep any temporary mapping outside the dataset under separate access control, then destroy it after validation.
+5. **Transform quasi-identifiers.** Coarsen or synthesize granular dates, locations and rare attributes to reduce linkage risk while preserving only the ordering/relationships needed by the test. Free-text comments and audit metadata must be scrubbed or replaced with controlled synthetic text.
+6. **Remove biometric material.** Face photographs, embeddings and liveness samples are excluded from ordinary SQL test fixtures. Biometric tests use generated/mock representations in isolated tests, never copied pilot templates.
+7. **Validate privacy and utility.** Review whether combinations of remaining attributes can single out a student or staff member. Confirm that the resulting fixture still exercises the intended constraints and permission boundaries.
+8. **Control outputs.** Query dumps, logs, exception traces, CSV exports and CI artifacts must follow the same de-identification rules. No re-identification key or mapping file is committed to Git.
+
+Do not call a dataset “anonymous” merely because names were masked. De-identification reduces risk but may not remove re-identification risk; it requires evaluation of direct identifiers, quasi-identifiers and auxiliary information. NIST SP 800-188 recommends choosing a data-sharing model, evaluating re-identification risk, considering synthetic data, and validating both privacy and utility.
+
+Reference: NIST SP 800-188, *De-Identifying Government Datasets: Techniques and Governance* (September 2023): https://csrc.nist.gov/pubs/sp/800/188/final
+
+**Current state:** no real dataset was supplied, imported, transformed or changed. This section defines the safe test-data gate only.
