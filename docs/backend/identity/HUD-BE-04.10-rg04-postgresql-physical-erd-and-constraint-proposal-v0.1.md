@@ -359,11 +359,14 @@ The existing `audit.audit_events` table is shared by Gate Attendance and has:
 
 This is suitable for institution-scoped identity actions only when the transaction can supply the correct Organization. It cannot directly represent a global User creation/contact event that occurs before the User joins an Organization. Do not invent a sentinel Organization or fabricate tenant scope.
 
-**New blocker AUD-ERD-01:** decide how platform/global identity events are represented and committed atomically. Options to evaluate:
-1. extend the shared audit schema with explicit `scope_type` (platform/organization) and a nullable Organization FK guarded by a CHECK constraint; or
-2. add a platform/global audit table in the same PostgreSQL database and same transaction boundary, with a unified audit query/retention/security model.
+**New blocker AUD-ERD-01:** decide how platform/global identity events are represented and committed atomically. HUD-BE-04.11 evaluates the options and recommends one shared `audit.audit_events` ledger with explicit `scope_type` values `PLATFORM`, `ORGANIZATION` and `BRANCH`. The candidate row rules are:
+- PLATFORM: both `organization_id` and `branch_id` are NULL;
+- ORGANIZATION: `organization_id` is present and `branch_id` is NULL;
+- BRANCH: both `organization_id` and `branch_id` are present and the composite Branch FK matches.
 
-No option is selected. This must be resolved before physical ERD approval for global identity writes. A physically separate audit database is not compatible with the current same-transaction atomicity requirement without an approved outbox design.
+A CHECK constraint must enforce these exact combinations. This is the preferred recommendation, not an accepted schema choice. The fallback is a separate platform audit table in the same PostgreSQL database and transaction boundary, with one unified audit query/retention/security model. A physically separate audit database is not compatible with the current same-transaction atomicity requirement without an approved outbox design.
+
+AUD-ERD-02 is separately tracked in HUD-BE-04.12: the current branch-only RetentionHold model/API cannot place holds on PLATFORM or ORGANIZATION audit rows. Its scope, authority, interfaces and retention behavior require legal/privacy/security approval.
 
 For every sensitive state transition:
 - persist business state and required audit event in the same PostgreSQL transaction;
@@ -394,8 +397,9 @@ When all relevant decisions are approved, the migration plan should be increment
 5. Create AdmissionSource/config/batch/record tables only after source authority, field allowlist, status mapping, retention and credential reference controls are approved.
 6. Create StudentIdentityLink only after admission ownership and cardinality rules are approved; do not backfill from name or student_code alone.
 7. Resolve AUD-ERD-01 before enabling any global identity write that requires audit.
-8. Add API public-reference mapping for legacy Organization/Branch/Student only through a separately approved additive migration.
-9. Add Alembic upgrade/downgrade tests and disposable PostgreSQL integration tests. Never point this work at the local SQLite prototype.
+8. Resolve AUD-ERD-02 before global/organization audit retention, legal holds or purge controls are enabled; automatic deletion remains disabled meanwhile.
+9. Add API public-reference mapping for legacy Organization/Branch/Student only through a separately approved additive migration.
+10. Add Alembic upgrade/downgrade tests and disposable PostgreSQL integration tests. Never point this work at the local SQLite prototype.
 
 Do not combine these operations into one large migration. Each step must have an explicit rollback/forward-recovery strategy and data preflight evidence.
 
@@ -439,7 +443,8 @@ Required verification environment: disposable PostgreSQL 18.x only. No productio
 | AUTH-OPEN-12 permissions, Membership overlap, grant/delegation rules | Security + product owner | Blocks Membership active uniqueness assumptions and effective staff access |
 | AUTH-OPEN-13 legacy public opaque-reference mapping | Backend/database architect + product owner | Blocks public API references to legacy Organization/Branch/Student |
 | AUTH-OPEN-01/14/16 session/cookie/revocation policy | Security owner | Blocks session-based identity enablement and Employee/Membership revocation semantics |
-| AUD-ERD-01 global/platform audit scope | Security/audit owner + backend/database architect | Blocks physical ERD approval for global identity writes |
+| AUD-ERD-01 global/platform audit scope | Project owner + security/audit owner + backend/database architect | Blocks physical ERD approval and all global identity writes that require audit |
+| AUD-ERD-02 global/organization legal-hold scope | Legal/privacy owner + security/audit owner + product owner | Blocks platform/organization holds, global audit purge and related interfaces |
 | Legacy Student branch integrity preflight | Database/backend architect | Blocks adding the composite Student candidate key until assessed |
 
 ### RG-04 status
