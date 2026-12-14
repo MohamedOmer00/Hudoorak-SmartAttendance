@@ -28,7 +28,7 @@ This document translates the accepted logical direction and the three owner-appr
 
 ### 1.2 Decisions that remain open
 
-AUTH-OPEN-07 remains open for ownership proof, secure release/recovery, historical collision cleanup, provider compatibility and verification controls. AUTH-OPEN-10 remains open for admission-source authority and eligibility. AUTH-OPEN-11 remains open for employee authority/lifecycle. AUTH-OPEN-13 remains open for opaque public references to legacy records and API compatibility. Membership overlap/lifecycle and AUTH-OPEN-12 remain open. Audit treatment of global/platform events is a newly identified physical-design blocker.
+AUTH-OPEN-07 remains open for ownership proof, secure release/recovery, historical collision cleanup, provider compatibility and verification controls. AUTH-OPEN-10 remains open for admission-source authority and eligibility. AUTH-OPEN-11 remains open for employee authority/lifecycle. AUTH-OPEN-13 remains open for opaque public references to legacy records and API compatibility. Membership overlap/lifecycle and AUTH-OPEN-12 remain open. The project owner has accepted AUD-ERD-01 Option A and the AUD-ERD-02 scope-aware hold direction; Security/Audit and Legal/Privacy/Security approvals remain outstanding.
 
 ## 2. Verified legacy database facts
 
@@ -364,7 +364,7 @@ This is suitable for institution-scoped identity actions only when the transacti
 - ORGANIZATION: `organization_id` is present and `branch_id` is NULL;
 - BRANCH: both `organization_id` and `branch_id` are present and the composite Branch FK matches.
 
-A CHECK constraint must enforce these exact combinations. This is the preferred recommendation, not an accepted schema choice. The fallback is a separate platform audit table in the same PostgreSQL database and transaction boundary, with one unified audit query/retention/security model. A physically separate audit database is not compatible with the current same-transaction atomicity requirement without an approved outbox design.
+A CHECK constraint must enforce these exact combinations. The project owner accepted Option A on 2026-12-14 as the design direction. Security/Audit must still review tenant isolation, audit-read authorization, metadata minimization and migration compatibility before the physical design or migration is approved. The fallback remains documented only in case that review identifies a material incompatibility. A physically separate audit database is not compatible with the current same-transaction atomicity requirement without an approved outbox design.
 
 AUD-ERD-02 is separately tracked in HUD-BE-04.12: the current branch-only RetentionHold model/API cannot place holds on PLATFORM or ORGANIZATION audit rows. Its scope, authority, interfaces and retention behavior require legal/privacy/security approval.
 
@@ -443,13 +443,13 @@ Required verification environment: disposable PostgreSQL 18.x only. No productio
 | AUTH-OPEN-12 permissions, Membership overlap, grant/delegation rules | Security + product owner | Blocks Membership active uniqueness assumptions and effective staff access |
 | AUTH-OPEN-13 legacy public opaque-reference mapping | Backend/database architect + product owner | Blocks public API references to legacy Organization/Branch/Student |
 | AUTH-OPEN-01/14/16 session/cookie/revocation policy | Security owner | Blocks session-based identity enablement and Employee/Membership revocation semantics |
-| AUD-ERD-01 global/platform audit scope | Project owner + security/audit owner + backend/database architect | Blocks physical ERD approval and all global identity writes that require audit |
+| AUD-ERD-01 global/platform audit scope | Security/Audit owner + backend/database architect; project-owner acceptance recorded | Blocks physical ERD approval and all global identity writes that require audit until security review and test evidence pass |
 | AUD-ERD-02 global/organization legal-hold scope | Legal/privacy owner + security/audit owner + product owner | Blocks platform/organization holds, global audit purge and related interfaces |
 | Legacy Student branch integrity preflight | Database/backend architect | Blocks adding the composite Student candidate key until assessed |
 
 ### RG-04 status
 
-**RG-04 remains BLOCKED — NOT PASSED.** The logical model, engineering review, owner-approved sub-decisions and physical-model proposal are now documented. The physical ERD cannot be finalized until the decisions above are resolved, the existing Student data is preflighted, the audit-scope design is approved, and the full constraint/test package is accepted.
+**RG-04 remains BLOCKED — NOT PASSED.** The logical model, engineering review, owner-approved sub-decisions and physical-model proposal are now documented. The physical ERD cannot be finalized until the remaining institutional/security/legal decisions are resolved, the existing Student data is preflighted, Security/Audit and Legal/Privacy/Security complete their reviews of the owner-accepted audit directions, and the full constraint/test package is accepted.
 
 ## 13. Traceability and implementation gate checklist
 
@@ -501,8 +501,8 @@ This artifact provides the detailed candidate relationships, table fields, compo
 The physical ERD draft must be read together with these supporting artifacts:
 
 - `HUD-BE-04.9-rg04-domain-model-proposal-engineering-review-v0.1.md` — seven domain-model findings, including contact ownership, Employee/Membership authorization interaction, membership overlap, student-link cardinality and exclusion of unapproved RoleAssignment implementation.
-- `HUD-BE-04.11-rg04-global-audit-scope-and-atomicity-proposal-v0.1.md` — recommends one shared audit ledger with PLATFORM / ORGANIZATION / BRANCH scope. AUD-ERD-01 remains pending security/audit and owner acceptance.
-- `HUD-BE-04.12-rg04-global-audit-retention-and-legal-hold-proposal-v0.1.md` — recommends a scope-aware RetentionHold structure; AUD-ERD-02 remains open and no new legal-hold API is authorized.
+- `HUD-BE-04.11-rg04-global-audit-scope-and-atomicity-proposal-v0.1.md` — project-owner accepted Option A (one shared ledger with PLATFORM / ORGANIZATION / BRANCH scope); Security/Audit review remains required.
+- `HUD-BE-04.12-rg04-global-audit-retention-and-legal-hold-proposal-v0.1.md` — project-owner accepted the scope-aware RetentionHold design direction; Legal/Privacy/Security approval remains required and no new legal-hold API is authorized.
 - `HUD-BE-04.13-rg04-legacy-student-key-and-tenant-preflight-v0.1.md` — exact read-only SQL and safe decision rules for the existing Student/Branch data preflight. It has not been executed.
 - `HUD-BE-04.14-rg04-oiu-admissions-source-discovery-note-v0.1.md` — official OIU service entry points and the institutional facts still needed to confirm source authority and integration method.
 - `HUD-BE-04.15-rg04-admission-import-versioning-and-row-audit-review-v0.1.md` — why row-level import outcomes and exact config-version provenance are required.
@@ -617,3 +617,13 @@ The physical ERD and identity table boundaries should be reviewed alongside the 
 | HUD-BE-04.32 Gate Attendance authorizer integration | Identity Membership/Authorization context must supply the existing fail-closed AttendanceAdminPrincipal adapter only after AUTH-OPEN-12 and session/MFA gates pass |
 
 These cross-references do not change the candidate table inventory or authorize credential, session, factor, invitation, RBAC or runtime schema creation. Each excluded component has its own decision and implementation gate.
+
+
+## 20. PostgreSQL input, runtime security and permission design cross-links — 2026-12-14
+
+The physical data model must now be reviewed together with:
+- `docs/database/HUD-DB-01-postgresql-18-input-data-contract-v0.1.md` — field/input normalization, legacy key preservation and relational integrity expectations;
+- `docs/database/HUD-DB-02-postgresql-18-roles-rls-and-runtime-boundaries-v0.1.md` — separate database grants, RLS and application RBAC boundaries;
+- `docs/security/HUD-SEC-01-rbac-permission-catalogue-and-role-mapping-draft-v0.1.md` — candidate role/permission domains and non-effective role-family matrix.
+
+These documents do not change the identity-owned table inventory or authorize security tables. RoleAssignment, permission definitions, sessions, credentials and invitations remain separately gated. AUTH-OPEN-12 must be approved before any permission catalogue, role template, assignment, delegation, RLS policy or effective grant is created.
