@@ -113,3 +113,13 @@ No canonical security decision is marked RESOLVED by this coverage matrix. No ne
 - OIU public-source discovery has been refreshed, but no machine API, approved export, authoritative record, eligible status mapping or reviewer authority has been confirmed by OIU.
 
 These corrections do not change any AUTH-OPEN state or the 397 proposal-local, unexecuted test obligations.
+
+
+## 8. Legal-hold physical constraint refinement — 2026-12-14
+
+The scope-aware retention-hold proposal was refined to:
+- replace the legacy partial unique index only after the three scope-specific indexes are created and validated;
+- align ORM metadata to those three indexes;
+- enforce that PLATFORM and ORGANIZATION holds apply only to AUDIT_EVENT targets, while existing attendance target types remain branch-only.
+
+The proposal-local HOLD test count remains 18; HOLD-T02/HOLD-T03 were clarified, not added. No migration or executable test was performed. AUD-ERD-02 remains OPEN.
