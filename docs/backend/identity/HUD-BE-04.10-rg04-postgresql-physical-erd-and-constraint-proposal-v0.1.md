@@ -461,7 +461,7 @@ Required verification environment: disposable PostgreSQL 18.x only. No productio
 | Every write has an audit boundary | Shared audit schema reviewed; global/platform event support unresolved (AUD-ERD-01) |
 | Every field has a data-minimization rationale | No raw admission payload or unnecessary HR attributes included |
 | Every security decision is linked to affected tables | AUTH-OPEN-07/10/11/12/13 and AUTH-OPEN-01/14/16 mapped in Section 12 |
-| Every table/action has required tests | ERD-T01..T20 specified; not executed |
+| Every table/action has required tests | ERD-T01..T21 specified; not executed |
 | Existing prototype schema remains untouched | No SQLite DB or migration accessed/modified |
 | ORM/DDL/migration implementation authorized | NO — requires formal physical-design acceptance and gate review |
 
