@@ -127,3 +127,11 @@ The proposed GET operations are `listPendingStudentRegistrationRequests` at `GET
 The proposal maps queue list/search/pagination and selected-request detail to REQ-009; defines a minimal queue projection, masked detail projection, institution scope enforced by the server, cursor-bound scope/filter/order, and non-enumerating 404 behavior. It also identifies the Figma status-filter mismatch: this endpoint returns only pending requests; history/status filtering and department/program filtering are not part of this contract.
 
 No canonical interface IDs, permission keys or accepted operations were assigned. The accepted OpenAPI and strict CI inventory remain unchanged (34 operations / 22 interfaces). Read authority is conceptually separated from decision authority, with AUTH-OPEN-12 still open. API-RVW and UI-RVW obligations remain unexecuted. Task 3 is complete as a proposal only; RG-03 remains PARTIAL.
+
+## 10. Reviewer screen/API alignment review — 2026-12-14
+
+The screen was structurally aligned with the pending-only read contract in `HUD-BE-04.6`. Unsupported status and department/program filters were removed from the Figma frame and replaced with static pending-only and institution-scope context. Queue rows now show applicant display name only; detail no longer shows the submitted student/admission-reference value or department/program. Contact display remains masked. Decision controls are visually disabled until the reviewer/security and admission-source gates are approved.
+
+The detailed correction inventory and structural evidence are recorded in `docs/backend/identity/HUD-BE-04.7-rg03-reviewer-screen-contract-alignment-review-v0.1.md`.
+
+**Task 4 status: PARTIAL.** Figma structural read-back passed, but the final screenshot review was blocked by the Figma MCP call quota. The selected-detail reference still mismatches the first queue row (`REG-DEMO-003` vs `REG-DEMO-001`), the three context-card layer names still contain old KPI wording, the context badge text needs visual clipping review, and LTR/responsive phone/tablet variants remain outstanding. UI/API/browser/accessibility tests have not been executed. The screen remains proposal-only; no live endpoints may be enabled.
