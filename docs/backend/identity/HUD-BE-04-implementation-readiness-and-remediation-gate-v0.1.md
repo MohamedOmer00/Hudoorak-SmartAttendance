@@ -895,3 +895,42 @@ This is a bounded owner sign-off, not a substitute for Security/Audit or Legal/P
 Added `scripts/preflight/rg04_student_tenant_integrity_preflight.sql` and linked it from HUD-BE-04.13. It is a fail-fast, SELECT-only PostgreSQL 18.x script that enforces REPEATABLE READ READ ONLY, verifies transaction_read_only=on, records the Alembic revision and Student/Organization/Branch integrity, inventories constraints/indexes, and rolls back.
 
 The script is **prepared but not executed**. It requires an authorized disposable PostgreSQL 18.x database with synthetic/anonymized data. It must not run against SQLite or live institutional data. No schema, data, ORM or migration change was made. RG-04 remains BLOCKED until the preflight is run safely, the physical ERD and remaining authority decisions are approved, and the required database tests pass.
+
+
+## 55. PostgreSQL 18 input and identity data contract prepared — 2026-12-14
+
+Added `docs/database/HUD-DB-01-postgresql-18-input-data-contract-v0.1.md`.
+
+The contract maps inbound identity and institution data to PostgreSQL storage without changing the accepted legacy key types:
+- global User and new identity-owned identifiers use UUIDv4/native UUID;
+- Organization, Branch and Student preserve their existing INTEGER primary keys;
+- phone input normalizes to E.164, with explicit region selection for national-format entry and preserved display value;
+- email uses the owner-approved case-insensitive Hudoorak policy without provider alias collapsing;
+- timestamps are TIMESTAMPTZ;
+- admission data is source/version scoped and ambiguous/UNKNOWN eligibility never creates a Student link or account;
+- tenant relations require composite FKs and server-resolved references.
+
+The document is a data contract, not an approved DDL or import authorization. AUTH-OPEN-07/10/11/13 and the PostgreSQL data preflight remain open.
+
+## 56. PostgreSQL 18 database privilege and RLS design prepared — 2026-12-14
+
+Added `docs/database/HUD-DB-02-postgresql-18-roles-rls-and-runtime-boundaries-v0.1.md`.
+
+It separates:
+1. database object privileges (GRANT/REVOKE);
+2. Row-Level Security (RLS) for row boundaries;
+3. Hudoorak application RBAC/resource authorization.
+
+The proposal defines separate owner, migrator, runtime, application-login, worker and optional read-only role groups; requires a non-owner NOBYPASSRLS application login; prohibits schema CREATE and broad grants to FastAPI; specifies transaction-local server-established tenant context; and documents the limitation that caller-settable custom GUCs alone do not defend against arbitrary SQL under a compromised shared database credential.
+
+Added `scripts/preflight/pg18_security_acl_rls_preflight.sql`, a read-only PostgreSQL 18.x inventory of database/role attributes, memberships, schema/table ACLs, owners, RLS flags/policies, default privileges, SECURITY DEFINER function settings and search_path overrides. It performs catalog SELECTs only and rolls back. It has **not** been executed.
+
+## 57. Permission catalogue and role mapping draft prepared — 2026-12-14
+
+Added `docs/security/HUD-SEC-01-rbac-permission-catalogue-and-role-mapping-draft-v0.1.md`.
+
+The draft establishes the permission dimensions and a reviewable role-family matrix for Platform Administrator, Institution Manager, Branch Supervisor, Doctor and Student. It records the five existing Gate Attendance route permission literals without falsely elevating them to an approved global registry, then inventories the remaining permission domains across student onboarding, membership, scheduling, attendance, reports, devices, audit and platform operations.
+
+It also defines the candidate security schema entities (permission definitions, versioned role templates, template permissions, Membership-bound assignments, approvals and bounded delegations). Platform assignments remain separate from institution Memberships. No canonical permission catalogue, role-to-permission grant, RLS policy or runtime authorizer is activated. AUTH-OPEN-12 remains OPEN until Security, Product and institution authorities approve the exact catalogue and assignment governance.
+
+**Current boundary:** input mapping, PostgreSQL role/RLS architecture, permission taxonomy and two read-only preflight scripts are prepared in documentation/scripts. Neither script was executed because no authorized disposable PostgreSQL 18 target was supplied or available. No PostgreSQL server role, schema, table, policy, migration or effective permission was created or changed. The 397 proposal-local test obligations remain specified / not executed; RG-04 through RG-08 remain gated by their existing dependencies.
