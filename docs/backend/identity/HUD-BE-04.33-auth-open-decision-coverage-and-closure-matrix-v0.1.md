@@ -80,6 +80,9 @@ The design package specifies the following proposal-local test families:
 
 These IDs are proposal-local and do not replace canonical SRS acceptance criteria or test-case IDs. The existing RG-02 38-test success is separate isolated scaffolding evidence and does not execute any of the 397 proposal-local cases.
 
+**Inventory scope note:** 397 is the sum of the test families explicitly listed in this matrix (the RG-04 physical/audit/import/Membership/Employee package plus the RG-05/R-06/R-07 security proposals). It is **not** the project-wide total of all specified tests. Separate RG-03 proposal-local families such as SRC-01..SRC-08 and UI-RVW-01..UI-RVW-09, as well as the canonical HUD-SRS-001 acceptance/test suite, are outside this 397 count. All such obligations must still be tracked and executed at their respective gates.
+
+
 ## 5. Mandatory closure rules
 
 A decision can only move from OPEN to RESOLVED after:
