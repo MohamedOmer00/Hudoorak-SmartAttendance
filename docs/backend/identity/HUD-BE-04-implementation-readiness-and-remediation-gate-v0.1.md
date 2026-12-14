@@ -591,3 +591,18 @@ The proposal recommends revoking all other sessions after authenticated password
 The document is informed by OWASP Session Management guidance and NIST SP 800-63B-4 (July 2025), but the final Hudoorak timeout values, assurance level, session policy and security exceptions still require owner/security review. SES-T01..SES-T22 are proposed test obligations, not executed.
 
 No session table, adapter, middleware, cookie, API route, permission or runtime behavior was implemented. AUTH-OPEN-01 remains OPEN and R-05 remains BLOCKED.
+
+
+## 31. R-05 / AUTH-OPEN-14 cookie, CSRF, origin and proxy proposal — 2026-12-14
+
+Added `HUD-BE-04.20-auth-open-14-cookie-csrf-origin-and-proxy-trust-proposal-v0.1.md`.
+
+The recommendation follows the approved single responsive React application and the deployment architecture that places Nginx at the HTTPS edge:
+- serve the React application and FastAPI `/api/v1` through one public origin for the pilot;
+- use a host-only `__Host-` session cookie candidate with Secure, HttpOnly, Path=/ and SameSite=Lax, subject to exact deployment acceptance;
+- use a server-generated, session-bound synchronizer CSRF token in the `X-CSRF-Token` header for cookie-authenticated state-changing requests;
+- verify exact Origin/Referer values, reject null/untrusted origins, keep GET/HEAD/OPTIONS side-effect-free, and avoid wildcard credentialed CORS;
+- trust forwarded headers only from the configured Nginx proxy; block direct public ingress to FastAPI;
+- keep login-CSRF protection and the CSRF token bootstrap/rotation response as explicit contract details requiring review.
+
+The design recommendation is informed by current OWASP CSRF/session/TLS Cheat Sheets. No new endpoint, cookie, middleware, CORS rule or proxy configuration was implemented. WEBSEC-T01..T20 are proposal-local tests, not executed. AUTH-OPEN-14 remains OPEN pending Security and Deployment approval.
