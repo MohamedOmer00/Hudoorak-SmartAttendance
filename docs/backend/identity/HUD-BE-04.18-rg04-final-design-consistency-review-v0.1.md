@@ -1,0 +1,144 @@
+# HUD-BE-04.18 — RG-04 Final Design Consistency Review
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Workstream | HUD-BE-04 / RG-04 |
+| Version | 0.1 |
+| Status | DESIGN CONSISTENCY REVIEW COMPLETE — RG-04 NOT PASSED |
+| Branch | `feature/hudoorak-identity-domain-model-proposal` |
+| Review date | 2026-12-14 |
+| Scope | Documentation and design cross-check only |
+
+## 1. Executive verdict
+
+The current RG-04 design package is internally coherent enough to enter a formal owner/institution/security review. The package now covers the logical identity domain, candidate PostgreSQL table model, tenant constraints, unique indexes, admission import row history, membership scope, employee pilot boundary, global audit scope, legal holds, public source discovery and legacy Student preflight.
+
+**RG-04 remains BLOCKED — NOT PASSED.** Several institution-owned and security-owned facts remain unknown; the physical ERD is still a proposal, not approved DDL. The existing PostgreSQL target has not undergone the Student preflight, the audit-scope design has not been accepted, and none of the new ERD-specific tests has been executed.
+
+No implementation, ORM model, SQL DDL, Alembic migration, OpenAPI change, route, permission, database change or local SQLite access was performed in this review.
+
+## 2. Artifacts included in the reviewed design package
+
+| Artifact | Scope | Current standing |
+|---|---|---|
+| HUD-BE-04.8 | Logical User/Contact/Membership/Student/Employee/admission domain | Proposal; includes owner-approved bounded contact/UUID decisions |
+| HUD-BE-04.9 | Seven engineering findings against the logical model | Engineering review; F-02/F-04/F-05/F-07 and institutional semantics remain open |
+| HUD-BE-04.10 | Physical PostgreSQL tables, columns, composite FKs, partial indexes, migration sequence and action/interface/test mapping | Draft physical ERD; not accepted for DDL |
+| HUD-BE-04.11 | Global audit scope and transactional atomicity | Option A recommended; AUD-ERD-01 awaits approval |
+| HUD-BE-04.12 | Global/organization/branch legal-hold scope | Scope-aware design recommended; AUD-ERD-02 awaits legal/privacy/security approval |
+| HUD-BE-04.13 | Read-only legacy Student and Branch integrity preflight | SQL plan prepared; not executed |
+| HUD-BE-04.14 | Public OIU admissions source discovery | Official entry points identified; source authority and integration contract unconfirmed |
+| HUD-BE-04.15 | Admission import versioning and row-level outcome history | Recommends append-only AdmissionImportRecordResult table |
+| HUD-BE-04.16 | Membership scope coexistence and uniqueness | Candidate partial indexes and one-selected-context rule proposed |
+| HUD-BE-04.17 | Employee pilot boundary/lifecycle | Invitation-only, minimal Employee, no HR integration recommended |
+
+All ten supporting artifacts are referenced by the readiness record. The original accepted SRS, canonical REQ/IF identifiers and accepted OpenAPI contract remain unchanged.
+
+## 3. Consistency checks performed
+
+### 3.1 Owner-approved decisions
+
+The proposal and canonical decision register agree on the bounded approvals:
+- E.164 phone canonicalization; explicit region for national-format input; preserve display form.
+- Case-insensitive Hudoorak email login/uniqueness; do not strip plus-tags, dots or provider aliases.
+- Verified, non-retired phone/email ownership is globally unique to one User regardless of account state.
+- UUIDv4/native PostgreSQL UUID for new identity-owned IDs; existing Organization, Branch and Student INTEGER keys remain unchanged.
+
+AUTH-OPEN-07 remains OPEN for proof/release/recovery, historical collisions, provider compatibility and transaction controls. AUTH-OPEN-13 remains OPEN for legacy public-reference mapping and final API compatibility.
+
+### 3.2 Existing data model compatibility
+
+The reviewed Organization/Branch/Student models use INTEGER keys. The physical proposal preserves those keys and uses INTEGER tenant references. The Student branch_id remains nullable and is not silently assigned. The identity Student link uses the Organization/Student candidate key separately from the optional legacy Branch relationship.
+
+The earlier BIGINT wording has been corrected in the active RG-04 proposal/readiness path; any remaining explanatory reference says the existing keys are not BIGINT.
+
+### 3.3 Admission source and row history
+
+The physical ERD now distinguishes:
+- AdmissionSource and versioned AdmissionSourceConfig;
+- AdmissionImportBatch, which records an execution;
+- AdmissionSourceRecord, which is the stable current projection;
+- AdmissionImportRecordResult, which preserves append-only row-level outcomes under the exact config version used.
+
+The Mermaid relationship diagram was updated to include the batch→row-result, config→row-result and source-record→row-result relationships. The row-result composite FKs have corresponding source/config/batch candidate keys. No raw row, unrestricted source payload, national identifier, raw contact or portal credential is proposed for row-result storage.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL. Source ownership, field allowlist, eligible status codes, source version semantics, ownership evidence and registrar exception authority require institution confirmation.
+
+### 3.4 Membership scope and uniqueness
+
+The ERD and HUD-BE-04.16 now agree on candidate values `organization` and `branch` and the recommended current-row partial indexes:
+- one current Organization Membership per User/Organization;
+- one current Branch Membership per User/Organization/Branch;
+- a suspended-but-not-ended Membership remains current and retains its uniqueness slot.
+
+The proposal permits coexistence of institution and branch contexts only if the institution accepts it. Each protected request must use exactly one selected, server-revalidated Membership context; permissions are not implicitly unioned across other memberships. AUTH-OPEN-12 and membership lifecycle remain open.
+
+### 3.5 Employee boundary
+
+The logical and physical models keep Employee separate from User and Membership. The pilot recommendation remains invite-only staff onboarding and no HR provider integration. A suspended/ended Employee must not retain effective staff authorization, but the institution/security team must choose the enforceable Membership/session revocation strategy. Employee reference, multiple appointments, termination and rehire semantics remain open under AUTH-OPEN-11.
+
+### 3.6 Audit and legal hold
+
+The current Gate Attendance audit model is institution/branch-scoped and cannot represent a global User event before an Organization relationship exists. HUD-BE-04.11 recommends a shared audit ledger with explicit PLATFORM/ORGANIZATION/BRANCH scope and scope-field CHECK constraints, preserving business+audit atomicity in the same PostgreSQL transaction. It does not claim owner approval.
+
+HUD-BE-04.12 identifies that the existing RetentionHold model/API is branch-only. The scope-aware hold proposal does not authorize a platform permission or a new endpoint. AUD-ERD-01 and AUD-ERD-02 remain open.
+
+### 3.7 Interface and screen traceability
+
+HUD-BE-04.10 maps each physical data group to screens/workflows, existing canonical REQ/IF identifiers where they exist, and expected test families. The review preserves these boundaries:
+- source management UI is a proposal; no accepted source-configuration API or canonical IF IDs exist;
+- Student reviewer screens are accepted only at desktop Arabic RTL; authority, read contracts, responsive and accessibility coverage remain incomplete;
+- Membership removal remains `IF-MEM-002-PROPOSAL`;
+- Employee lifecycle mutation operations do not exist in the accepted OpenAPI;
+- role assignments and permission unions remain Draft/non-operational under AUTH-OPEN-12.
+
+No new canonical IF or AC identifier was invented.
+
+## 4. Test obligation inventory
+
+| Test family | Proposed cases | Status |
+|---|---:|---|
+| Identity physical model / tenant / data constraints | ERD-T01..T21 (21) | Specified, not executed |
+| Shared global audit scope and atomicity | AUD-T01..T18 (18) | Specified, not executed |
+| Scope-aware legal holds | HOLD-T01..T18 (18) | Specified, not executed |
+| Admission row-level import history | IMP-T01..IMP-T13 (13) | Specified, not executed |
+| Membership scope and uniqueness | MEM-SCOPE-01..15 (15) | Specified, not executed |
+| Employee pilot lifecycle | EMP-T01..EMP-T15 (15) | Specified, not executed |
+| **Total proposal-local obligations** | **100** | **No execution evidence claimed** |
+
+These IDs are proposal-local engineering obligations. They do not replace canonical Given/When/Then acceptance criteria. The existing RG-02 38 tests are isolated domain/port/fake scaffolding and do not execute any of these new persistence, audit, import, membership, employee, or institutional policy tests.
+
+## 5. Outstanding blockers before RG-04 can pass
+
+| Blocker | Owner / evidence required |
+|---|---|
+| AUTH-OPEN-07 remainder | Security/product acceptance of contact ownership proof, release/recovery, historical collision cleanup, provider compatibility and transaction tests |
+| AUTH-OPEN-10 | OIU Admissions/Registrar and ICTC confirmation of authoritative source, supported API/export, field allowlist, source key, eligible status mapping, ownership proof, conflict precedence and exception authority |
+| AUTH-OPEN-11 | OIU HR/Registrar confirmation of employment authority, employee-reference necessity, status lifecycle, rehire/multiple appointments, retention and termination access effect |
+| AUTH-OPEN-12 | Approved permission catalogue, role mapping, scope overlap/combination, delegation rules, grant process and trusted server-side authorizer design |
+| AUTH-OPEN-13 remainder | Public opaque-reference mapping and API compatibility plan for legacy Organization/Branch/Student references |
+| AUTH-OPEN-01/14/16 | Session context, revocation propagation, cookie/CSRF/origin/proxy and password-change effects |
+| AUD-ERD-01 | Owner + security/audit acceptance of global audit scope and same-transaction design |
+| AUD-ERD-02 | Legal/privacy/security approval of global hold authority, allowed categories, retention and purge behavior |
+| Legacy Student preflight | Read-only result from a disposable PostgreSQL 18.x database, including branch/organization mismatch and constraint catalog |
+| Physical ERD acceptance | Formal review of table/column inventory, all candidate keys/FKs/partial indexes, data minimization, audit atomicity, rollback and backfill sequence |
+| Verification | Disposable PostgreSQL integration/constraint/concurrency/failure-injection and migration tests against the approved final schema |
+
+No engineering assumption can replace institutional admission eligibility, employment authority, legal basis, or reviewer appointment.
+
+## 6. Formal readiness verdict
+
+**RG-04: BLOCKED — DESIGN PACKAGE PREPARED; NOT READY FOR ORM / DDL / MIGRATIONS.**
+
+The current work has completed the available design and consistency preparation. It cannot be marked “finished” in the sense of a passed engineering gate because required institutional/security decisions, a target PostgreSQL data preflight, physical-design acceptance and executed PostgreSQL tests are still missing.
+
+The only safe next implementation transition is after those blockers are closed: approve the physical ERD, then create SQLAlchemy models and Alembic migrations as small additive steps, with disposable PostgreSQL tests and explicit local application instructions. Existing SQLite must remain untouched.
+
+RG-03 remains PARTIAL independently and will resume Figma responsive/LTR/accessibility completion when tool quota is available.
+
+## 7. Review conclusion
+
+**FINAL DESIGN CONSISTENCY REVIEW COMPLETE — RG-04 REMAINS BLOCKED.**
+
+This document confirms that the proposal package is cross-linked and internally reviewed to the extent possible from the repository and public institutional information. It does not constitute approval of unresolved policies, passing runtime tests, or implementation readiness.
