@@ -861,3 +861,10 @@ No executable tests were run; no Student preflight, live-data access, SQLAlchemy
 The 397 test obligations enumerated in HUD-BE-04.33 are the explicitly tabulated RG-04 physical/audit/import/Membership/Employee and later R-05/R-06/R-07 proposal-local families only. This is not the project-wide test total. Separate RG-03 proposal-local families (including SRC-01..SRC-08 and UI-RVW-01..UI-RVW-09) and the canonical HUD-SRS-001 test suite remain additional obligations outside that count.
 
 All 397 listed obligations remain unexecuted. The separate RG-02 38-test pass does not execute them.
+
+
+## 25. AUD-ERD-02 physical index / record-scope correction — 2026-12-14
+
+HUD-BE-04.12 now explicitly replaces the existing `uq_retention_holds_one_active_target` partial unique index with three scope-specific indexes: create/validate all replacements first, then drop the legacy index in the same migration transaction. ORM metadata must declare the replacement indexes to avoid schema drift.
+
+A database CHECK candidate now limits PLATFORM and ORGANIZATION holds to `AUDIT_EVENT` targets; HOLD-T02/HOLD-T03 assert the rule. Branch-scoped attendance holds and their existing APIs are unchanged. No implementation or tests were executed; AUD-ERD-02 remains open.
