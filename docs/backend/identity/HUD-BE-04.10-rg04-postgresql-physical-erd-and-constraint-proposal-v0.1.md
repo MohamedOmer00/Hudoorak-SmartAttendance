@@ -445,7 +445,31 @@ Required verification environment: disposable PostgreSQL 18.x only. No productio
 | Existing prototype schema remains untouched | No SQLite DB or migration accessed/modified |
 | ORM/DDL/migration implementation authorized | NO — requires formal physical-design acceptance and gate review |
 
-## 14. Review conclusion
+## 14. Table-to-screen-to-interface-to-test traceability
+
+This matrix preserves the rule that persistence design does not invent a user-facing action or a canonical interface. Existing REQ/IF names are referenced only where already present in the accepted identity baseline. Proposal-local test IDs are not canonical AC/IF identifiers.
+
+| Physical data group | User action / system boundary | Existing screen / workflow | Canonical requirement and interface boundary | Test evidence required |
+|---|---|---|---|---|
+| `identity.users` | Sign in, establish account context, view/update own profile, account security | HUD-03.6 authentication/onboarding; HUD-03.16 profile/security | Existing authentication/profile operations; REQ-001..006, REQ-013..016; IF-AUTH-* and IF-USER-* as registered. No new User-admin CRUD operation is inferred. | AC-001..006 and AC-013..016 as applicable; ERD-T19; session/security tests remain gated by AUTH-OPEN-01..06/14..16 |
+| `identity.user_contacts` | Start/confirm contact verification; update profile/contact; recover account | HUD-03.6 verification/recovery; HUD-03.16 contact/profile settings | `startContactVerification`, `confirmContactVerification`, `updateMyProfile`; REQ-006..013; IF-AUTH-004..006, IF-IDENTITY-001..005, IF-USER-002 | AC-006-A..D, AC-013-A..D; ERD-T01..T05; provider, ownership proof, anti-enumeration and contact-change tests |
+| `identity.memberships` | List/select own institutional context; authorized staff administer/read memberships; future membership ending remains gated | HUD-03.16 account context; HUD-03.17 users/memberships; HUD-03.18 role/delegation | `listMyMemberships`, `selectMyMembershipContext`, `listInstitutionMemberships`, `readInstitutionMembership`; IF-MEM-001 and existing authentication/RBAC interfaces; REQ-021..025 | AC-003 and AC-021..025; ERD-T06..T07, T12; cross-tenant, scope-overlap and revocation tests. `IF-MEM-002-PROPOSAL` remains unapproved; no mutation action is enabled |
+| `identity.employees` | Invite staff, accept invitation, resolve/link Employee after User identity is validated; no HR import assumed | HUD-03.17 staff invitation/administration; HUD-03.6 invitation acceptance | `createStaffInvitation`, `acceptStaffInvitation`; IF-IDENTITY-004..005, IF-USER-001..002; REQ-010..013 and REQ-021 as applicable | AC-010-A..C, AC-011-A..D, AC-012-A..C, AC-013-A..D, AC-021-A..D; ERD-T11..T12; authority, lifecycle and access-revocation tests |
+| `identity.student_identity_links` | Claim preloaded admission, submit self-registration, authorized reviewer decision after source identity has been resolved | HUD-03.6 student claim/registration; HUD-03-23 reviewer proposal | `claimPreloadedStudentAdmission`, `submitStudentRegistration`, `decideStudentRegistration`; IF-IDENTITY-001..003; REQ-007..009 | AC-007-A..C, AC-008-A..C, AC-009-A..D; ERD-T08..T10; AUTH-OPEN-09/10/12 and reviewer UI gaps still block live linking |
+| Admission source/config/batch/record tables | Import/synchronize institution-approved CSV/XLSX or academic-system source; resolve field conflicts and quarantine ambiguous records | Figma candidate screen `86:1882`; action-to-interface traceability remains a separate RG-03/contract task | Dual source strategy was owner-approved, but no source-management OpenAPI operations or canonical IF IDs are accepted in the current 34-operation contract. Do not invent them. AUTH-OPEN-10 governs source authority/eligibility/ownership. | Proposal-local SRC-01..SRC-08 and ERD-T13..T15; no implementation or execution claimed |
+| Shared audit boundary | Record metadata for identity, membership, employee and admission state changes atomically | System audit/monitoring surface; no new audit UI operation is created by this ERD | HUD-FR-AUD-002 and existing shared AuditWriterPort contract. Global/platform audit scope remains unresolved as AUD-ERD-01. | ERD-T16..T17; failure-injection rollback, scope, privacy/redaction and append-only privilege tests |
+| Existing Organization/Branch/Student tables | Tenant-scoped lookup and linking only; preserve legacy keys and records | Existing institution/branch/student administration surfaces | Existing organization/branch/student interfaces and models remain unchanged; any new public references require AUTH-OPEN-13 completion and reviewed API compatibility | ERD-T08, T18, T20; composite FK and data-preflight tests |
+
+### Traceability interpretation
+
+- Existing screen proposals are not evidence that their actions have approved APIs, authority or operational behavior.
+- The candidate Student reviewer screen is owner-accepted at desktop Arabic RTL only; its workflow, read APIs, authority, responsive variants and accessibility remain incomplete.
+- Admission source management has a product-level dual-source direction but lacks an accepted OpenAPI contract and canonical interface mapping.
+- Membership removal remains proposal-only; the physical ERD intentionally defines no mutation endpoint or state-transition rule.
+- Each new source-management or lifecycle action must receive canonical REQ/IF/AC mapping through the formal contract change process before implementation.
+- Tests listed in this document are obligations, not executed evidence.
+
+## 15. Review conclusion
 
 **DRAFT PHYSICAL ERD AND CONSTRAINT PROPOSAL — REVIEW REQUIRED.**
 
