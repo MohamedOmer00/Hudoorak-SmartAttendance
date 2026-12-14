@@ -340,3 +340,11 @@ Added `docs/backend/identity/HUD-BE-04.5-rg03-student-registration-reviewer-auth
 The proposal recommends explicit institution-scoped reviewer capability, server-derived scope, registrar/admissions nomination, two-person approval for privilege assignment, conflict/self-review prohibition, narrowly limited review actions, escalation for unresolved admission records, and auditable deny-by-default enforcement.
 
 This does not close AUTH-OPEN-09 or AUTH-OPEN-12 and does not resolve AUTH-OPEN-10. No permission key, role mapping, effective grant, reviewer assignment, route, runtime authorization, schema or migration was created. Queue/detail read contracts remain missing. The proposal's AUTH-RVW tests are specified only, not executed. RG-03 remains PARTIAL and no real reviewer workflow may be enabled.
+
+## 15. RG-03 task 3 — student registration read API contract proposal — 2026-12-14
+
+Added `docs/backend/identity/HUD-BE-04.6-rg03-student-registration-read-api-contract-proposal-v0.1.md`.
+
+The proposal defines the queue-list GET on the existing `/student-registration-requests` collection and the request-detail GET route, with search, stable cursor pagination, field-level response minimization, masked contact values, server-derived institution scope, read/decision capability separation, non-enumerating 404 behavior, private/no-store cache controls, access audit metadata and proposal-local tests.
+
+No accepted OpenAPI operation or canonical IF ID/permission key was added. The accepted contract remains 34 operations / 22 logical interfaces and existing CI inventory is unchanged. AUTH-OPEN-09 and AUTH-OPEN-12 continue to block live reviewer access; AUTH-OPEN-10 continues to block student-record resolution and approval. The Figma status and academic filters need alignment to the pending-only queue. No runtime code, schema, migration, database, React UI or test was changed/executed. Task 3 is complete as a proposal only; RG-03 remains PARTIAL.
