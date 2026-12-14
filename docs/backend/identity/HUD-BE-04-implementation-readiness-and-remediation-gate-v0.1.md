@@ -868,3 +868,12 @@ All 397 listed obligations remain unexecuted. The separate RG-02 38-test pass do
 HUD-BE-04.12 now explicitly replaces the existing `uq_retention_holds_one_active_target` partial unique index with three scope-specific indexes: create/validate all replacements first, then drop the legacy index in the same migration transaction. ORM metadata must declare the replacement indexes to avoid schema drift.
 
 A database CHECK candidate now limits PLATFORM and ORGANIZATION holds to `AUDIT_EVENT` targets; HOLD-T02/HOLD-T03 assert the rule. Branch-scoped attendance holds and their existing APIs are unchanged. No implementation or tests were executed; AUD-ERD-02 remains open.
+
+
+## 25. Updated OIU admission-source discovery — 2026-12-14
+
+HUD-BE-04.14 was updated after comparing the current official OIU homepage with the public ICTC service directory and an alternate indexed registration-completion host. The current public directory describes 20 services across student-facing, academic, administrative/financial and graduate categories. The university separately links academic admission/registration, student registration-data completion, results, student-number lookup and student services.
+
+The indexed `ereg.oiu.edu.sd` registration-completion host could not be independently opened during the read-only check. It may be an alias, replacement or separate entry point for the `student.oiuictc.com` service; its relationship is unverified. Do not hard-code cohort-specific student-number prefixes or select a canonical endpoint based on login screens. OIU ICTC/Registrar must confirm the authoritative source, current host, eligible registration status, stable source key and authorized API/export.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL. No authenticated portal, student data, credential, API or database was accessed.
