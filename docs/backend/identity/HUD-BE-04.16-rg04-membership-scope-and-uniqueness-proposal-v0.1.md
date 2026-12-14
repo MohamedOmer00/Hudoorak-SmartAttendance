@@ -26,8 +26,8 @@ This proposal clarifies scope and uniqueness semantics without modifying the acc
 
 A Membership is a User's separately managed access relationship within one Organization, scoped either to the Organization or to one Branch.
 
-- `scope_type = ORGANIZATION`: `branch_id IS NULL`; this is an institution-wide membership context.
-- `scope_type = BRANCH`: `branch_id IS NOT NULL`; this context is restricted to exactly one Branch belonging to the same Organization.
+- `scope_type = 'organization'`: `branch_id IS NULL`; this is an institution-wide membership context.
+- `scope_type = 'branch'`: `branch_id IS NOT NULL`; this context is restricted to exactly one Branch belonging to the same Organization.
 - Membership existence alone grants no permission.
 - Roles and permissions remain separate entities and require AUTH-OPEN-12 approval.
 - The current selected membership context is a request/session scope selector, not proof of identity or authority.
@@ -59,12 +59,12 @@ Recommended candidate partial unique indexes:
 ```sql
 CREATE UNIQUE INDEX uq_memberships_current_organization
 ON identity.memberships (user_id, organization_id)
-WHERE scope_type = 'ORGANIZATION'
+WHERE scope_type = 'organization'
   AND ended_at IS NULL;
 
 CREATE UNIQUE INDEX uq_memberships_current_branch
 ON identity.memberships (user_id, organization_id, branch_id)
-WHERE scope_type = 'BRANCH'
+WHERE scope_type = 'branch'
   AND ended_at IS NULL;
 ```
 
