@@ -245,6 +245,7 @@ Candidate constraints:
 - Composite FK `(organization_id, admission_source_id)` to `identity.admission_sources(organization_id, admission_source_id)`.
 - `CHECK(config_version > 0)`.
 - `UNIQUE(organization_id, admission_source_id, config_version)`.
+- Additional composite candidate key `UNIQUE(organization_id, admission_source_id, source_config_id)` is required so child batches can prove that the referenced configuration belongs to the same source and institution.
 - Candidate partial unique index on `(organization_id, admission_source_id) WHERE activated_at IS NOT NULL AND retired_at IS NULL` to permit at most one active configuration per source, subject to review of the approved activation/rollback workflow.
 - Configuration versions are append-only: create a new version rather than silently rewriting a version that has already been used by an import batch.
 
@@ -269,6 +270,7 @@ Candidate constraints:
 - `PK(import_batch_id)`.
 - Composite FK `(organization_id, admission_source_id)` to source.
 - Composite FK `(organization_id, admission_source_id, source_config_id)` to the exact source configuration version.
+- Additional composite candidate key `UNIQUE(organization_id, admission_source_id, import_batch_id)` is required so source records can reference a batch within the same source and institution.
 - Non-negative CHECKs for all counters and `completed_at IS NULL OR completed_at >= started_at`.
 - Batch state values and retry/replay transitions must be finalized with the import workflow.
 - Import execution must be idempotent and auditable; no automatic User/Student linking or Membership activation occurs merely because a batch succeeded.
@@ -294,6 +296,7 @@ Candidate constraints:
 - Composite FK `(organization_id, admission_source_id)` to the source.
 - Composite FK `(organization_id, admission_source_id, last_import_batch_id)` to the matching batch when batch ID is non-NULL.
 - `UNIQUE(organization_id, admission_source_id, external_record_key)`.
+- Composite FK `(organization_id, admission_source_id, last_import_batch_id)` targets the import batch's composite candidate key; the constraint is bypassed only when the optional batch ID is NULL.
 - `CHECK(payload_digest IS NULL OR octet_length(payload_digest) = 32)`.
 - Candidate unique key `UNIQUE(organization_id, admission_source_record_id)` for the StudentIdentityLink composite evidence FK.
 
