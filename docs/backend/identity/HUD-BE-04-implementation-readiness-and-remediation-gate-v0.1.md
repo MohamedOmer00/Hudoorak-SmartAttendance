@@ -753,3 +753,12 @@ The AUTH-OPEN-15 proposal HUD-BE-04.28 is cross-referenced with HUD-BE-04.29. Th
 - exceptional supervised data correction.
 
 A verified channel proves control of that contact only; it does not prove academic-record ownership or allow automatic User merge. AUTH-OPEN-15 remains OPEN pending Product/Security/Registrar decisions. No API, permission, service or data change was made.
+
+
+## 42. R-04 / AUTH-OPEN-13 legacy public-reference compatibility proposal — 2026-12-14
+
+Added `HUD-BE-04.30-auth-open-13-legacy-public-reference-mapping-proposal-v0.1.md`.
+
+The proposal recommends separate additive UUIDv4 public_reference columns on existing Organization, Branch and Student records, preserving all existing INTEGER primary keys, foreign keys, attendance/audit records and current Gate Attendance API reference format. Existing rows receive a stable null-only backfill; identity APIs expose canonical UUID strings only after OpenAPI compatibility review. No permissive parser that silently accepts either UUID or decimal legacy IDs is proposed.
+
+HUD-BE-04.10 now cross-links the proposal. AUTH-OPEN-13 remains OPEN pending backend/database approval of the public-reference column strategy, exact API exposure list, and additive migration/compatibility plan. IDREF-T01..IDREF-T18 are design obligations only and have not been executed. No models, DDL, migration, API, or legacy ID values were changed.
