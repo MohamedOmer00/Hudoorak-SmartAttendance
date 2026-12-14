@@ -166,15 +166,15 @@ A repeated placement for the same active target returns a conflict. A repeated r
 
 ## 9. Migration outline (proposal only)
 
-If approved, add an additive PostgreSQL migration:
+If approved, add an additive PostgreSQL migration using an expand/compatibility/contract sequence:
 
-1. Add `scope_type` to `retention_holds` with a temporary default `BRANCH`.
+1. Add `scope_type` to `retention_holds` with a temporary `BRANCH` default. This default is compatible with the current branch-only model/API, whose writes require both Organization and Branch identifiers.
 2. Backfill all existing rows to BRANCH; validate every existing row has non-null organization_id and branch_id and that the composite Branch FK is valid.
-3. Add/validate the scope CHECK and split active-target uniqueness into three scope-specific partial unique indexes.
-4. Drop NOT NULL from organization_id and branch_id only after data validation.
-5. Retain current branch API/service behavior unchanged; set BRANCH explicitly in its writer.
-6. Add the platform/organization hold service only after authority, contract and UI have been approved.
-7. Add test fixtures for all three scopes in disposable PostgreSQL.
+3. Add/validate the three-scope CHECK and split active-target uniqueness into three scope-specific partial unique indexes. Existing and legacy writes remain BRANCH because the temporary default is explicit.
+4. Drop NOT NULL from organization_id and branch_id only after data validation and after the scope CHECK is active. The current branch API still supplies both identifiers and must continue to do so.
+5. Update the existing branch hold writer to set `scope_type='BRANCH'` explicitly. Once all current application instances are updated, remove the temporary BRANCH default so future writers must declare their scope.
+6. Add the platform/organization hold service only after authority, canonical contract, UI and AUTH-OPEN-12 permissions have been approved. Those new writers must set PLATFORM or ORGANIZATION explicitly and derive scope server-side from the trusted principal.
+7. Add test fixtures for all three scopes in disposable PostgreSQL, including old-writer compatibility during the default period and explicit-scope enforcement after default removal.
 8. Make downgrade refuse when PLATFORM or ORGANIZATION holds exist; do not erase or remap legal-hold evidence.
 
 No migration is authorized by this document. Do not run this work against SQLite or a live institution database.
