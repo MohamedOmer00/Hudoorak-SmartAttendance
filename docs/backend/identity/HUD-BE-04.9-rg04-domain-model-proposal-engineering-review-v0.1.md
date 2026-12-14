@@ -35,11 +35,11 @@ The existing Student-to-Branch relationship does not itself enforce that the Bra
 
 **Severity: HIGH — AUTH-OPEN-07 / account recovery and contact ownership.**
 
-HUD-BE-04.8 describes uniqueness across active Users, but later describes a partial unique rule for all verified, non-retired contacts. Those rules are not identical.
+The initial HUD-BE-04.8 wording used “active Users” in its uniqueness-domain sentence while the following rule described verified, non-retired contacts. That ambiguity has been corrected in the proposal on 2026-12-14.
 
 **Recommendation:** A verified, non-retired canonical contact is reserved to exactly one User globally, regardless of whether that User is active, suspended, locked, or otherwise unable to sign in. User account state must not silently release contact ownership. Release/reassignment is permitted only through a separate, verified, audited contact-release/recovery process. The unique index should therefore key on contact channel + canonical value for verified, non-retired contacts, without filtering on User account status.
 
-This prevents a disabled account's phone/email from being claimed by another account and then being mistaken for the original identity during recovery. A retired contact may be re-claimed only after the required ownership/release policy is approved.
+This prevents a disabled account's phone/email from being claimed by another account and then being mistaken for the original identity during recovery. The wording correction removes the internal contradiction but does not approve the ownership-release policy or close AUTH-OPEN-07.
 
 ### F-02 — Employee state and Membership authorization need a consistent termination invariant
 
@@ -110,7 +110,7 @@ The HUD-BE-04.8 Mermaid view includes RoleAssignment even though role/permission
 |---|---|---|---|
 | Phone canonicalization | E.164; explicit selected region for national input; preserve display value | Product/security owner | Proposed |
 | Email matching | Case-insensitive Hudoorak login/uniqueness; preserve display value; no provider alias collapsing | Product owner | Proposed |
-| Verified contact ownership | Globally unique across all Users while verified and non-retired, independent of User status | Product/security owner | Proposed; F-01 correction required |
+| Verified contact ownership | Globally unique across all Users while verified and non-retired, independent of User status | Product/security owner | Proposal wording corrected; owner approval pending |
 | New identity IDs | UUIDv4/native PostgreSQL UUID; preserve legacy integer PKs | Product/backend/database owner | Proposed |
 | Employee minimum | Institution-scoped record; no HR-sensitive attributes; invitation-first for pilot | Product + institution HR/registrar | Proposed |
 | Employee termination/access | Ended/suspended Employee cannot retain effective staff authorization | Institution + security/RBAC owner | Open |
