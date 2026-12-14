@@ -3,7 +3,7 @@
 -- restored from synthetic or anonymized data. Never run against SQLite or
 -- a live institutional database.
 --
--- Execution: psql -X -v ON_ERROR_STOP=1 -d <DISPOSABLE_DATABASE> -f this-file
+-- Execution from the repository root: psql -X -v ON_ERROR_STOP=1 -d "REPLACE_WITH_DISPOSABLE_DB" -f "scripts/preflight/rg04_student_tenant_integrity_preflight.sql"
 -- This script performs SELECTs only and explicitly rolls back its read-only
 -- repeatable-read transaction. It does not repair data or apply a migration.
 
