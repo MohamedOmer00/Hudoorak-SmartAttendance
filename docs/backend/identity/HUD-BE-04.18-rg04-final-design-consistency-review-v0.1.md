@@ -231,7 +231,7 @@ A final schema cross-check against the inherited `RetentionHold` model/migration
 
 The non-branch legal-hold proposal now has a database CHECK limiting PLATFORM and ORGANIZATION holds to `AUDIT_EVENT` targets; HOLD-T02/HOLD-T03 were refined. Existing branch targets and branch-only API remain unchanged.
 
-No code, model, migration or executable tests changed. AUD-ERD-02 remains open pending legal/privacy/security authority; RG-04 remains blocked.
+No code, model, migration or executable tests changed. The project owner later accepted the scope-aware design direction (see Section 14); AUD-ERD-02 remains open pending legal/privacy/security authority; RG-04 remains blocked.
 
 
 ## 13. Updated OIU source-system discovery and eligibility boundary — 2026-12-14
