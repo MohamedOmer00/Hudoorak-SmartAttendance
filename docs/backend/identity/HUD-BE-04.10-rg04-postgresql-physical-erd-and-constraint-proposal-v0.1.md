@@ -476,3 +476,24 @@ This matrix preserves the rule that persistence design does not invent a user-fa
 **DRAFT PHYSICAL ERD AND CONSTRAINT PROPOSAL — REVIEW REQUIRED.**
 
 This artifact provides the detailed candidate relationships, table fields, composite tenant constraints, unique/partial indexes, audit boundary, migration sequence and test obligations. It is not a final schema. Do not create ORM models, SQL DDL or Alembic migrations from this draft until the blocking decisions and preflight requirements have been satisfied.
+
+
+## 16. Supporting design reviews and evidence dependencies
+
+The physical ERD draft must be read together with these supporting artifacts:
+
+- `HUD-BE-04.9-rg04-domain-model-proposal-engineering-review-v0.1.md` — seven domain-model findings, including contact ownership, Employee/Membership authorization interaction, membership overlap, student-link cardinality and exclusion of unapproved RoleAssignment implementation.
+- `HUD-BE-04.11-rg04-global-audit-scope-and-atomicity-proposal-v0.1.md` — recommends one shared audit ledger with PLATFORM / ORGANIZATION / BRANCH scope. AUD-ERD-01 remains pending security/audit and owner acceptance.
+- `HUD-BE-04.12-rg04-global-audit-retention-and-legal-hold-proposal-v0.1.md` — recommends a scope-aware RetentionHold structure; AUD-ERD-02 remains open and no new legal-hold API is authorized.
+- `HUD-BE-04.13-rg04-legacy-student-key-and-tenant-preflight-v0.1.md` — exact read-only SQL and safe decision rules for the existing Student/Branch data preflight. It has not been executed.
+
+The audit proposals do not constitute a final physical audit design. The Student preflight plan is not target-database evidence. No new acceptance status is inferred from the existence of these documents.
+
+### Updated audit and preflight test cross-references
+
+- Identity data/tenant constraints: ERD-T01..T21.
+- Global audit scope, atomicity and access: AUD-T01..T18.
+- Scope-aware legal holds: HOLD-T01..T18.
+- Legacy Student/Branch preflight and compatibility: the Section 11 migration tests plus the evidence checklist in HUD-BE-04.13.
+
+All tests remain specified, not executed.
