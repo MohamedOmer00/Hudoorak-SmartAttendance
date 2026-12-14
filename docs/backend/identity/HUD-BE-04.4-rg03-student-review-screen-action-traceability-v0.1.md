@@ -106,3 +106,13 @@ The reviewer screen is not implementation-ready until all of the following are c
 - English LTR and responsive phone/tablet/desktop review completed under HUD-ADR-UI-001.
 
 Until then, the screen remains a design proposal. RG-03 remains PARTIAL and no live reviewer workflow may be enabled.
+
+
+## 8. Reviewer-authority proposal cross-reference — 2026-12-14
+
+The second RG-03 task produced:
+`docs/backend/identity/HUD-BE-04.5-rg03-student-registration-reviewer-authority-proposal-v0.1.md`.
+
+It proposes an explicitly assigned, institution-scoped staff reviewer capability; server-derived tenant scope; registrar/admissions nomination; two-person approval for granting reviewer authority; self-review/conflict prohibition; narrow approve/reject/read scope; admission-source conflict escalation; audit/privacy minimums; and deny-by-default behavior.
+
+This is a recommended design direction only. No canonical permission key, role mapping, effective grant, reviewer assignment or live authorization is approved. AUTH-OPEN-09 and AUTH-OPEN-12 remain OPEN; AUTH-OPEN-10 remains a critical dependency. The queue/detail read API gap remains unresolved. The test IDs in the proposal are obligations and have not been executed.
