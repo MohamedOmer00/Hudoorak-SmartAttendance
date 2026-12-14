@@ -818,3 +818,21 @@ The cross-reference preserves the controlling statuses:
 - no provider, canonical permission key, role mapping, NIST AAL, numeric rate limit, retention duration or institution-specific admission/employment rule is inferred.
 
 This closes a documentation traceability gap between the deferred security register and the HUD-BE-04 proposal package. It does not close any security decision or implementation gate.
+
+
+## 47. Extended final consistency review for AUTH-OPEN proposals — 2026-12-14
+
+Updated HUD-BE-04.10 Section 19 to cross-link later security/integration proposals with the physical data model, and added an addendum to HUD-BE-04.18 documenting the subsequent AUTH-OPEN-01..16 proposal package.
+
+The consistency pass confirms that:
+- session/cookie/password/MFA/rate-limit/password-hash/contact/invitation designs do not silently add credential, session, factor, challenge or invitation tables to the RG-04 ERD;
+- RBAC and delegation tables remain excluded while AUTH-OPEN-12 is open;
+- Student/User linking still requires exact institutional admission ownership proof;
+- contact release/collision remains separate from ordinary profile editing;
+- legacy UUID public-reference mapping is additive and preserves INTEGER primary keys and Gate Attendance contract compatibility;
+- the Gate Attendance admin adapter reuses the existing fail-closed AttendanceAdminPrincipal boundary; machine/device authentication remains separate;
+- new security-sensitive user actions are cross-linked to their existing REQ/IF/screen surfaces; missing operations or permissions are explicitly identified rather than invented.
+
+The original 100 RG-04 physical/audit/import/Membership/Employee proposal tests plus 297 later R-05/R-06/R-07 proposal tests produce **397 total proposal-local obligations**. None has been executed. The existing RG-02 38-test result is separate scaffolding evidence.
+
+No AUTH-OPEN decision was closed by this review. RG-04/RG-05/RG-06 remain blocked until the named security/institution/legal/deployment authorities and PostgreSQL test/preflight evidence are available. No code, schema, migration, API or runtime behavior was changed.
