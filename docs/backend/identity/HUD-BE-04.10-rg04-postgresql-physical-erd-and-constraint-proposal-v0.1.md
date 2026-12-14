@@ -593,3 +593,27 @@ The preferred option is to add a separate UUID public_reference column to each e
 The existing INTEGER primary keys, composite tenant foreign keys and Gate Attendance data/API remain unchanged. Existing rows receive stable UUIDv4 references through an additive, null-only backfill. New identity API resources may expose canonical UUID strings after contract review. The current Gate Attendance decimal-string reference contract remains unchanged during the compatibility period; no ambiguous “try UUID then integer” parser is permitted.
 
 This proposal does not approve those columns or an API contract change. AUTH-OPEN-13 remains OPEN until the backend/database owner accepts the column strategy, exact API exposure inventory and compatibility/backfill plan. No model, migration, schema or existing key was changed.
+
+
+## 19. Later security and integration proposal dependencies — 2026-12-14
+
+The physical ERD and identity table boundaries should be reviewed alongside the later component-specific security proposals:
+
+| Proposal | Physical-model dependency |
+|---|---|
+| HUD-BE-04.19 session lifetime/revocation | Session records, Membership context and revocation state are excluded from this RG-04 ERD until AUTH-OPEN-01 is accepted |
+| HUD-BE-04.20 cookie/CSRF/origin/proxy | Browser security configuration is an infrastructure/API concern; no cookie or CSRF secret is stored in identity tables |
+| HUD-BE-04.21 password-change/recovery effects | Credential and recovery persistence remain outside this ERD until AUTH-OPEN-05/06/16 are accepted |
+| HUD-BE-04.22 MFA factors/recovery | Factor secrets, recovery verifiers and enrollment state need a separately reviewed schema after AUTH-OPEN-03; no MFA secret columns are implied here |
+| HUD-BE-04.23 rate limits/abuse | Shared limiter state and keyed pseudonymous account buckets are not added to the identity schema without an approved adapter/storage design |
+| HUD-BE-04.24 Argon2id benchmark | Password hash parameter/version fields and credential storage remain gated; no parameters are selected by this ERD |
+| HUD-BE-04.25 contact challenge | Contact challenges and outbox payloads require separate purpose-bound, short-lived, secret-safe persistence design; only UserContact ownership is modeled here |
+| HUD-BE-04.26 staff invitation | Invitation token verifier/state/expiry require a separate approved physical table design; invitation is not Employee or Membership |
+| HUD-BE-04.27 RBAC/delegation | RoleTemplate, RoleAssignment and Delegation tables remain excluded while AUTH-OPEN-12 is OPEN |
+| HUD-BE-04.28 account linking | Student/User link requires separate proof and audit workflow; no generic account merge table or operation is implied |
+| HUD-BE-04.29 contact release | UserContact retirement, release and collision states must follow the approved proof/recovery policy before its lifecycle CHECK constraints are finalized |
+| HUD-BE-04.30 legacy public references | Proposed additive UUID public_reference columns on Organization/Branch/Student require separate API/backfill approval and preserve legacy INTEGER keys |
+| HUD-BE-04.31 MFA enforcement scope | Sensitive-operation step-up metadata is policy catalogue content, not a new permission or identity table by itself |
+| HUD-BE-04.32 Gate Attendance authorizer integration | Identity Membership/Authorization context must supply the existing fail-closed AttendanceAdminPrincipal adapter only after AUTH-OPEN-12 and session/MFA gates pass |
+
+These cross-references do not change the candidate table inventory or authorize credential, session, factor, invitation, RBAC or runtime schema creation. Each excluded component has its own decision and implementation gate.
