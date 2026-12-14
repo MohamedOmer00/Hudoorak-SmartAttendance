@@ -71,7 +71,7 @@ The Stage 1–3 specification files originally retained stale “PROPOSED / REVI
 | RG-01 | Contract integrity and CI coverage | PASS | Strict duplicate-key/project-specific checker and OpenAPI 3.1 validation both passed in GitHub Actions; the tested workflow/script/contract were unchanged by the later documentation-only commit |
 | RG-02 | Isolated domain/port/fake test scaffolding | PASS — ACCEPTED AND CLOSED | 13 ports, test-only fakes, architecture boundary checks and 38 unit tests; push and PR CI succeeded; no runtime wiring |
 | RG-03 | Screen/workflow completeness | PARTIAL — PROPOSED DESIGN ADDED; OPEN API/LIFECYCLE GAPS | Figma proposes the student reviewer screen and membership lifecycle dialog; queue/detail read contract is missing; membership lifecycle and IF-MEM-002 remain unapproved |
-| RG-04 | Identity domain and persistence design | BLOCKED — PHYSICAL ERD DRAFT PREPARED; INSTITUTION / AUDIT / DATA-PREFLIGHT GAPS OPEN | Owner-approved AUTH-OPEN-07/13 sub-decisions are recorded; HUD-BE-04.10 drafts candidate tables and constraints; AUTH-OPEN-10/11/12, AUD-ERD-01, legacy Student preflight and public-reference mapping remain open |
+| RG-04 | Identity domain and persistence design | BLOCKED — DESIGN CONSISTENCY REVIEW COMPLETE; PHYSICAL ERD NOT APPROVED | HUD-BE-04.8..04.18 contain the logical model, physical ERD, audit/hold, source, import-history, Membership and Employee proposals; AUTH-OPEN-07/10/11/12/13, AUTH-OPEN-01/14/16, AUD-ERD-01/02 and PostgreSQL preflight/test evidence remain outstanding |
 | RG-05 | Real authentication/session adapters | BLOCKED BY COMPONENT | AUTH-OPEN-01, 02, 03, 05, 06, 14 and 16 apply to their affected paths |
 | RG-06 | Contact, registration and invitation adapters | BLOCKED BY COMPONENT | AUTH-OPEN-04, 05, 07, 08, 09, 10 and 15 apply to their affected paths |
 | RG-07 | Effective authorization/RBAC and Gate Attendance admin integration | BLOCKED | AUTH-OPEN-12 is unresolved; role-permission matrix remains Draft/non-operational |
@@ -153,11 +153,11 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P0 — persistence foundation |
-| Status | BLOCKED — PHYSICAL ERD + GLOBAL AUDIT-SCOPE PROPOSALS PREPARED; ACCEPTANCE / INSTITUTION / RETENTION GAPS OPEN |
-| Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-13 |
+| Status | BLOCKED — FINAL DESIGN CONSISTENCY REVIEW COMPLETE; OWNER / INSTITUTION / SECURITY / LEGAL / DATA-PREFLIGHT GAPS OPEN |
+| Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-12, AUTH-OPEN-13, AUTH-OPEN-01/14/16 as applicable; AUD-ERD-01/02 |
 | Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; accept the single-ledger audit-scope recommendation; define global legal-hold scope; complete legacy Student preflight and public-reference compatibility. Bounded contact and UUID decisions are already owner-accepted. |
-| Design output | Draft physical PostgreSQL ERD and constraint catalogue in HUD-BE-04.10; global audit-scope/atomicity proposal in HUD-BE-04.11; table/column candidates, composite tenant FKs, partial unique indexes, migration sequence and test obligations |
-| Acceptance evidence | Owner/institution decision records; accepted physical ERD; accepted AUD-ERD-01/02; legacy Student branch-data preflight; PostgreSQL FK/unique/concurrency/audit rollback and scope-authorization tests; reviewed migration/backfill plan |
+| Design output | HUD-BE-04.10 physical PostgreSQL ERD; HUD-BE-04.11/04.12 audit and legal-hold scope; HUD-BE-04.13 Student preflight; HUD-BE-04.14/04.15 admissions source and row-history; HUD-BE-04.16 Membership scope; HUD-BE-04.17 Employee boundary; HUD-BE-04.18 consistency review |
+| Acceptance evidence | Owner/institution/security/legal decisions; accepted physical ERD; accepted AUD-ERD-01/02; read-only legacy Student preflight on disposable PostgreSQL; ERD-T01..T21, AUD-T01..T18, HOLD-T01..T18, IMP-T01..T13, MEM-SCOPE-01..15 and EMP-T01..T15 executed; reviewed migration/backfill plan |
 | Gate | No identity ORM models or Alembic migration before these decisions and ERD are approved |
 | Constraint | Existing SQLite prototype keys are not re-keyed or migrated by this work item |
 
@@ -249,7 +249,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 | RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
 | RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; 38 tests green; no runtime imports or production adapters; see HUD-BE-04.2 | PASS — ACCEPTED AND CLOSED |
 | RG-03 UI and workflow completeness | Accepted screen designs + queue-read contract + approved membership lifecycle/interface | Reviewer screen and membership dialog are proposed; queue read/detail API and membership lifecycle remain unresolved | PARTIAL — NOT PASSED |
-| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/12/13; AUD-ERD-01/02; legacy Student preflight | Bounded AUTH-OPEN-07/13 sub-decisions recorded; physical ERD and single-ledger audit proposals drafted; institution policies, retention/hold scope, legacy preflight and formal review remain outstanding | BLOCKED — draft proposals, not accepted schema |
+| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/12/13; AUTH-OPEN-01/14/16 as applicable; AUD-ERD-01/02; legacy Student preflight | Logical and physical design package cross-reviewed; institution/security/legal decisions, target PostgreSQL preflight, physical-design acceptance and executed PostgreSQL test evidence remain outstanding | BLOCKED — not approved for ORM/DDL/migrations |
 | RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
 | RG-06 Authorization/Gate Attendance integration | Approved RBAC and trusted identity/membership context | Fail-closed, tenant-isolation and privilege-escalation tests pass | BLOCKED |
 | RG-07 Real-data/pilot | RG-03..06 as applicable + operational/privacy gates | Formal pilot readiness and restore/security evidence | BLOCKED |
@@ -543,3 +543,33 @@ The recommendation follows the already accepted staff invitation-only direction 
 The document maps the existing `createStaffInvitation` / `acceptStaffInvitation` contract and HUD-03.6/HUD-03.17 screens. It proposes creating/linking Employee only after verified invitation acceptance and server-side institution/scope validation. It also defines the mandatory invariant that SUSPENDED/ENDED employees cannot retain effective staff authorization, while leaving the actual Membership/session revocation strategy for AUTH-OPEN-01/11/12/14/16 approval.
 
 Employee lifecycle, authority, employee-reference need, rehire/multiple appointment semantics and termination/revocation behavior remain institution/security decisions. EMP-T01..T15 are design test obligations only. No API, HR adapter, role grant, ORM model, migration or database was changed. AUTH-OPEN-11 remains OPEN and RG-04 remains BLOCKED.
+
+
+## 29. RG-04 final design consistency review — 2026-12-14
+
+Added `HUD-BE-04.18-rg04-final-design-consistency-review-v0.1.md`.
+
+The review cross-checked the design package from HUD-BE-04.8 through HUD-BE-04.17 and corrected/confirmed:
+- owner-approved bounded contact/UUID decisions remain consistent across the proposal and canonical deferred-decision register;
+- legacy Organization/Branch/Student primary keys are INTEGER and unchanged;
+- the physical ERD includes the admission row-result table and its Mermaid batch/config/record relationships;
+- row-result composite FKs are backed by candidate source/config/batch keys;
+- Membership scope literals and candidate uniqueness rules match HUD-BE-04.16;
+- Employee remains separate from User/Membership and staff onboarding remains invitation-only;
+- audit PLATFORM/ORGANIZATION/BRANCH scope and scope-aware holds remain proposals, not accepted schema;
+- the public OIU admissions discovery is not treated as permission to scrape or integrate with a portal;
+- every table/action group maps to existing screens/requirements/interfaces/tests where those are accepted; missing APIs/IF IDs and unapproved permissions remain explicit.
+
+The proposed test obligation inventory currently totals 100 proposal-local cases:
+- ERD-T01..T21: 21;
+- AUD-T01..T18: 18;
+- HOLD-T01..T18: 18;
+- IMP-T01..T13: 13;
+- MEM-SCOPE-01..15: 15;
+- EMP-T01..EMP-T15: 15.
+
+None of these 100 proposal-local cases has been executed. They do not replace canonical AC requirements or the existing RG-02 38-test evidence.
+
+**Final verdict: RG-04 BLOCKED — NOT PASSED.** Remaining blockers include institution/registrar/ICTC facts for AUTH-OPEN-10/11; unresolved security/RBAC/session decisions; AUD-ERD-01/02 acceptance; legacy Student preflight evidence; formal physical ERD acceptance; and disposable PostgreSQL integration/constraint/concurrency/atomicity tests.
+
+No production code, OpenAPI, ORM, migration, permission, database, Figma or local SQLite file was changed. This is a documentation-only consistency review.
