@@ -214,7 +214,7 @@ Because email local-part case behavior is not universally identical across provi
 
 ### 5.3 Uniqueness and verification
 
-Recommended uniqueness domain: global across all active Users, not per institution, because one global User account is used across memberships.
+Recommended uniqueness domain: global across all Users, regardless of account state, not per institution, because one global User account is used across memberships. A verified, non-retired contact remains reserved to its owning User until it is explicitly retired through an approved, verified and audited release process; suspending or disabling the User does not release the contact.
 
 - Unique verified canonical phone across active, non-retired phone contacts.
 - Unique verified canonical email across active, non-retired email contacts, subject to approval of the case policy above.
