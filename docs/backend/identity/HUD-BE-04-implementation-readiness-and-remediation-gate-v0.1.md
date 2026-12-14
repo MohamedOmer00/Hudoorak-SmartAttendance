@@ -654,3 +654,14 @@ The proposal recommends:
 - fail-closed RateLimitPolicyPort behavior for authentication/security-sensitive operations.
 
 No numeric thresholds are set because OIU campus/NAT conditions, legitimate peak traffic, provider capacities, operations response and pilot concurrency are not measured yet. RATE-T01..RATE-T20 are proposal-local obligations, not executed. AUTH-OPEN-05 remains OPEN. No adapter, counter store, middleware or route was implemented.
+
+
+## 35. R-05 / AUTH-OPEN-06 Argon2id parameter and benchmark proposal — 2026-12-14
+
+Added `HUD-BE-04.24-auth-open-06-argon2id-parameters-and-benchmark-proposal-v0.1.md`.
+
+The proposal keeps the accepted Argon2id algorithm and defines a benchmark plan for the actual Al-Arda pilot host. It uses the current OWASP 19 MiB / 2 passes / 1 lane profile as the candidate starting point, also measuring a higher-memory profile if the host budget permits. It requires p50/p95/p99 measurements under expected concurrency, container/cgroup memory accounting, bounded concurrent hash operations and AUTH-OPEN-05 throttling before expensive verification.
+
+The document explicitly rejects selecting production parameters from the user's development laptop; the actual pilot host must be benchmarked. It also flags a password-length alignment issue: the accepted SRS minimum is 12 characters, while NIST SP 800-63B-4 distinguishes the minimum for single-factor passwords from passwords used only as part of MFA. The accepted SRS is not silently changed and no NIST AAL conformance is claimed.
+
+ARGON-T01..ARGON-T18 are proposed test/benchmark obligations only. AUTH-OPEN-06 remains OPEN until the actual pilot host and concurrency profile are available and the Security/Operations owners approve the parameters. No password adapter, stored hash, credential model, dependency or runtime configuration was changed.
