@@ -194,3 +194,14 @@ Across the full proposal package the current design-only inventory is **397 prop
 The additional security proposals improve decision-to-component-to-screen/test traceability but do not remove any institutional, security, legal, deployment or data-preflight blocker.
 
 **RG-04 remains BLOCKED — NOT PASSED.** All AUTH-OPEN-01..16 remain OPEN in whole or part. No runtime behavior, physical schema, ORM model, migration, provider, permission or route is authorized by this addendum.
+
+
+## 9. Audit migration compatibility correction — 2026-12-14
+
+A final migration-sequence review found that HUD-BE-04.11's initial temporary `ORGANIZATION` default for `scope_type` was incompatible with legacy Gate Attendance writer rows that include a Branch ID. It could create a row that violates the proposed scope CHECK.
+
+HUD-BE-04.11 now specifies an expand/compatibility/contract sequence: nullable scope_type without a default, backfill existing rows, a temporary BEFORE INSERT trigger that derives only legacy ORGANIZATION/BRANCH scope from the row's existing tenant identifiers, explicit PLATFORM scope for global writes, and trigger removal only after all application writers explicitly set scope_type.
+
+AUD-T06/AUD-T07 were updated to reflect the corrected compatibility behavior. The review inventory count is unchanged because the same 18 AUD-T obligations remain, with clarified assertions.
+
+No production code, ORM, migration, database or tests were changed/executed. AUD-ERD-01 remains a recommendation pending project/security/audit-owner acceptance; RG-04 remains BLOCKED.
