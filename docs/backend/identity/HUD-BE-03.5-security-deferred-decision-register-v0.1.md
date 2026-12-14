@@ -132,8 +132,9 @@ Gate meanings:
 |---|---|
 | Status / importance | OPEN; HIGH. Blocks identity/contact persistence rules (G1) and real account onboarding (G2). |
 | Decision required | Canonical phone format and country handling; email normalization rules; global uniqueness scope; verified/unverified duplicate handling; historical data cleanup; safe collision resolution without account merging. |
-| Options to evaluate | International phone canonicalization (e.g. E.164 where applicable) plus documented email normalization; retain entered display form separately; explicit collision/review flow. No final rule is selected here. |
-| Temporary assumption | No fuzzy/name-based account merge. Student email remains optional; staff/admin email and phone remain verified requirements. Do not treat unverified contact as a login/recovery channel. |
+| Owner-approved sub-decisions (2026-12-14) | Phone canonicalization uses E.164; national-format entry requires an explicitly selected region and the original display value is retained. Hudoorak email login/uniqueness is case-insensitive; retain the entered display form and do not strip plus-tags, remove dots, or collapse provider-specific aliases. Verified, non-retired phone/email ownership is globally unique across all Users, regardless of User account state; account suspension/disablement does not release a contact. |
+| Remaining decision scope | Ownership proof and safe contact-release/recovery procedure; historical collision cleanup; verification transaction and race behavior; selected provider compatibility and operational policy. |
+| Temporary assumption | No fuzzy/name-based account merge. Student email remains optional; staff/admin email and phone remain verified requirements. Do not treat unverified contact as a login/recovery channel. Preserve contact ownership until an explicitly approved, verified and audited retirement/release flow. |
 | Requirements / interfaces | REQ-001, REQ-006..013; IF-AUTH-001, IF-AUTH-006, IF-IDENTITY-001..005, IF-USER-001..002. |
 | OpenAPI operations | `createAuthenticationSession`, `startContactVerification`, `confirmContactVerification`, `claimPreloadedStudentAdmission`, `submitStudentRegistration`, `decideStudentRegistration`, `createStaffInvitation`, `acceptStaffInvitation`, `readMyProfile`, `updateMyProfile`. |
 | Screens / flows | HUD-03.6 sign-in/onboarding/verification; HUD-03.16 profile/contact update; HUD-03.17 user/membership administration. |
@@ -222,8 +223,9 @@ Gate meanings:
 |---|---|
 | Status / importance | OPEN; HIGH. Blocks identity persistence schema freeze and public contract finalization (G0/G1); must be settled before real-data migration (G2). |
 | Decision required | Internal primary-key types; public opaque references; global uniqueness; tenant-scoped uniqueness where needed; migration/compatibility with existing Student/Organization/Branch identifiers; ID exposure and enumeration resistance. |
-| Options to evaluate | UUID/ULID or another opaque identifier strategy with documented indexing and migration behavior. No choice is made here. |
-| Temporary assumption | Stage 2 references remain abstract strings. Do not re-key existing prototype records or expose sequential identifiers as a security boundary. |
+| Owner-approved sub-decision (2026-12-14) | Use UUIDv4 for newly created identity-owned entities and PostgreSQL native UUID columns for their primary keys. Preserve the existing INTEGER primary keys for Organization, Branch and Student; do not re-key prototype or Gate Attendance records. New identity API references use canonical UUID strings where the resource contract is approved. |
+| Remaining decision scope | Opaque public-reference mapping for existing Organization/Branch/Student records; exact API compatibility mapping and migration/backfill approach; final inventory of which identity resources expose UUID references. |
+| Temporary assumption | Use UUIDv4/native PostgreSQL UUID for new identity-owned entities as accepted. Existing Organization/Branch/Student INTEGER keys remain unchanged. UUIDs are identifiers, not authorization tokens; tenant and permission checks remain mandatory. |
 | Requirements / interfaces | REQ-001..003, REQ-007..013, REQ-021..025; all 21 accepted logical interfaces plus proposed IF-MEM-002. |
 | OpenAPI operations | All 34 operations in `hudoorak-identity-v1.openapi.yaml`; every path/body reference containing User, Membership, Student, Invitation, Session, Role or Delegation identifiers. |
 | Screens / flows | HUD-03.6, HUD-03.16, HUD-03.17 and HUD-03.18 wherever identifiers are selected, displayed or submitted. |
@@ -275,6 +277,15 @@ Gate meanings:
 | Ports | SessionStorePort, PasswordHasherPort, MfaVerifierPort, IdentityContextPort, AuditWriterPort, UnitOfWorkPort. |
 | Acceptance / tests | AC-005-A..C, AC-015-A..D, AC-016-A..D; recovery-vs-change distinction, concurrent session use, revocation propagation, current-session behavior, MFA re-challenge and audit tests. |
 | Accountable role / trigger | Security owner accountable; product owner approves user-facing session messaging. Decide before password-change/recovery production implementation and before G2. |
+
+### Owner-approved sub-decisions — 2026-12-14
+
+The owner accepted the following bounded decisions within AUTH-OPEN-07 and AUTH-OPEN-13:
+
+- AUTH-OPEN-07: E.164 phone canonicalization with explicit region selection for national-format input; case-insensitive Hudoorak email login/uniqueness; preserve contact display values and do not collapse plus-tags/dot/provider aliases; globally reserve every verified non-retired contact to one User regardless of account state.
+- AUTH-OPEN-13: UUIDv4/native PostgreSQL UUID for new identity-owned keys; preserve existing Organization/Branch/Student INTEGER primary keys; publish UUID strings for newly approved identity API resources.
+
+These are accepted sub-decisions only. AUTH-OPEN-07 remains OPEN for contact ownership proof/release, historical collision handling and provider/transaction controls. AUTH-OPEN-13 remains OPEN for legacy public-reference mapping and API compatibility. No AUTH-OPEN item is marked RESOLVED by this addendum, and no schema or runtime change is authorized.
 
 ## 4. Cross-workstream release blockers and existing Gate Attendance dependency
 
