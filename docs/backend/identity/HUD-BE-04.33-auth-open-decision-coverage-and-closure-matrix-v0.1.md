@@ -1,0 +1,102 @@
+# HUD-BE-04.33 — AUTH-OPEN Decision Coverage and Closure Matrix
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Workstream | HUD-BE-04 |
+| Version | 0.1 |
+| Status | DESIGN TRACEABILITY / CLOSURE CONTROL — NOT A SECURITY APPROVAL |
+| Branch | feature/hudoorak-identity-domain-model-proposal |
+| Review date | 2026-12-14 |
+| Baselines | HUD-SRS-001 v1.0; HUD-BE-03.1..03.5; HUD-BE-04 readiness gate |
+
+## 1. Purpose
+
+This matrix consolidates every AUTH-OPEN decision, its latest design proposal, existing operation/interface/screen boundary, accountable authority, remaining evidence and implementation gate. Its purpose is to prevent a proposal from being mistaken for an approved security policy or a passing implementation test.
+
+**Status rule:** all 16 AUTH-OPEN decisions remain OPEN unless their canonical decision record is explicitly updated after approval and the required implementation/test evidence is attached. A recommendation, owner acceptance of a bounded sub-decision, green contract CI, or test-only fake does not close the full decision.
+
+## 2. Consolidated AUTH-OPEN status
+
+| Decision | Design coverage / latest proposal | Existing interface and screen boundary | Remaining authority / evidence | Effect while open |
+|---|---|---|---|---|
+| AUTH-OPEN-01 Session lifetime, renewal and revocation | HUD-BE-04.19 — opaque server-side sessions, candidate idle/absolute timeouts, rotation, revocation and single Membership context | createAuthenticationSession, listMySessions, revokeMySession, revokeOtherMySessions; HUD-03.6 / HUD-03.16 | Security approval of lifetime, concurrent sessions, stale-access guarantee, cache/revocation propagation and password/Membership effects; actual host/integration tests | Blocks real session store and all session-bound protected identity behavior |
+| AUTH-OPEN-02 MFA enforcement scope | HUD-BE-04.31 — manager MFA and candidate sensitive-operation catalogue | verifyMfaChallenge and sensitive identity/RBAC/Gate Attendance actions; HUD-03.6 / HUD-03.16 / HUD-03.17 / HUD-03.18 | Security/Product decision on additional categories, exact sensitive operations, enrollment deadlines, exceptions, step-up assurance and break-glass governance | Blocks privileged sessions and sensitive operations until scope is approved |
+| AUTH-OPEN-03 MFA factors and recovery | HUD-BE-04.22 — WebAuthn/passkey preferred; TOTP controlled alternative; single-use recovery codes; supervised lost-factor recovery | verifyMfaChallenge, startMfaEnrollment, verifyMfaEnrollment, removeMyMfaFactor, regenerateMyRecoveryCodes; HUD-03.6 / HUD-03.16 | Factor profile, WebAuthn/RP/origin settings, TOTP parameters, recovery-code format/count, lost-device proof, reset authority and assurance assessment | Blocks real factor enrollment/reset and manager MFA adapter |
+| AUTH-OPEN-04 Contact provider and challenge lifecycle | HUD-BE-04.25 — provider-neutral one-time purpose-bound challenge, keyed verifier, outbox, anti-enumeration | startContactVerification, confirmContactVerification, requestPasswordRecovery, completePasswordRecovery, invitation operations; HUD-03.6 / HUD-03.16 / HUD-03.17 | Product/ICTC/Legal/Security choice of SMS/email provider or institution gateway, Sudan coverage, cost, SLA, data processing, fallback and secret management | Blocks real email/SMS delivery and contact-provider adapter |
+| AUTH-OPEN-05 Rate limits and abuse | HUD-BE-04.23 — layered account/source/purpose buckets, progressive cooldown, shared state, fail closed | Authentication, MFA, recovery, contact, registration and invitation operations; HUD-03.6 / HUD-03.17 | Numeric limits, lockout/unlock policy, pilot traffic/NAT/provider measurements, state-store availability and incident runbook | Blocks real auth/contact provider paths and abuse-control activation |
+| AUTH-OPEN-06 Password hash parameters | HUD-BE-04.24 — Argon2id benchmark plan, bounded concurrency and rehash policy | createAuthenticationSession, changeMyPassword, completePasswordRecovery; HUD-03.6 / HUD-03.16 | Identify actual Al-Arda pilot host; benchmark CPU/RAM/container limits under concurrency; approve costs/rehash strategy; reconcile accepted 12-character SRS policy with chosen assurance model | Blocks real password hash storage and password adapters |
+| AUTH-OPEN-07 Contact normalization/uniqueness | Bounded owner-approved rules recorded in canonical register; HUD-BE-04.29 — contact release, collisions, recycled numbers and recovery | start/confirm contact verification, updateMyProfile, preloaded Student claim; HUD-03.6 / HUD-03.16 | Approve proof of release, lost-old-channel recovery, historical collision cleanup, recycled-number retention/tombstone and transactional uniqueness tests | Blocks final contact persistence/unique-index policy and real linking |
+| AUTH-OPEN-08 Staff invitation lifecycle | HUD-BE-04.26 — recipient-bound one-time token, candidate 7-day expiry, resend rotation, revocation and inviter revalidation | createStaffInvitation, acceptStaffInvitation; HUD-03.17 / HUD-03.6 | Approve expiry, resend/cooldown counts, cancellation authority, role-request semantics, invitation-delivery provider and acceptance authority | Blocks real invitation-token service and staff activation |
+| AUTH-OPEN-09 Student reviewer workflow | HUD-BE-04.4/.5/.6/.7 and HUD-03-23 — action traceability, reviewer authority and GET read-contract proposals; owner accepted desktop RTL designs only | decideStudentRegistration / IF-IDENTITY-003; candidate queue/detail reads; HUD-03.6 and reviewer proposal | Institution appoints reviewer authority; formal reviewer grant governance, self-review/conflict rules; approve read operations/IFs; complete responsive/LTR/accessibility and E2E evidence | Blocks operational self-registration review and student pilot activation |
+| AUTH-OPEN-10 Admission eligibility and identity collision | HUD-BE-04.8/.10/.14/.15 — source model, OIU public source discovery, row-history design and conflict quarantine | claimPreloadedStudentAdmission, submitStudentRegistration, decideStudentRegistration; source-management frame proposal | OIU Registrar/Admissions and ICTC confirm authoritative source, API/export, stable external key, eligible statuses, field allowlist, ownership proof, precedence, correction/transfer and exception authority | Blocks real admission imports, identity reconciliation and Student linking |
+| AUTH-OPEN-11 Employee domain record | HUD-BE-04.8/.9/.10/.17 — minimal institution-scoped Employee; invitation-only; no HR integration recommended | createStaffInvitation, acceptStaffInvitation, membership reads; HUD-03.17 / HUD-03.6 | Institution HR/Registrar confirms employment authority, employee-reference need, state transitions, rehire/multiple appointments, retention and termination-to-access revocation | Blocks final Employee schema constraints and real staff onboarding |
+| AUTH-OPEN-12 RBAC and delegation | HUD-BE-04.16/.27 — Membership-bound RBAC, no permission union, scope/approval ceilings and bounded delegation | IF-RBAC-001..004; list/assign role, delegation list/request/decide/revoke; HUD-03.18 / HUD-03.17 | Security/Product/Institution approve permission catalogue and canonical keys, role mappings, platform/institution/branch boundaries, grant/approval process, delegation list/expiry, revalidation and separation of duties | Blocks all effective grants, protected identity routes and Gate Attendance admin resolver |
+| AUTH-OPEN-13 Identifier strategy | Owner-approved UUIDv4/native PostgreSQL UUID for new identity keys; HUD-BE-04.30 — additive legacy public-reference mapping | Identity APIs and legacy Organization/Branch/Student references; HUD-03.6 / HUD-03.16 / HUD-03.17 | Backend/database acceptance of public_reference columns, API UUID exposure inventory, additive backfill and Gate Attendance compatibility tests | Blocks final public API identifier freeze and legacy resource mapping |
+| AUTH-OPEN-14 Cookie/CSRF/origin/proxy trust | HUD-BE-04.20 — same-origin React/API through Nginx, host-only secure cookie, synchronizer CSRF, exact origin and proxy trust | Cookie-authenticated mutations; HUD-03.6 / HUD-03.16 | Security/Deployment approves cookie name/flags, CSRF bootstrap/rotation contract detail, trusted hostname/origins, TLS/HSTS, Nginx proxy chain and direct-ingress controls | Blocks browser session and state-changing cookie-authenticated operations |
+| AUTH-OPEN-15 Account linking/contact notifications | HUD-BE-04.28 — authenticated contact change, old/new notification, exact Student record proof and no auto-merge | updateMyProfile, contact verification, claimPreloadedStudentAdmission; HUD-03.6 / HUD-03.16 | Product/Security/Registrar approve old-channel notification sequence, lost-channel proof, collision support, contact-change cooldown and notification failure response | Blocks real contact replacement, account linking and supervised collision resolution |
+| AUTH-OPEN-16 Password-change session effects | HUD-BE-04.21 — authenticated change revokes other sessions/rotates current; recovery revokes all/fresh sign-in | changeMyPassword, requestPasswordRecovery, completePasswordRecovery and session APIs; HUD-03.6 / HUD-03.16 | Security/Owner accepts current-session retention vs revocation, recovery invalidation, notification and concurrent credential/session transaction tests | Blocks real password-change/recovery session behavior |
+
+## 3. Additional physical and operational blockers
+
+| Blocker | Supporting artifact | Required closure evidence |
+|---|---|---|
+| AUD-ERD-01 global audit scope | HUD-BE-04.11 | Security/Audit/Owner accept PLATFORM/ORGANIZATION/BRANCH single-ledger scope and same-transaction design |
+| AUD-ERD-02 global legal hold | HUD-BE-04.12 | Legal/Privacy/Security approve platform/organization hold authority, permitted records, retention and purge behavior |
+| Student legacy integrity | HUD-BE-04.13 | Read-only preflight from a disposable PostgreSQL 18 database: Student↔Organization, branch mismatch, dangling branch, NULL branch distribution and constraint inventory |
+| Admissions integration | HUD-BE-04.14/.15 | Written OIU ICTC/Registrar source authority and supported API/export plus field/status mapping and import tests |
+| Physical ERD | HUD-BE-04.10/.18 | Formal schema/constraint/audit/retention/migration review and PostgreSQL tests |
+| Gate Attendance Identity adapter | HUD-BE-04.32 | AUTH-OPEN-12, session/MFA gates and GATE-AUTH-T01..T21 pass before any admin resolver is wired |
+| Pilot host Argon2 benchmark | HUD-BE-04.24 | Actual Al-Arda host class and container limits identified; benchmark and capacity evidence |
+| Figma RG-03 | HUD-BE-04.7 and HUD-03-23 | Responsive, LTR, content consistency, screenshot and accessibility verification when Figma tooling is available |
+
+## 4. Proposal-local test inventory
+
+The design package specifies the following proposal-local test families:
+
+| Test family | Count | Execution status |
+|---|---:|---|
+| ERD-T01..T21 | 21 | Specified; not executed |
+| AUD-T01..T18 | 18 | Specified; not executed |
+| HOLD-T01..T18 | 18 | Specified; not executed |
+| IMP-T01..IMP-T13 | 13 | Specified; not executed |
+| MEM-SCOPE-01..15 | 15 | Specified; not executed |
+| EMP-T01..EMP-T15 | 15 | Specified; not executed |
+| SES-T01..SES-T22 | 22 | Specified; not executed |
+| WEBSEC-T01..T20 | 20 | Specified; not executed |
+| PWD-T01..PWD-T20 | 20 | Specified; not executed |
+| MFA-T01..MFA-T22 | 22 | Specified; not executed |
+| RATE-T01..RATE-T20 | 20 | Specified; not executed |
+| ARGON-T01..ARGON-T18 | 18 | Specified; benchmark not run |
+| CONTACT-T01..CONTACT-T24 | 24 | Specified; not executed |
+| INV-T01..INV-T20 | 20 | Specified; not executed |
+| RBAC-T01..RBAC-T34 | 34 | Specified; not executed |
+| LINK-T01..LINK-T22 | 22 | Specified; not executed |
+| CONTACT-REL-T01..T18 | 18 | Specified; not executed |
+| MFA-SCOPE-T01..T18 | 18 | Specified; not executed |
+| GATE-AUTH-T01..T21 | 21 | Specified; not executed |
+| IDREF-T01..IDREF-T18 | 18 | Specified; not executed |
+| **Total** | **397** | **Design obligations only; no execution evidence** |
+
+These IDs are proposal-local and do not replace canonical SRS acceptance criteria or test-case IDs. The existing RG-02 38-test success is separate isolated scaffolding evidence and does not execute any of the 397 proposal-local cases.
+
+## 5. Mandatory closure rules
+
+A decision can only move from OPEN to RESOLVED after:
+1. The accountable authority's decision is recorded in the canonical security register.
+2. Affected requirements and existing IF identifiers are updated without renumbering.
+3. The screen/action/interface/test/security traceability is updated.
+4. The approved API contract is changed only where required and strict CI is green on the exact commit.
+5. The real adapter/schema/route is implemented under its component gate.
+6. Relevant unit, integration, negative, tenant-isolation, abuse and audit-failure tests pass.
+7. The exact PR commit is reviewed and release/merge is separately authorized.
+
+A public source page, Figma visual acceptance, design proposal, test-only fake or documentation commit does not meet this closure threshold.
+
+## 6. Current overall verdict
+
+**AUTH-OPEN DECISION COVERAGE IS DOCUMENTED; ALL 16 SECURITY DECISIONS REMAIN OPEN IN WHOLE OR IN PART. RG-04 / RG-05 / RG-06 ARE NOT PASSED.**
+
+The project now has a proposal or explicit institutional-evidence checklist for each of the 16 deferred decisions, but several decisions cannot be closed by engineering alone. Required external authorities include OIU ICTC, Admissions/Registrar, HR/Registrar, Security, Product, Legal/Privacy and Deployment/Operations.
+
+No canonical security decision is marked RESOLVED by this coverage matrix. No new role, permission, API, model, migration, provider, credential or runtime behavior is authorized.
