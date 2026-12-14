@@ -676,3 +676,22 @@ The proposal preserves the accepted contact policy: students require verified ph
 It recommends a provider-neutral ContactVerificationPort; challenge binding to exact purpose/User/Contact; one-time cryptographically generated codes; keyed verifiers rather than raw code or plain hash storage; resend invalidation; anti-enumeration responses; rate limits under AUTH-OPEN-05; and transactional outbox delivery so provider calls do not hold database transactions open. An 8-digit code and 10-minute TTL are candidate product defaults only; attempts/resend/cooldown are left to approved security policy.
 
 No SMS/email vendor or OIU gateway is selected. Provider capability, Sudan reachability, deliverability, cost, privacy terms, service level and fallback require Product/ICTC/Security/Legal confirmation. CONTACT-T01..T24 are proposal-local test obligations only. AUTH-OPEN-04 remains OPEN; no provider integration, credentials, challenge table, adapter or route was implemented.
+
+
+## 37. R-06 / AUTH-OPEN-08 staff invitation lifecycle proposal — 2026-12-14
+
+Added `HUD-BE-04.26-auth-open-08-staff-invitation-lifecycle-proposal-v0.1.md`.
+
+The recommendation is:
+- invitations are recipient-bound, one-time, high-entropy and expiring; only a verifier is stored;
+- existing User invitations bind to immutable User identity; new User invitations bind to the intended canonical contact and require that same contact to be verified;
+- resend rotates the token and invalidates the prior version; provider retries for one issuance do not create a second token;
+- cancellation revokes immediately; expiry, revoked, superseded or accepted invitations cannot be reused;
+- inviter authority and scope are revalidated at creation, resend and acceptance;
+- requested role is not an effective permission; RBAC remains governed by AUTH-OPEN-12;
+- acceptance creates Employee/Membership only after staff contact verification, identity proof, current authority and atomic audit checks;
+- provider delivery uses the approved outbox and never logs the invitation secret.
+
+A 7-calendar-day expiry is proposed as a candidate pilot default, not approved. Numeric resend/cooldown values remain AUTH-OPEN-05. The current OpenAPI contract may need reviewed extensions if resend/cancellation are not represented; no new operationId or IF ID is invented here.
+
+INV-T01..INV-T20 are proposal-local tests only. AUTH-OPEN-08 remains OPEN; no token service, provider, Employee activation, route, permission or schema was implemented.
