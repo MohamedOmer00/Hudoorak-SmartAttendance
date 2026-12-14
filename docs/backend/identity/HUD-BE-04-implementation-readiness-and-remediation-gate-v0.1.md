@@ -606,3 +606,16 @@ The recommendation follows the approved single responsive React application and 
 - keep login-CSRF protection and the CSRF token bootstrap/rotation response as explicit contract details requiring review.
 
 The design recommendation is informed by current OWASP CSRF/session/TLS Cheat Sheets. No new endpoint, cookie, middleware, CORS rule or proxy configuration was implemented. WEBSEC-T01..T20 are proposal-local tests, not executed. AUTH-OPEN-14 remains OPEN pending Security and Deployment approval.
+
+
+## 32. R-05 / AUTH-OPEN-16 password change and recovery session effects — 2026-12-14
+
+Added `HUD-BE-04.21-auth-open-16-password-change-and-recovery-session-effects-proposal-v0.1.md`.
+
+The recommendation distinguishes authenticated password change from public account recovery:
+- authenticated password change: revoke all other sessions, rotate the current session and CSRF token, and commit the credential version/session/audit state atomically;
+- password recovery: revoke all sessions, consume the recovery proof, update credential version, and require a fresh sign-in rather than preserving the recovery browser's session;
+- administrator/support cannot view or choose a User's password;
+- MFA factor lifecycle remains AUTH-OPEN-03; throttling remains AUTH-OPEN-05; Argon2id cost remains AUTH-OPEN-06; cookie/CSRF remains AUTH-OPEN-14.
+
+The proposal links existing `changeMyPassword`, `requestPasswordRecovery`, `completePasswordRecovery` and session operations. PWD-T01..PWD-T20 are design obligations only, not executed. AUTH-OPEN-16 remains OPEN pending security/owner approval and implementation evidence.
