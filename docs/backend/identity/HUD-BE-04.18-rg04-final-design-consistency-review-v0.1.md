@@ -142,3 +142,55 @@ RG-03 remains PARTIAL independently and will resume Figma responsive/LTR/accessi
 **FINAL DESIGN CONSISTENCY REVIEW COMPLETE — RG-04 REMAINS BLOCKED.**
 
 This document confirms that the proposal package is cross-linked and internally reviewed to the extent possible from the repository and public institutional information. It does not constitute approval of unresolved policies, passing runtime tests, or implementation readiness.
+
+
+## 8. Subsequent R-05/R-06/R-07 proposal package consistency addendum — 2026-12-14
+
+The original Sections 1–7 reviewed the RG-04 data/audit/admission/Membership/Employee package through HUD-BE-04.17. The following additional security and integration proposals were added afterwards and cross-linked in the canonical decision register and readiness gate:
+
+| Added proposal | Decision / integration coverage | Consistency conclusion |
+|---|---|---|
+| HUD-BE-04.19 | AUTH-OPEN-01 session lifetime/revocation | Does not authorize session tables or runtime |
+| HUD-BE-04.20 | AUTH-OPEN-14 cookie/CSRF/origin/proxy trust | Same-origin + Nginx recommendation; no middleware/config |
+| HUD-BE-04.21 | AUTH-OPEN-16 password change/recovery session effects | Preserves distinct authenticated-change vs recovery semantics |
+| HUD-BE-04.22 | AUTH-OPEN-03 MFA factors/recovery | WebAuthn/TOTP candidate policy; no factor store |
+| HUD-BE-04.23 | AUTH-OPEN-05 abuse/rate limits | No numeric threshold or rate-limit adapter selected |
+| HUD-BE-04.24 | AUTH-OPEN-06 Argon2id benchmark | No production cost profile selected; requires actual pilot host |
+| HUD-BE-04.25 | AUTH-OPEN-04 contact challenge provider | Provider-neutral, purpose-bound challenge; no provider selected |
+| HUD-BE-04.26 | AUTH-OPEN-08 invitation lifecycle | Token rotation/expiry/revocation proposal; no invitation runtime |
+| HUD-BE-04.27 | AUTH-OPEN-12 RBAC and delegation | No canonical permission key or effective role map created |
+| HUD-BE-04.28 | AUTH-OPEN-15 account linking/contact notifications | No automatic User merge or contact transfer |
+| HUD-BE-04.29 | AUTH-OPEN-07 release/collision/recovery | Preserves global contact ownership until safe release |
+| HUD-BE-04.30 | AUTH-OPEN-13 legacy public reference mapping | Additive public UUID recommendation; INTEGER keys and old API remain unchanged |
+| HUD-BE-04.31 | AUTH-OPEN-02 MFA enforcement scope | Operation-risk catalogue proposal; no permission flags or enforcement code |
+| HUD-BE-04.32 | AUTH-OPEN-12 Gate Attendance authorizer integration | Reuses existing fail-closed principal boundary; device identity remains separate |
+
+### 8.1 Updated test obligation inventory
+
+The original RG-04 design package contained 100 proposal-local tests (ERD/AUD/HOLD/IMP/Membership/Employee). The subsequent proposals add 297 proposal-local obligations:
+
+| Test family | Count | Status |
+|---|---:|---|
+| SES-T01..SES-T22 | 22 | Specified, not executed |
+| WEBSEC-T01..T20 | 20 | Specified, not executed |
+| PWD-T01..PWD-T20 | 20 | Specified, not executed |
+| MFA-T01..MFA-T22 | 22 | Specified, not executed |
+| RATE-T01..RATE-T20 | 20 | Specified, not executed |
+| ARGON-T01..ARGON-T18 | 18 | Specified; benchmark not run |
+| CONTACT-T01..CONTACT-T24 | 24 | Specified, not executed |
+| INV-T01..INV-T20 | 20 | Specified, not executed |
+| RBAC-T01..RBAC-T34 | 34 | Specified, not executed |
+| LINK-T01..LINK-T22 | 22 | Specified, not executed |
+| CONTACT-REL-T01..T18 | 18 | Specified, not executed |
+| MFA-SCOPE-T01..T18 | 18 | Specified, not executed |
+| GATE-AUTH-T01..T21 | 21 | Specified, not executed |
+| IDREF-T01..IDREF-T18 | 18 | Specified, not executed |
+| **Additional total** | **297** | **Not executed** |
+
+Across the full proposal package the current design-only inventory is **397 proposal-local test obligations**. These do not replace canonical SRS AC/test IDs. The RG-02 38-test pass remains separate and does not execute these proposal cases.
+
+### 8.2 Updated verdict
+
+The additional security proposals improve decision-to-component-to-screen/test traceability but do not remove any institutional, security, legal, deployment or data-preflight blocker.
+
+**RG-04 remains BLOCKED — NOT PASSED.** All AUTH-OPEN-01..16 remain OPEN in whole or part. No runtime behavior, physical schema, ORM model, migration, provider, permission or route is authorized by this addendum.
