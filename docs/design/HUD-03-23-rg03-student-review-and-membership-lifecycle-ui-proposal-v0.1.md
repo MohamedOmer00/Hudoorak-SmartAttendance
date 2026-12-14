@@ -191,3 +191,13 @@ The actual academic-system vendor/protocol, per-field authoritative source, elig
 A candidate source-management/settings screen has been added to Figma at node `86:1882` (Admission Data Sources — Institution Admin / RTL). It remains proposed pending owner review, English LTR review and mapping through screen → action → interface → requirements → security decisions → tests. The proposed SRC-01..SRC-08 obligations in HUD-BE-04.3 are not executed tests or canonical test IDs.
 
 No accepted OpenAPI operation, production code, database schema, migration, source connector or permission grant is introduced by this addendum. RG-03 remains PARTIAL.
+
+
+## 9. RG-03 reviewer-screen action traceability — 2026-12-14
+
+The first RG-03 execution task produced the focused traceability record:
+`docs/backend/identity/HUD-BE-04.4-rg03-student-review-screen-action-traceability-v0.1.md`.
+
+It maps the reviewer screen's access, queue, search/filter, pagination, detail, approve/reject, rejection-reason, audit and UI-state actions to existing canonical requirements, the one existing decision operation, AUTH-OPEN security dependencies and UI-RVW-01..09 obligations. It explicitly identifies the missing queue/detail read contract and the admission-record-resolution dependency under AUTH-OPEN-10.
+
+No new canonical IF identifier, operationId, route, permission key, API operation, production code, schema or migration was created. UI-RVW tests remain planned obligations and were not executed. Reviewer authority remains fail closed. RG-03 remains PARTIAL.
