@@ -934,3 +934,12 @@ The draft establishes the permission dimensions and a reviewable role-family mat
 It also defines the candidate security schema entities (permission definitions, versioned role templates, template permissions, Membership-bound assignments, approvals and bounded delegations). Platform assignments remain separate from institution Memberships. No canonical permission catalogue, role-to-permission grant, RLS policy or runtime authorizer is activated. AUTH-OPEN-12 remains OPEN until Security, Product and institution authorities approve the exact catalogue and assignment governance.
 
 **Current boundary:** input mapping, PostgreSQL role/RLS architecture, permission taxonomy and two read-only preflight scripts are prepared in documentation/scripts. Neither script was executed because no authorized disposable PostgreSQL 18 target was supplied or available. No PostgreSQL server role, schema, table, policy, migration or effective permission was created or changed. The 397 proposal-local test obligations remain specified / not executed; RG-04 through RG-08 remain gated by their existing dependencies.
+
+
+## 58. PostgreSQL 18 privilege and RLS inventory script prepared — 2026-12-14
+
+Added `scripts/preflight/pg18_security_acl_rls_preflight.sql` and cross-linked it from HUD-DB-02.
+
+The script is read-only and inventories existing database/role attributes, role memberships, database/schema/table ACLs and ownership, RLS enabled/forced flags and policies, default privileges, SECURITY DEFINER function configuration/ACLs, and role/database search_path settings. It requires PostgreSQL 18.x, checks REPEATABLE READ READ ONLY / transaction_read_only=on, performs catalog SELECTs, and rolls back.
+
+The script was source-reviewed and corrected to inspect PUBLIC grants through ACL grantee OID 0 rather than treating PUBLIC as a LOGIN role. It has **not** been executed; no local psql/PostgreSQL client is available in the assistant execution environment. This does not establish whether psql exists on the user's Windows device. The target must be an approved disposable PostgreSQL 18.x database or a separately authorized read-only audit target. No role, grant, RLS policy, schema, data or migration was changed.
