@@ -29,11 +29,11 @@ Figma node: `82:1803`
 The screen contains:
 - Institution-admin application shell and a proposed “طلبات التسجيل” navigation destination.
 - A visible warning that the reviewer authority and RBAC matrix must be approved before enabling the page or its actions.
-- Illustrative KPI cards only; the counts are labelled as explanatory/sample values and are not real student data.
-- Search by request number or student name, request status filter, and optional department/program filter.
+- Static context cards identify institution scope, pending-only queue state and oldest-first ordering. They are explanatory context, not live KPI counts or historical status totals.
+- Search by opaque request reference or applicant display name only. The reviewer queue is pending-only; status-history and department/program filters are not part of this screen.
 - A pending-request queue with clearly synthetic `REG-DEMO-*` identifiers.
-- Selected-request details with masked student identifier and contact information.
-- Approve and reject actions. Rejection requires a reason; approval requires resolution of User ownership and an eligible student record.
+- Selected-request details show applicant display name, masked contact state and whether an admission reference was supplied. The raw student/admission reference and department/program data are not displayed.
+- Approve/reject controls and the rejection-reason field are visually disabled in this proposal until reviewer authority and admission-source resolution are approved. Rejection requires a reason; approval requires User ownership and eligible student-record resolution.
 - A footer note listing loading, empty, denied, expired-session, conflict, and offline states that must be implemented and tested.
 
 ### 2.1 Traceability and API boundary
@@ -201,3 +201,35 @@ The first RG-03 execution task produced the focused traceability record:
 It maps the reviewer screen's access, queue, search/filter, pagination, detail, approve/reject, rejection-reason, audit and UI-state actions to existing canonical requirements, the one existing decision operation, AUTH-OPEN security dependencies and UI-RVW-01..09 obligations. It explicitly identifies the missing queue/detail read contract and the admission-record-resolution dependency under AUTH-OPEN-10.
 
 No new canonical IF identifier, operationId, route, permission key, API operation, production code, schema or migration was created. UI-RVW tests remain planned obligations and were not executed. Reviewer authority remains fail closed. RG-03 remains PARTIAL.
+
+
+## 10. Reviewer screen alignment with read API proposal — 2026-12-14
+
+The reviewer frame `82:1803` on Components & Screens page `10:14` was structurally updated against `HUD-BE-04.6`:
+
+- The header and role context now say “مسؤول مراجعة (مقترح)” rather than implying the Institution Admin role itself grants reviewer authority.
+- The previous pending/approved/rejected KPI count cards were replaced with static context messages for institution scope, pending-only queue state and oldest-first ordering. They no longer imply historical counters or an aggregate-count API.
+- The search hint now maps only to the opaque request reference or applicant display name.
+- The interactive-looking status and department/program input instances were removed (old nodes `82:1929` and `82:1938`). They were replaced with non-filter context labels and badges: pending-only and current institution scope.
+- The queue name column no longer includes department/program data. The four synthetic sample rows are arranged oldest-first with a stable ascending request-reference order for equal dates.
+- Detail fields no longer display a student/admission reference value or department/program. They show a supplied-but-unverified admission-reference indicator, masked phone/verification state, and non-verified/unavailable email state.
+- Approve/reject controls and rejection reason are visibly dimmed and labelled as non-operational pending AUTH-OPEN approvals and AUTH-OPEN-10 admission resolution.
+- The footer test-state summary includes empty, denied, not-found, conflict, validation, rate-limit, expired-session, offline and service-error cases.
+
+### 10.1 Structural verification evidence
+
+A Figma read-back after the structural edits confirmed:
+- frame `82:1803` exists and remains 1440×960;
+- 107 descendants were present after the update;
+- old status and department filter instances no longer resolve;
+- new context badges/text nodes exist at the recorded positions;
+- no visible text matches the previous historical KPI, status filter, department/program or student-number wording;
+- decision controls retain reduced opacity (0.42); rejection field reduced opacity (0.55).
+
+### 10.2 Remaining visual and consistency corrections
+
+The alignment is **not visually closed**. The Figma MCP call quota was reached before the post-edit screenshot could be inspected. Read-back identified one content consistency defect to correct: the selected detail heading still says `REG-DEMO-003`, while the first selected/oldest queue row is `REG-DEMO-001`. The three static context-card layer names also retain old KPI-oriented names even though their visible content was changed.
+
+The next Figma edit must change the selected-detail reference to `REG-DEMO-001`, rename the three card layers to static context names, verify the context badge text is not clipped, and inspect one full-frame post-fix screenshot. The screen also still requires English LTR review and responsive variants/reviews at 390×844 and 834×1194 under HUD-ADR-UI-001.
+
+These are design defects/verification gaps, not API behavior. No UI automation, accessibility, browser, API or runtime tests were executed. The screen remains a proposal and its controls must not be connected to live endpoints.
