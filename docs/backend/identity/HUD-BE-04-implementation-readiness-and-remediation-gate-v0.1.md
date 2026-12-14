@@ -836,3 +836,10 @@ The consistency pass confirms that:
 The original 100 RG-04 physical/audit/import/Membership/Employee proposal tests plus 297 later R-05/R-06/R-07 proposal tests produce **397 total proposal-local obligations**. None has been executed. The existing RG-02 38-test result is separate scaffolding evidence.
 
 No AUTH-OPEN decision was closed by this review. RG-04/RG-05/RG-06 remain blocked until the named security/institution/legal/deployment authorities and PostgreSQL test/preflight evidence are available. No code, schema, migration, API or runtime behavior was changed.
+
+
+## 22. AUD-ERD-01 migration compatibility correction — 2026-12-14
+
+The audit-scope proposal HUD-BE-04.11 was corrected after identifying that a temporary `ORGANIZATION` default would conflict with legacy Gate Attendance inserts that include `branch_id`. The proposed migration now uses a nullable expansion, existing-row backfill, a temporary BEFORE INSERT trigger that derives only legacy ORGANIZATION/BRANCH scope, explicit PLATFORM scope for global writes, and trigger removal after all application writers are updated.
+
+The AUD-T06/AUD-T07 compatibility assertions were updated. This is documentation-only; no migration, ORM, database or executable test was changed/run. AUD-ERD-01 remains pending owner/security/audit approval and RG-04 remains BLOCKED.
