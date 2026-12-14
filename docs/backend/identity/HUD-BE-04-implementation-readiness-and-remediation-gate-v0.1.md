@@ -153,11 +153,11 @@ After the owner accepts HUD-BE-04 and RG-01 is green, the following limited work
 | Field | Value |
 |---|---|
 | Priority | P0 — persistence foundation |
-| Status | BLOCKED — PHYSICAL ERD DRAFT PREPARED; OWNER/INSTITUTION / AUDIT GAPS OPEN |
+| Status | BLOCKED — PHYSICAL ERD + GLOBAL AUDIT-SCOPE PROPOSALS PREPARED; ACCEPTANCE / INSTITUTION / RETENTION GAPS OPEN |
 | Related decisions | AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11, AUTH-OPEN-13 |
-| Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; approve global audit scope and public-reference compatibility. Bounded contact and UUID decisions are already owner-accepted. |
-| Design output | Draft physical PostgreSQL ERD and constraint catalogue in HUD-BE-04.10, including table/column candidates, composite tenant FKs, partial unique indexes, audit boundary, migration sequence and ERD-T01..T21 obligations |
-| Acceptance evidence | Owner/institution decision records; accepted physical ERD; global/platform audit-scope decision; legacy Student branch-data preflight; PostgreSQL FK/unique/concurrency/audit rollback tests; reviewed migration/backfill plan |
+| Work | Finish contact release/recovery and collision policy; obtain institution-owned admission source/status/ownership and Employee lifecycle decisions; finalize Membership overlap/authorization dependencies; accept the single-ledger audit-scope recommendation; define global legal-hold scope; complete legacy Student preflight and public-reference compatibility. Bounded contact and UUID decisions are already owner-accepted. |
+| Design output | Draft physical PostgreSQL ERD and constraint catalogue in HUD-BE-04.10; global audit-scope/atomicity proposal in HUD-BE-04.11; table/column candidates, composite tenant FKs, partial unique indexes, migration sequence and test obligations |
+| Acceptance evidence | Owner/institution decision records; accepted physical ERD; accepted AUD-ERD-01/02; legacy Student branch-data preflight; PostgreSQL FK/unique/concurrency/audit rollback and scope-authorization tests; reviewed migration/backfill plan |
 | Gate | No identity ORM models or Alembic migration before these decisions and ERD are approved |
 | Constraint | Existing SQLite prototype keys are not re-keyed or migrated by this work item |
 
@@ -249,7 +249,7 @@ Each numbered step has a separate evidence record. Green unit tests do not autom
 | RG-01 Contract CI | Accepted OpenAPI YAML and versioned checker | Strict checker and OpenAPI 3.1 validator passed in run #16; subsequent commit was documentation-only | PASS |
 | RG-02 Safe test scaffolding | RG-01 pass; HUD-BE-04 accepted | Domain/ports/fakes remain isolated; 38 tests green; no runtime imports or production adapters; see HUD-BE-04.2 | PASS — ACCEPTED AND CLOSED |
 | RG-03 UI and workflow completeness | Accepted screen designs + queue-read contract + approved membership lifecycle/interface | Reviewer screen and membership dialog are proposed; queue read/detail API and membership lifecycle remain unresolved | PARTIAL — NOT PASSED |
-| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/13 + AUTH-OPEN-12 where Membership semantics apply; AUD-ERD-01 | Owner-approved sub-decisions recorded; physical ERD/constraint proposal drafted; institution policies, audit scope, legacy preflight and final review remain outstanding | BLOCKED — draft proposal, not accepted schema |
+| RG-04 Identity data/persistence design | AUTH-OPEN-07/10/11/12/13; AUD-ERD-01/02; legacy Student preflight | Bounded AUTH-OPEN-07/13 sub-decisions recorded; physical ERD and single-ledger audit proposals drafted; institution policies, retention/hold scope, legacy preflight and formal review remain outstanding | BLOCKED — draft proposals, not accepted schema |
 | RG-05 Component-specific real adapters | Relevant AUTH-OPEN decisions approved | Implementation review, security tests and failure behavior pass | BLOCKED |
 | RG-06 Authorization/Gate Attendance integration | Approved RBAC and trusted identity/membership context | Fail-closed, tenant-isolation and privilege-escalation tests pass | BLOCKED |
 | RG-07 Real-data/pilot | RG-03..06 as applicable + operational/privacy gates | Formal pilot readiness and restore/security evidence | BLOCKED |
@@ -435,3 +435,14 @@ The matrix explicitly preserves these gaps:
 Every physical table group is now linked to its current workflow/screen boundary, existing requirement/interface identifiers where known, and required executed test families. Proposal-local ERD/SRC test IDs are not treated as canonical acceptance criteria and have not been executed.
 
 No runtime code, OpenAPI, models, migrations, database or UI was changed. RG-04 remains BLOCKED.
+
+
+## 22. RG-04 global audit scope and atomicity proposal — 2026-12-14
+
+Added `HUD-BE-04.11-rg04-global-audit-scope-and-atomicity-proposal-v0.1.md` after inspecting the existing Gate Attendance audit model, writers, migration, test cases and branch-scoped RetentionHold implementation.
+
+Engineering recommendation: retain one authoritative `audit.audit_events` table in the same PostgreSQL database and transaction as business state, adding explicit `scope_type` values PLATFORM / ORGANIZATION / BRANCH and permitting nullable organization_id only for valid PLATFORM rows. A CHECK constraint must enforce the exact field/scope combination. Existing attendance writers remain Organization/Branch scoped; global User/contact events use PLATFORM scope; no sentinel Organization is permitted.
+
+The proposal includes the three options considered, backward-compatible migration sequence, actor attribution, read isolation requirements, current writer impact map, AUD-T01..T18 obligations and screen/interface/test traceability. It also identifies AUD-ERD-02: the existing RetentionHold model/API requires branch scope and cannot hold global or organization-level audit events; a separate scope-aware legal-hold design and authority are required.
+
+This is a recommendation, not an accepted schema or migration. AUD-ERD-01 remains pending Security/Audit and owner acceptance; AUD-ERD-02 remains OPEN. AUTH-OPEN-12 blocks platform audit read authorization. RG-04 remains BLOCKED. No code, ORM, DDL, migration, API, permission, database, local SQLite or Figma artifact was changed. No tests were executed for this documentation-only task.
