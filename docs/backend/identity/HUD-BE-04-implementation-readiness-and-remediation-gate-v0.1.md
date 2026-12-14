@@ -838,14 +838,14 @@ The original 100 RG-04 physical/audit/import/Membership/Employee proposal tests 
 No AUTH-OPEN decision was closed by this review. RG-04/RG-05/RG-06 remain blocked until the named security/institution/legal/deployment authorities and PostgreSQL test/preflight evidence are available. No code, schema, migration, API or runtime behavior was changed.
 
 
-## 22. AUD-ERD-01 migration compatibility correction — 2026-12-14
+## 48. AUD-ERD-01 migration compatibility correction — 2026-12-14
 
 The audit-scope proposal HUD-BE-04.11 was corrected after identifying that a temporary `ORGANIZATION` default would conflict with legacy Gate Attendance inserts that include `branch_id`. The proposed migration now uses a nullable expansion, existing-row backfill, a temporary BEFORE INSERT trigger that derives only legacy ORGANIZATION/BRANCH scope, explicit PLATFORM scope for global writes, and trigger removal after all application writers are updated.
 
 The AUD-T06/AUD-T07 compatibility assertions were updated. This is documentation-only; no migration, ORM, database or executable test was changed/run. AUD-ERD-01 remains pending owner/security/audit approval and RG-04 remains BLOCKED.
 
 
-## 23. RG-04 audit migration and institutional discovery refinements — 2026-12-14
+## 49. RG-04 audit migration and institutional discovery refinements — 2026-12-14
 
 Follow-up review corrected the AUD-ERD-01 audit expansion plan: the prior temporary ORGANIZATION default could conflict with Branch-scoped legacy Gate Attendance audit inserts. HUD-BE-04.11 now specifies a nullable expand, existing-row backfill, temporary trigger that derives only legacy ORGANIZATION/BRANCH scope, explicit PLATFORM scope for global writes, and removal after writer rollout. AUD-T06/T07 were updated.
 
@@ -856,21 +856,21 @@ HUD-BE-04.13 now requires an explicit PostgreSQL REPEATABLE READ READ ONLY trans
 No executable tests were run; no Student preflight, live-data access, SQLAlchemy model, migration, route, OpenAPI change, permission or runtime behavior was performed. RG-04 remains BLOCKED.
 
 
-## 24. Proposal-local test inventory scope clarification — 2026-12-14
+## 50. Proposal-local test inventory scope clarification — 2026-12-14
 
 The 397 test obligations enumerated in HUD-BE-04.33 are the explicitly tabulated RG-04 physical/audit/import/Membership/Employee and later R-05/R-06/R-07 proposal-local families only. This is not the project-wide test total. Separate RG-03 proposal-local families (including SRC-01..SRC-08 and UI-RVW-01..UI-RVW-09) and the canonical HUD-SRS-001 test suite remain additional obligations outside that count.
 
 All 397 listed obligations remain unexecuted. The separate RG-02 38-test pass does not execute them.
 
 
-## 25. AUD-ERD-02 physical index / record-scope correction — 2026-12-14
+## 51. AUD-ERD-02 physical index / record-scope correction — 2026-12-14
 
 HUD-BE-04.12 now explicitly replaces the existing `uq_retention_holds_one_active_target` partial unique index with three scope-specific indexes: create/validate all replacements first, then drop the legacy index in the same migration transaction. ORM metadata must declare the replacement indexes to avoid schema drift.
 
 A database CHECK candidate now limits PLATFORM and ORGANIZATION holds to `AUDIT_EVENT` targets; HOLD-T02/HOLD-T03 assert the rule. Branch-scoped attendance holds and their existing APIs are unchanged. No implementation or tests were executed; AUD-ERD-02 remains open.
 
 
-## 25. Updated OIU admission-source discovery — 2026-12-14
+## 52. Updated OIU admission-source discovery — 2026-12-14
 
 HUD-BE-04.14 was updated after comparing the current official OIU homepage with the public ICTC service directory and an alternate indexed registration-completion host. The current public directory describes 20 services across student-facing, academic, administrative/financial and graduate categories. The university separately links academic admission/registration, student registration-data completion, results, student-number lookup and student services.
 
