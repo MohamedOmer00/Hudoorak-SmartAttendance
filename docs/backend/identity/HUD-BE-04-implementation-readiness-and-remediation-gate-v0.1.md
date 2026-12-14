@@ -378,3 +378,21 @@ Next required evidence:
 1. Owner review of the recommended contact and identifier policies.
 2. Institution registrar/HR decisions listed in HUD-BE-04.8 for admission eligibility/authority and Employee lifecycle/ownership.
 3. A physical PostgreSQL ERD, composite tenant-FK/unique-index catalogue, audit transaction boundary and legacy migration/backfill plan after those decisions are accepted.
+
+
+## 18. RG-04 task 1 engineering review — 2026-12-14
+
+Added `docs/backend/identity/HUD-BE-04.9-rg04-domain-model-proposal-engineering-review-v0.1.md` on the PR #6 head.
+
+The review cross-checked the logical model proposal against the inherited Gate Attendance Student and Branch SQLAlchemy models and identified seven items requiring correction or explicit decision:
+- verified-contact uniqueness must remain reserved to one User regardless of User account state until the contact is securely retired;
+- Employee suspension/ending must not coexist with effective staff authorization; the institution/security owner must approve the Membership/session revocation or authorization-prerequisite policy;
+- email case handling must be adopted as an explicit Hudoorak login/uniqueness product rule;
+- one-Student-per-User-per-institution cardinality needs registrar confirmation;
+- overlapping organization-wide and branch Membership semantics need explicit uniqueness/authorization rules;
+- UUIDv4 should map to native PostgreSQL UUID storage for new identity-owned tables, with legacy integer keys preserved;
+- RoleAssignment remains contextual only while AUTH-OPEN-12 is open and must not be implemented under RG-04.
+
+The review recommends an owner/institution decision baseline and defines the contents of a later physical PostgreSQL ERD/constraint package. It does not silently resolve any decision. AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11 and AUTH-OPEN-13 remain OPEN; RG-04 remains BLOCKED. RG-03 remains PARTIAL independently.
+
+No OpenAPI, canonical REQ/IF IDs, permissions, runtime code, ORM models, migrations, database or Figma artifact were changed. This was a documentation-only engineering review; no executable tests were run or claimed.
