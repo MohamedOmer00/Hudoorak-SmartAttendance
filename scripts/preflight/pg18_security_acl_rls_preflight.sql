@@ -164,16 +164,24 @@ WHERE EXISTS (
 )
 ORDER BY role_name, database_name;
 
--- 10. Effective schema CREATE privilege for PUBLIC and the audit login.
+-- 10. Effective schema ACL entries, including explicit PUBLIC grants.
+-- PUBLIC is represented by grantee OID 0; it is not a login role.
 SELECT
     namespace.nspname AS schema_name,
-    has_schema_privilege('public', namespace.oid, 'USAGE') AS public_has_usage,
-    has_schema_privilege('public', namespace.oid, 'CREATE') AS public_has_create,
+    CASE
+        WHEN acl_entry.grantee = 0 THEN 'PUBLIC'
+        ELSE pg_get_userbyid(acl_entry.grantee)
+    END AS grantee_name,
+    acl_entry.privilege_type,
+    acl_entry.is_grantable,
     has_schema_privilege(current_user, namespace.oid, 'USAGE') AS audit_login_has_usage,
     has_schema_privilege(current_user, namespace.oid, 'CREATE') AS audit_login_has_create
 FROM pg_namespace AS namespace
+CROSS JOIN LATERAL aclexplode(
+    COALESCE(namespace.nspacl, acldefault('n', namespace.nspowner))
+) AS acl_entry
 WHERE namespace.nspname IN ('public', 'identity', 'audit', 'security', 'auth')
-ORDER BY namespace.nspname;
+ORDER BY namespace.nspname, grantee_name, acl_entry.privilege_type;
 
 -- Read-only inventory ends here.
 ROLLBACK;
