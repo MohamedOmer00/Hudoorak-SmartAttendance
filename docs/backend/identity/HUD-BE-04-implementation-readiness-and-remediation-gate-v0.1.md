@@ -396,3 +396,10 @@ The review cross-checked the logical model proposal against the inherited Gate A
 The review recommends an owner/institution decision baseline and defines the contents of a later physical PostgreSQL ERD/constraint package. It does not silently resolve any decision. AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11 and AUTH-OPEN-13 remain OPEN; RG-04 remains BLOCKED. RG-03 remains PARTIAL independently.
 
 No OpenAPI, canonical REQ/IF IDs, permissions, runtime code, ORM models, migrations, database or Figma artifact were changed. This was a documentation-only engineering review; no executable tests were run or claimed.
+
+
+## 19. RG-04 proposal wording correction — 2026-12-14
+
+Following finding F-01 in HUD-BE-04.9, the recommendation in HUD-BE-04.8 was clarified: a verified, non-retired canonical phone/email remains reserved to one global User regardless of whether that User account is active, suspended or disabled. Account status alone must not release a contact claim. The wording correction removes the internal “active Users” versus “verified, non-retired contacts” ambiguity.
+
+This is a correction to the proposal text only. The owner must still approve the contact-ownership and release policy; AUTH-OPEN-07 remains OPEN. No unique index, database change, account behavior or test was implemented.
