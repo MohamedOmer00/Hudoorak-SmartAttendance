@@ -579,3 +579,17 @@ AdmissionSourceRecord remains the stable current projection, while the row-resul
 Proposal-local obligations IMP-T01..IMP-T13 are recorded in HUD-BE-04.15 and have not been executed. No canonical IF/AC ID is invented.
 
 AUTH-OPEN-10 remains OPEN/CRITICAL. The row-history table itself is still a design proposal and is not authorized DDL.
+
+
+## 18. AUTH-OPEN-13 legacy public-reference mapping — 2026-12-14
+
+The detailed additive compatibility recommendation is recorded in `HUD-BE-04.30-auth-open-13-legacy-public-reference-mapping-proposal-v0.1.md`.
+
+The preferred option is to add a separate UUID public_reference column to each existing legacy entity:
+- organizations.public_reference UUID UNIQUE NOT NULL;
+- branches.public_reference UUID UNIQUE NOT NULL;
+- students.public_reference UUID UNIQUE NOT NULL.
+
+The existing INTEGER primary keys, composite tenant foreign keys and Gate Attendance data/API remain unchanged. Existing rows receive stable UUIDv4 references through an additive, null-only backfill. New identity API resources may expose canonical UUID strings after contract review. The current Gate Attendance decimal-string reference contract remains unchanged during the compatibility period; no ambiguous “try UUID then integer” parser is permitted.
+
+This proposal does not approve those columns or an API contract change. AUTH-OPEN-13 remains OPEN until the backend/database owner accepts the column strategy, exact API exposure inventory and compatibility/backfill plan. No model, migration, schema or existing key was changed.
