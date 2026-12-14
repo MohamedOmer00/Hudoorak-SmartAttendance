@@ -153,8 +153,12 @@ Candidate constraints:
 - Composite `FK(organization_id, branch_id) REFERENCES branches(organization_id, id) ON DELETE RESTRICT`.
 - `CHECK((scope_type='organization' AND branch_id IS NULL) OR (scope_type='branch' AND branch_id IS NOT NULL))`.
 - Supporting indexes on `(organization_id, user_id, lifecycle_state)` and `(organization_id, branch_id, lifecycle_state)`.
+- Candidate partial unique index `UNIQUE(user_id, organization_id) WHERE scope_type='organization' AND ended_at IS NULL`.
+- Candidate partial unique index `UNIQUE(user_id, organization_id, branch_id) WHERE scope_type='branch' AND ended_at IS NULL`.
 
-**Do not add a “one current Membership” unique index yet.** Whether organization-wide and branch-scoped memberships may coexist, whether multiple branch memberships may coexist, and how permission scopes combine remain unresolved. No permission is implied by the existence of a Membership row.
+These indexes are the engineering recommendation in HUD-BE-04.16. They enforce at most one current Organization Membership per User/Organization and at most one current Branch Membership per User/Organization/Branch. A suspended-but-not-ended Membership remains current and occupies its uniqueness slot. They do not prohibit one Organization Membership from coexisting with multiple Branch Memberships; if the institution rejects that coexistence model, the constraints must be revised before DDL approval.
+
+The selected membership context must be revalidated server-side for every protected request. Permissions are not unioned across unselected Membership contexts. Membership existence itself grants no permission.
 
 ### 5.4 `identity.employees`
 
@@ -331,9 +335,15 @@ All composite FKs must be backed by a matching primary/unique candidate key on t
 | ERD-U07 | Partial unique `(organization_id, user_id)` where link is current | One Student per User per institution | Registrar confirmation required |
 | ERD-U08 | Unique `(organization_id, user_id)` on Employees | One Employee per User per institution | Institution confirmation required |
 | ERD-U09 | Unique Employee reference within institution | Avoid duplicate employee reference | Only if reference is required and normalization/scope approved |
-| ERD-U10 | Membership active-row uniqueness by scope | Prevent duplicate current memberships | **Not designed yet**; AUTH-OPEN-12 and membership overlap policy required |
+| ERD-U10 | Partial unique `(user_id, organization_id)` for current organization scope and `(user_id, organization_id, branch_id)` for current branch scope | Prevent duplicate current memberships at each scope | Recommended in HUD-BE-04.16; scope coexistence and AUTH-OPEN-12 approval required |
 
 Partial unique indexes are proposed for PostgreSQL. Their predicates must be kept stable and tested against concurrent transactions. Do not substitute application pre-checks for database constraints.
+
+
+
+### Membership scope review reference
+
+HUD-BE-04.16 recommends permitting organization-wide and branch-specific Membership rows to coexist while authorizing each request from exactly one selected, server-revalidated Membership context. It explicitly prohibits implicit permission union across other Memberships. Institution acceptance remains required before the proposed indexes are treated as final.
 
 ## 8. Audit, transaction and data-protection boundary
 
