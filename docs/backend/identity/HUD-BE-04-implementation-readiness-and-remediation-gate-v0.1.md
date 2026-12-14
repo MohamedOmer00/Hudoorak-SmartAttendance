@@ -514,3 +514,21 @@ Recommended an append-only `identity.admission_import_record_results` table that
 The physical proposal HUD-BE-04.10 now includes the candidate row-history table, its composite FK/unique constraints and import invariants. No raw row, arbitrary JSON payload, national identifier, raw contact or portal credential is proposed for storage.
 
 IMP-T01..IMP-T13 are proposal-local test obligations only. AUTH-OPEN-10 remains OPEN/CRITICAL because the actual field allowlist, source authority, eligibility statuses, source version semantics and ownership proof require registrar/ICTC decisions. No import API, canonical IF/AC ID, importer, table, ORM, migration or real data access was implemented.
+
+
+## 27. RG-04 Membership scope/uniqueness review — 2026-12-14
+
+Added `HUD-BE-04.16-rg04-membership-scope-and-uniqueness-proposal-v0.1.md` after reviewing the accepted identity OpenAPI membership operations and the MembershipSummary/MembershipDetail response shapes.
+
+The engineering recommendation:
+- keep Organization-scoped and Branch-scoped Memberships as distinct current contexts;
+- permit coexistence only under explicit institutional policy;
+- allow multiple branch memberships for one User/Organization only where authorized;
+- enforce one current Organization Membership per User/Organization and one current Branch Membership per User/Organization/Branch through candidate partial unique indexes using `ended_at IS NULL`;
+- a suspended-but-not-ended Membership remains current and reserves its unique scope;
+- every protected request uses exactly one selected, server-revalidated Membership context; permissions are never implicitly unioned across unselected Memberships;
+- Membership existence and UI role labels do not themselves grant permissions.
+
+HUD-BE-04.10 now includes these candidate indexes and links the scope proposal. Scope coexistence, multiple-branch policy, state lifecycle and effective role/permission mapping remain subject to institution/product/security acceptance. AUTH-OPEN-12 remains OPEN; no RBAC permission or mutation interface is authorized.
+
+No OpenAPI operation, canonical IF ID, ORM, migration, route or database was changed. The 15 MEM-SCOPE test obligations are proposals and have not been executed. RG-04 remains BLOCKED.
