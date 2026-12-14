@@ -155,3 +155,57 @@ No authenticated page was accessed, no API endpoint was probed, and no student r
 12. OIU Student Registration Data Completion — `https://student.oiuictc.com/` — public indexed university-number entry screen.
 13. OIU Academic Admission and Registration System — `https://reg.oiuictc.com/login` — public login entry point.
 14. OIU 2026/2027 special-admission announcement — `https://www.fic.oiu.edu.sd/site/pages?id=5030` — category-specific notice; not treated as general pilot eligibility policy.
+
+
+## 11. Second public-source comparison — current service directory and alternate registration host (2026-12-14)
+
+A current public-source comparison was performed against the official university website and the public ICTC service directory.
+
+### 11.1 Official OIU website navigation
+
+The official OIU homepage currently lists the electronic services separately:
+- student registration-data completion: `student.oiuictc.com`;
+- academic electronic registration: `reg.oiuictc.com`;
+- results: `result.oiuictc.com`;
+- student-number lookup: `stdnumber.oiu.edu.sd`;
+- student services portal: `portal.oiu.edu.sd`.
+
+It also identifies the Faculty of Human Development as an official college. The site describes registration completion steps for new students, including form completion, health examination, college review, fee payment and student-card issuance. These steps suggest that a portal record or form submission alone may not mean that the student is fully registered; the registrar must define the exact eligibility state transition used by Hudoorak.
+
+### 11.2 ICTC digital services directory
+
+The public ICTC digital services directory currently describes itself as a unified university services gateway and lists 20 portals/services grouped under main gateways, website services, academic systems, administrative/financial systems and graduate services. The public directory includes categories for:
+- the student academic-services portal;
+- supervisor/administrative login;
+- university-number lookup and registration completion;
+- admission and registration;
+- results and certificates;
+- human resources.
+
+This confirms that OIU operates a multi-system service landscape. It does **not** prove that all services share one database, that the same source is authoritative for admission and current enrollment, or that Hudoorak is permitted to access any system API.
+
+### 11.3 Alternate registration-completion host
+
+A publicly indexed OIU registration-completion page is also exposed at `https://ereg.oiu.edu.sd/`. Its indexed login screen asks for a university number and displays the same type of cohort-specific number-prefix example seen on the `student.oiuictc.com` service. The host was not independently accessible to the read-only browser during this check, and the public evidence does not establish whether it is an alias, replacement, duplicate entry point or a separate deployment.
+
+**Do not treat `ereg.oiu.edu.sd` or `student.oiuictc.com` as the canonical integration endpoint based solely on their visible login forms.** OIU ICTC must confirm the current host, system owner, authoritative backend, supported API/export and source-record key. Do not hard-code the displayed admission-cohort prefix into Hudoorak; it may be cohort-specific and is not a globally stable identifier.
+
+### 11.4 Updated system-source finding
+
+The public-source evidence now shows at least three distinct functional domains: student-facing academic services, academic admission/registration, and registration-data completion. These domains may be connected operationally, but the public pages do not establish the authoritative point at which a person becomes an eligible Student for attendance purposes.
+
+For the Al-Arda pilot, the Registrar must explicitly identify:
+1. whether the academic admission/registration system or a later completed-registration/confirmation source is authoritative for student eligibility;
+2. the exact status/event that qualifies a student for Hudoorak linking;
+3. whether a stable, source-scoped external record key is available;
+4. which source/field is authoritative when the admission and student-services portals disagree;
+5. whether a documented API is available or whether OIU will issue a permitted CSV/XLSX export.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL. No portal was authenticated, scraped, probed or queried for student records, and no credential or personal information was collected.
+
+### Additional public references reviewed
+
+15. OIU official homepage current service directory — `https://www.oiu.edu.sd/` — distinct links to student registration-data completion, academic registration, results, student-number lookup and student-services portal.
+16. OIU ICTC public digital-services directory — `https://oiuictc.com/` — 20 listed service portals grouped by functional domain.
+17. OIU alternate indexed registration-completion host — `https://ereg.oiu.edu.sd/` — public login/search-index entry only; browser access was unavailable, so host equivalence remains unverified.
+18. OIU academic admission/registration login — `https://reg.oiuictc.com/login` — username/password page, without a public machine API specification.
