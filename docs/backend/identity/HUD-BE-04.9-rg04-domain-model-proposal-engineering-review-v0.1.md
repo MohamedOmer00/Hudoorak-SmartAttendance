@@ -143,7 +143,7 @@ No admission-system vendor, employee-reference policy, reviewer authority, or re
 
 Only after the owner and required institution authorities accept the decision baseline should the next artifact be a physical PostgreSQL ERD and constraint catalogue. It must include:
 
-- native UUID primary keys for new identity-owned tables and explicit legacy BIGINT references;
+- native UUID primary keys for new identity-owned tables and explicit legacy INTEGER references;
 - User and UserContact lifecycle/uniqueness/primary-contact constraints;
 - Membership organization/branch composite foreign keys and approved overlap/uniqueness rules;
 - Employee-to-User/Organization ownership and approved employment-state/access invariant;
@@ -183,3 +183,19 @@ No accepted OpenAPI operation, canonical REQ/IF ID, permission key, ORM model, m
 **ENGINEERING REVIEW COMPLETE — OWNER / INSTITUTION DECISIONS REQUIRED.**
 
 HUD-BE-04.8 may remain in PR #6 as a logical model proposal, subject to the findings in F-01 through F-07. RG-04 must remain BLOCKED until the decisions and physical data-integrity design are reviewed. No merge, schema creation, migration, identity runtime implementation or real-data processing is authorized by this review.
+
+
+## 10. Owner decision and precision corrections — 2026-12-14
+
+The owner accepted the bounded recommendations for AUTH-OPEN-07 and AUTH-OPEN-13:
+- E.164 phone canonicalization with explicit region selection for national-format entry;
+- case-insensitive Hudoorak email login/uniqueness while preserving display form and not collapsing plus-tags/dots/provider aliases;
+- global uniqueness/ownership of verified non-retired contacts independent of User account state;
+- UUIDv4/native PostgreSQL UUID for new identity-owned primary keys;
+- preservation of existing Organization/Branch/Student INTEGER primary keys.
+
+The acceptance does not close AUTH-OPEN-07 or AUTH-OPEN-13 in full. Contact ownership proof/release and collision recovery remain open; legacy public-reference mapping remains open.
+
+**Precision correction:** the inspected Organization, Branch and Student models/migrations use SQLAlchemy/Persisted PostgreSQL INTEGER primary keys, not BIGINT. Any former “BIGINT” wording in the proposal/review was inaccurate and is corrected to INTEGER. No key conversion is proposed.
+
+F-01 is now reflected in the corrected proposal text; F-03 is accepted as the Hudoorak email policy; F-06 is accepted with native PostgreSQL UUID for new identity-owned keys. F-02, F-04, F-05 and F-07 remain open as recorded.
