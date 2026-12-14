@@ -275,7 +275,7 @@ Identifiers must be generated using a cryptographically secure UUID implementati
 ### 7.2 Legacy compatibility
 
 - Do not re-key existing Organization, Branch or Student integer primary keys in this change.
-- Keep legacy BIGINT foreign keys inside the persistence adapter for relationships to those existing tables until a separately reviewed migration strategy exists.
+- Keep legacy INTEGER foreign keys inside the persistence adapter for relationships to those existing tables until a separately reviewed migration strategy exists.
 - Before exposing an existing Organization, Branch or Student resource through a new identity API, add an opaque UUID public reference and unique constraint through an approved additive migration, or use another approved opaque reference mapping.
 - Never expose student_code as a User identifier, and never use it alone as proof of ownership.
 - Do not change the existing gate-attendance API's identifier representation without a dedicated compatibility review.
@@ -385,3 +385,29 @@ After owner and institutional decisions are approved, the next technical artifac
 **PROPOSED — NOT YET ACCEPTED.**
 
 This artifact advances RG-04 design work but does not pass RG-04. The owner must review the recommendations in Sections 5–8, and the institution must supply the AUTH-OPEN-10 and AUTH-OPEN-11 policy facts listed above. Any accepted decision must be copied into the canonical security decision register and traceability, with matching OpenAPI, acceptance-criteria, security and test updates where applicable.
+
+
+## 14. Owner-approved sub-decisions — 2026-12-14
+
+The project owner accepted the following recommendations as bounded design decisions:
+
+### AUTH-OPEN-07 — contact canonicalization and ownership
+
+- Phone numbers use E.164 canonicalization. National-format input must carry an explicitly selected region; the service must not infer the region from IP address, server location or device locale.
+- Hudoorak treats email login and uniqueness as case-insensitive. Preserve the entered display form.
+- Do not strip plus-tags, remove dots or apply provider-specific alias collapsing.
+- A verified, non-retired canonical phone or email is globally reserved to one User regardless of whether that User is active, suspended or disabled. Account state alone does not release the contact.
+
+### AUTH-OPEN-13 — identity identifiers and legacy compatibility
+
+- New identity-owned entities use UUIDv4 identifiers stored as PostgreSQL native UUID values.
+- Existing Organization, Branch and Student primary keys remain INTEGER and are not re-keyed.
+- Newly approved identity API resources may expose canonical UUID strings. UUIDs do not replace authentication, permission or tenant-scope checks.
+
+These decisions are accepted at the product/design level. AUTH-OPEN-07 remains OPEN for ownership proof, safe release/recovery, historical collision handling, provider compatibility and transaction controls. AUTH-OPEN-13 remains OPEN for public opaque-reference mapping of existing Organization/Branch/Student records and API compatibility details.
+
+## 15. Physical-model preparation boundary
+
+The next artifact is a draft physical PostgreSQL ERD and constraint catalogue. It may specify native UUID columns, legacy INTEGER references, verified-contact partial unique indexes and composite tenant foreign-key candidates. It must leave institution-owned admission eligibility, employee lifecycle, membership overlap, reviewer authority, and global audit-scope decisions explicitly unresolved.
+
+No SQLAlchemy model, DDL, Alembic migration, route, permission or runtime behavior is authorized by this proposal or its owner-approved sub-decisions.
