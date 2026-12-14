@@ -25,8 +25,8 @@ No implementation, ORM model, SQL DDL, Alembic migration, OpenAPI change, route,
 | HUD-BE-04.8 | Logical User/Contact/Membership/Student/Employee/admission domain | Proposal; includes owner-approved bounded contact/UUID decisions |
 | HUD-BE-04.9 | Seven engineering findings against the logical model | Engineering review; F-02/F-04/F-05/F-07 and institutional semantics remain open |
 | HUD-BE-04.10 | Physical PostgreSQL tables, columns, composite FKs, partial indexes, migration sequence and action/interface/test mapping | Draft physical ERD; not accepted for DDL |
-| HUD-BE-04.11 | Global audit scope and transactional atomicity | Option A recommended; AUD-ERD-01 awaits approval |
-| HUD-BE-04.12 | Global/organization/branch legal-hold scope | Scope-aware design recommended; AUD-ERD-02 awaits legal/privacy/security approval |
+| HUD-BE-04.11 | Global audit scope and transactional atomicity | Project owner accepted Option A; Security/Audit and implementation gates remain open |
+| HUD-BE-04.12 | Global/organization/branch legal-hold scope | Project owner accepted scope-aware design direction; legal/privacy/security authority and policy gates remain open |
 | HUD-BE-04.13 | Read-only legacy Student and Branch integrity preflight | SQL plan prepared; not executed |
 | HUD-BE-04.14 | Public OIU admissions source discovery | Official entry points identified; source authority and integration contract unconfirmed |
 | HUD-BE-04.15 | Admission import versioning and row-level outcome history | Recommends append-only AdmissionImportRecordResult table |
@@ -241,3 +241,12 @@ HUD-BE-04.14 was extended with a current official OIU homepage/service-directory
 A second indexed registration-completion host (`ereg.oiu.edu.sd`) was surfaced, but the page could not be independently opened during read-only discovery. It may be an alias, replacement or separate deployment relative to `student.oiuictc.com`; no canonical host is inferred. The actual student eligibility milestone may occur after initial form submission, since the public university site describes further college review and fee steps. Registrar confirmation is mandatory.
 
 AUTH-OPEN-10 remains OPEN/CRITICAL. No authenticated portal, student data, API, database or credential was accessed. The RG-04 design package remains blocked on institutional source/status/ownership evidence.
+
+
+## 14. Project-owner acceptance reconciliation — 2026-12-14
+
+The project owner has now accepted the two audit design directions:
+- **AUD-ERD-01:** Option A, one shared audit ledger with explicit PLATFORM / ORGANIZATION / BRANCH scope and same-database transaction atomicity.
+- **AUD-ERD-02:** scope-aware legal-hold data model aligned to the audit scope, three replacement partial unique indexes, trusted target-scope derivation, and non-branch AUDIT_EVENT-only targets.
+
+This removes the project-owner design-choice blocker only. Security/Audit approval for AUD-ERD-01 and Legal/Privacy/Security approval for AUD-ERD-02 are still required. Retention duration, purge policy, hold authority, platform/institution permissions and any new API/UI remain unapproved. The physical identity ERD, disposable PostgreSQL preflight and all relevant executable test families are still outstanding. Therefore **RG-04 remains BLOCKED** and no schema, ORM, migration, route or permission is authorized for runtime use by this owner-acceptance record alone.
