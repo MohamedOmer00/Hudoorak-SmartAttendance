@@ -619,3 +619,20 @@ The recommendation distinguishes authenticated password change from public accou
 - MFA factor lifecycle remains AUTH-OPEN-03; throttling remains AUTH-OPEN-05; Argon2id cost remains AUTH-OPEN-06; cookie/CSRF remains AUTH-OPEN-14.
 
 The proposal links existing `changeMyPassword`, `requestPasswordRecovery`, `completePasswordRecovery` and session operations. PWD-T01..PWD-T20 are design obligations only, not executed. AUTH-OPEN-16 remains OPEN pending security/owner approval and implementation evidence.
+
+
+## 33. R-05 / AUTH-OPEN-03 MFA factors, enrollment and recovery proposal — 2026-12-14
+
+Added `HUD-BE-04.22-auth-open-03-mfa-factors-enrollment-and-recovery-proposal-v0.1.md`.
+
+The recommendation is:
+- WebAuthn/passkey as the preferred manager and high-risk-operation factor;
+- TOTP as a controlled alternative for supported pilot users, with replay protection, purpose binding and server-side throttling;
+- email/phone verification codes are not counted as MFA;
+- SMS/voice is not the default manager MFA factor because of SIM-swap/telecom risks;
+- recovery codes are high-entropy and single-use; factor replacement/removal requires reauthentication or supervised recovery with approved authority and audit;
+- attendance face-recognition templates are not reused as an MFA authenticator.
+
+The proposal also identifies a password-policy alignment issue: the accepted Hudoorak minimum is 12 characters, while NIST SP 800-63B-4 distinguishes 15 characters for single-factor passwords and a lower bound for passwords used only as part of MFA. The project must not silently alter its accepted SRS or claim NIST assurance without choosing its target and reconciling the password policy.
+
+MFA-T01..MFA-T22 are proposed test obligations only. AUTH-OPEN-03 remains OPEN; AUTH-OPEN-02 scope exceptions, AUTH-OPEN-05 rate limits, AUTH-OPEN-12 authorization and the factor-reset authority remain gated. No MFA runtime, factor table, API, permission or secret store was implemented.
