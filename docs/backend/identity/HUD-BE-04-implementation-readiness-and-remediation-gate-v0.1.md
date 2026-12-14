@@ -495,3 +495,22 @@ An older official OIU digital-transformation announcement names a software vendo
 Engineering recommendation remains: use a documented, institution-authorized API if OIU ICTC confirms one; otherwise use an authorized institutional CSV/XLSX export. Do not scrape/browser-automate public portals or connect directly to an academic database without a separate written authorization and security review.
 
 AUTH-OPEN-10 remains OPEN/CRITICAL. The current source owner, supported API/export, field authority, external record key, eligible statuses, ownership evidence and conflict authority require formal confirmation from OIU ICTC and Admissions/Registrar. No records, credentials or endpoint data were accessed. RG-04 remains BLOCKED.
+
+
+## 26. RG-04 admission import versioning and row-level evidence review — 2026-12-14
+
+Added `HUD-BE-04.15-rg04-admission-import-versioning-and-row-audit-review-v0.1.md` after reviewing the AdmissionSource, AdmissionSourceConfig, AdmissionImportBatch and AdmissionSourceRecord proposal.
+
+The review found that batch aggregate counts and a latest-current source-record projection are not sufficient to reconstruct why each source row was accepted, rejected, quarantined or marked unchanged, or which mapping/status-rule version was applied.
+
+Recommended an append-only `identity.admission_import_record_results` table that records:
+- Organization/source/batch and exact source-config version;
+- an opaque row reference within the batch;
+- processing outcome and eligibility result;
+- source version and digest of explicitly approved normalized fields;
+- safe error code and observation timestamps;
+- optional link to the stable AdmissionSourceRecord when its key is valid.
+
+The physical proposal HUD-BE-04.10 now includes the candidate row-history table, its composite FK/unique constraints and import invariants. No raw row, arbitrary JSON payload, national identifier, raw contact or portal credential is proposed for storage.
+
+IMP-T01..IMP-T13 are proposal-local test obligations only. AUTH-OPEN-10 remains OPEN/CRITICAL because the actual field allowlist, source authority, eligibility statuses, source version semantics and ownership proof require registrar/ICTC decisions. No import API, canonical IF/AC ID, importer, table, ORM, migration or real data access was implemented.
