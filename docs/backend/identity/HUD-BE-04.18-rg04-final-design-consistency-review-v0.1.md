@@ -205,3 +205,14 @@ HUD-BE-04.11 now specifies an expand/compatibility/contract sequence: nullable s
 AUD-T06/AUD-T07 were updated to reflect the corrected compatibility behavior. The review inventory count is unchanged because the same 18 AUD-T obligations remain, with clarified assertions.
 
 No production code, ORM, migration, database or tests were changed/executed. AUD-ERD-01 remains a recommendation pending project/security/audit-owner acceptance; RG-04 remains BLOCKED.
+
+
+## 10. Final audit / preflight / OIU source consistency update — 2026-12-14
+
+The supporting design package received three precision updates after the initial consistency review:
+
+1. **AUD-ERD-01:** HUD-BE-04.11's temporary ORGANIZATION default was found incompatible with legacy Branch audit writes. It now uses a nullable column expansion, existing-row backfill, a temporary legacy-scope BEFORE INSERT trigger, explicit PLATFORM for global writes, and trigger removal after all writers explicitly set scope. AUD-T06/T07 were clarified.
+2. **AUD-ERD-02:** HUD-BE-04.12 now explicitly removes the temporary BRANCH default only after existing hold writers set scope_type='BRANCH'. HOLD-T15 records old-writer compatibility and post-rollout explicit scope. Current branch hold APIs remain branch-only.
+3. **Legacy Student and OIU discovery:** HUD-BE-04.13 now requires a PostgreSQL read-only repeatable-read transaction, checks transaction_read_only=on, and explicitly qualifies the public schema. HUD-BE-04.14 has an updated official-service inventory, including separate student portal, academic registration and registration-completion pages. It still does not establish an authorized API/export or authoritative source.
+
+These are documentation/procedure corrections only. No database preflight was run; no code, model, migration, API, permission or live student data was changed. The proposal-local test count remains 397 specified / 0 executed.
