@@ -382,3 +382,16 @@ A focused least-privilege reviewer-authority proposal is recorded at:
 The proposal recommends explicit institution-scoped reviewer capability, server-derived tenant context, registrar/admissions nomination, two-person approval for privilege grants, self-review/conflict prohibition, restricted reviewer actions, admission-record escalation, and audit/privacy safeguards.
 
 **Decision status is unchanged:** AUTH-OPEN-09 and AUTH-OPEN-12 remain OPEN; AUTH-OPEN-10 remains OPEN/CRITICAL. The proposal does not establish a canonical permission key or role mapping and does not authorize any effective grant or live reviewer workflow. Formal institution operations and security approval plus the linked API/read-contract and test work are still required.
+
+## 10. RG-03 read API proposal linked to security decisions — 2026-12-14
+
+The detailed reviewer read API proposal is recorded at `HUD-BE-04.6-rg03-student-registration-read-api-contract-proposal-v0.1.md`.
+
+Security links and current status:
+- AUTH-OPEN-09: reviewer workspace, accountable institutional role, and review workflow still require formal institution/product approval.
+- AUTH-OPEN-10: source-of-truth, eligible admission status, ownership proof and collision handling remain OPEN/CRITICAL; the read contract intentionally does not return the submitted student reference or resolve an admission record.
+- AUTH-OPEN-12: separate read and decision capabilities are recommended, but canonical permission keys, role mapping and effective grants remain unapproved; fail closed.
+- AUTH-OPEN-05: exact rate limits remain open; the proposed GET operations must use centrally governed abuse controls without inventing numeric thresholds.
+- AUTH-OPEN-13: identifier finalization remains an implementation prerequisite; the proposal reuses the opaque registration ID already returned by the existing submit operation and does not invent a sequential request number.
+
+The accepted OpenAPI remains unchanged. No security decision is closed by the read API proposal.
