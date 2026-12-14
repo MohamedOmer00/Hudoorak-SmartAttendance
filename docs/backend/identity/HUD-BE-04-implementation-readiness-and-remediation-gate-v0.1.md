@@ -369,7 +369,7 @@ The proposal:
 - records the verified legacy Organization/Branch/Student integer-key constraints and explicitly prohibits prototype re-keying;
 - recommends E.164 phone canonicalization, verified-contact global uniqueness and an explicit email normalization policy;
 - proposes a minimal institution-scoped Employee record without inventing HR attributes or an HR integration;
-- recommends UUIDv4 for new identity-owned identifiers with a compatibility mapping for existing BIGINT Organization/Branch/Student keys;
+- recommends UUIDv4 for new identity-owned identifiers while preserving existing INTEGER Organization/Branch/Student primary keys;
 - formalizes source-scoped admission record keys, per-field source precedence, eligibility allowlists, ownership proof and quarantine of ambiguous collisions.
 
 **This is design progress only.** AUTH-OPEN-07, AUTH-OPEN-10, AUTH-OPEN-11 and AUTH-OPEN-13 remain OPEN pending owner/institution approval. RG-04 remains BLOCKED. No physical ERD, OpenAPI change, ORM model, migration, route, permission, real-data import or runtime code was added. No tests were executed because this change contains no executable code. The existing SQLite prototype and database were not accessed or changed.
@@ -420,3 +420,18 @@ Added:
 - The physical model keeps Membership overlap, Employee termination/access behavior, student link cardinality, admission eligibility/source authority and legacy public references conditional or open.
 
 **Gate remains RG-04 BLOCKED.** The physical ERD is a draft proposal, not approved DDL. No ORM model, Alembic migration, API, permission, data import, database access or runtime implementation was performed. Figma remains deferred separately under RG-03.
+
+
+## 21. RG-04 table/action/interface/test traceability — 2026-12-14
+
+HUD-BE-04.10 now includes a table-to-screen-to-interface-to-test matrix for User, UserContact, Membership, Employee, StudentIdentityLink, admission-source records, shared audit and legacy Organization/Branch/Student references.
+
+The matrix explicitly preserves these gaps:
+- Admission source configuration has an owner-approved dual-source product direction, but no accepted OpenAPI operations or canonical IF IDs.
+- Membership removal remains `IF-MEM-002-PROPOSAL`; no lifecycle mutation is authorized.
+- Student reviewer screens are proposals; reviewer authority, admission matching and read interfaces remain gated.
+- Platform/global identity audit scope remains unresolved as AUD-ERD-01.
+
+Every physical table group is now linked to its current workflow/screen boundary, existing requirement/interface identifiers where known, and required executed test families. Proposal-local ERD/SRC test IDs are not treated as canonical acceptance criteria and have not been executed.
+
+No runtime code, OpenAPI, models, migrations, database or UI was changed. RG-04 remains BLOCKED.
