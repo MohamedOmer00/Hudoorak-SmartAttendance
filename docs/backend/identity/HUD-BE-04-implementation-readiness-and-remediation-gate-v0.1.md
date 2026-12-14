@@ -714,3 +714,14 @@ The recommendation is Membership-bound RBAC with server-evaluated resource/relat
 The proposal intentionally creates no canonical permission key, final role-to-permission mapping, grant, permission union rule, new OpenAPI operation or effective support/emergency privilege. Existing IF-RBAC-001..004 and REQ-022..025 remain unchanged; x-authz and x-required-permission TBD fields remain unresolved.
 
 RBAC-T01..RBAC-T34 are proposal-local test obligations, not canonical AC IDs and not executed. The canonical deferred decision register links this proposal but keeps AUTH-OPEN-12 OPEN/CRITICAL. Protected Gate Attendance administration remains fail-closed. No model, migration, API, runtime authorizer or role assignment was implemented.
+
+
+## 39. R-06 / AUTH-OPEN-15 account linking and contact-change proposal — 2026-12-14
+
+Added `HUD-BE-04.28-auth-open-15-account-linking-and-contact-change-notification-proposal-v0.1.md`.
+
+The proposal separates verified contact-channel ownership from academic identity proof. For contact changes it recommends authenticated reauthentication/step-up, pending new contacts, retaining the prior verified contact until completion, global uniqueness enforcement, prior/new channel notifications, safe delivery-failure handling and atomic state/audit writes. A contact collision never transfers ownership or merges Users.
+
+For preloaded Student linking, the exact authoritative source record and institution-approved eligibility/ownership proof remain mandatory under AUTH-OPEN-10; student number or contact control alone is insufficient. Existing User linking requires proof of the already authenticated account and new contact ownership. No automatic duplicate User merge is authorized.
+
+LINK-T01..LINK-T22 are proposal-local test obligations only. AUTH-OPEN-15 remains OPEN pending Product/Security/Registrar decisions. No account-linking service, contact mutation, notification provider, permission, API route or runtime implementation was created.
