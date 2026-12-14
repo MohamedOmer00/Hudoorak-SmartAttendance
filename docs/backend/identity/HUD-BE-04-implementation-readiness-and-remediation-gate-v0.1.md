@@ -725,3 +725,31 @@ The proposal separates verified contact-channel ownership from academic identity
 For preloaded Student linking, the exact authoritative source record and institution-approved eligibility/ownership proof remain mandatory under AUTH-OPEN-10; student number or contact control alone is insufficient. Existing User linking requires proof of the already authenticated account and new contact ownership. No automatic duplicate User merge is authorized.
 
 LINK-T01..LINK-T22 are proposal-local test obligations only. AUTH-OPEN-15 remains OPEN pending Product/Security/Registrar decisions. No account-linking service, contact mutation, notification provider, permission, API route or runtime implementation was created.
+
+
+## 40. R-06 / AUTH-OPEN-07 contact release, collision and recovery proposal — 2026-12-14
+
+Added `HUD-BE-04.29-auth-open-07-contact-release-collision-and-recovery-proposal-v0.1.md`.
+
+The proposal preserves the owner-approved global verified-contact uniqueness rule and defines a safe lifecycle for contact claims. A verified, non-retired contact remains reserved regardless of User account state or Membership/Employee termination. It can be released only through an authenticated owner-driven replacement, a supervised recovery/correction process, or a separately approved retention/deletion policy.
+
+The recommendation prohibits:
+- release based on inactivity, suspension, disablement or delivery failure;
+- contact transfer because a new claimant can currently receive a code on a recycled phone number;
+- contact transfer/merge based on name, student number or fuzzy similarity;
+- support staff editing a contact owner without the approved evidence and audit workflow.
+
+A new contact must be verified before the old one is retired. Collision responses remain generic and non-enumerating; database uniqueness is the concurrency authority. Historical duplicate cleanup and recycled-number retention/tombstone policy require security/privacy/product decisions.
+
+CONTACT-REL-T01..T18 are proposal-local tests, not executed. AUTH-OPEN-07 remains OPEN for recovery/release policy, historical collision cleanup and retention. No release adapter, data cleanup, migration, permission or runtime behavior was implemented.
+
+## 41. R-06 / AUTH-OPEN-15 account-linking proposal cross-reference — 2026-12-14
+
+The AUTH-OPEN-15 proposal HUD-BE-04.28 is cross-referenced with HUD-BE-04.29. The two documents now separate:
+- routine signed-in contact replacement;
+- recovery when the old channel is inaccessible;
+- a verified-contact collision or recycled-number case;
+- exact Student admission-record ownership proof under AUTH-OPEN-10;
+- exceptional supervised data correction.
+
+A verified channel proves control of that contact only; it does not prove academic-record ownership or allow automatic User merge. AUTH-OPEN-15 remains OPEN pending Product/Security/Registrar decisions. No API, permission, service or data change was made.
