@@ -792,3 +792,16 @@ Verified existing behavior:
 The recommendation is a narrow server-side adapter: resolve authenticated User + one current Membership context, map public references to trusted legacy INTEGER keys, evaluate the exact route permission through the approved AuthorizationPort and only then construct the existing AttendanceAdminPrincipal. No client-supplied actor/scope/permissions, implicit branch inheritance, permission union or fake authorizer is allowed. Existing branch-only routes remain branch-scoped; Organization-level administrators do not automatically access every branch.
 
 The proposal identifies the dependencies on AUTH-OPEN-01/02/03/12/14/16 and defines GATE-AUTH-T01..T21. These are test obligations only, not executed. Protected Gate Attendance admin routes remain fail-closed. No runtime adapter, permission, route, ORM or database wiring was changed.
+
+
+## 45. AUTH-OPEN full decision coverage and closure matrix — 2026-12-14
+
+Added `HUD-BE-04.33-auth-open-decision-coverage-and-closure-matrix-v0.1.md`.
+
+The matrix provides a single index for AUTH-OPEN-01..16, linking each deferred decision to its latest design proposal, existing REQ/IF/operation/screen boundary, accountable authority, remaining evidence and affected implementation gate. It explicitly distinguishes bounded owner-approved sub-decisions from full decision closure.
+
+It also consolidates AUD-ERD-01/02, the unexecuted Student PostgreSQL preflight, OIU source evidence, actual pilot-host Argon2 benchmark, Gate Attendance authorizer integration, and the separately deferred RG-03 Figma verification.
+
+The current proposal-local test inventory totals 397 cases across physical ERD, audit/hold, import, Membership/Employee, session, browser/CSRF, password, MFA, rate limiting, Argon2, contact, invitation, RBAC, account linking, contact release, MFA scope, Gate Attendance authorization and legacy reference mapping. **All 397 are specified design obligations only; none is claimed executed.** They are not canonical AC IDs and do not replace the SRS test baseline or RG-02 38-test result.
+
+The matrix confirms that all 16 AUTH-OPEN decisions remain OPEN in whole or in part. RG-04/RG-05/RG-06 are not passed. No additional authority, permission, API, model, migration, provider or runtime behavior was approved by creating the matrix.
