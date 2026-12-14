@@ -943,3 +943,10 @@ Added `scripts/preflight/pg18_security_acl_rls_preflight.sql` and cross-linked i
 The script is read-only and inventories existing database/role attributes, role memberships, database/schema/table ACLs and ownership, RLS enabled/forced flags and policies, default privileges, SECURITY DEFINER function configuration/ACLs, and role/database search_path settings. It requires PostgreSQL 18.x, checks REPEATABLE READ READ ONLY / transaction_read_only=on, performs catalog SELECTs, and rolls back.
 
 The script was source-reviewed and corrected to inspect PUBLIC grants through ACL grantee OID 0 rather than treating PUBLIC as a LOGIN role. It has **not** been executed; no local psql/PostgreSQL client is available in the assistant execution environment. This does not establish whether psql exists on the user's Windows device. The target must be an approved disposable PostgreSQL 18.x database or a separately authorized read-only audit target. No role, grant, RLS policy, schema, data or migration was changed.
+
+
+## 59. Test-data de-identification controls added — 2026-12-14
+
+HUD-DB-01 Section 11 now defines how to prepare synthetic or properly de-identified PostgreSQL fixtures before permission testing. Synthetic fixtures are preferred. Any institution-authorized snapshot must be staged and assessed for direct identifiers, quasi-identifiers and linkage risk; relational references must be rewritten consistently; real contact destinations, national IDs, raw free text and biometric material must not enter ordinary development/CI fixtures; contact verification and notification adapters must be mocked.
+
+No real data was supplied, exported, masked, de-identified or changed. The de-identification section is a safety procedure, not evidence that any dataset has been anonymized. It follows NIST SP 800-188's emphasis on risk assessment, synthetic data and privacy/utility validation.
