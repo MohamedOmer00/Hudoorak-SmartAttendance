@@ -456,7 +456,7 @@ The current implementation is strictly branch-scoped: organization_id and branch
 
 The proposal recommends a scope-aware hold model aligned with the proposed audit scope vocabulary (PLATFORM / ORGANIZATION / BRANCH), with separate partial unique indexes per scope, exact target-scope matching, and same-transaction hold + audit writes. It keeps the existing branch-only operations unchanged and requires new platform/organization legal-hold authority, canonical interfaces and Platform Admin workflows before such actions can exist.
 
-AUD-ERD-02 remains OPEN pending legal/privacy/security authority, permitted categories, retention duration and interface approval. No hold schema, route, permission, UI or runtime behavior changed.
+The project owner later accepted the scope-aware design direction (see Section 53), but AUD-ERD-02 remains OPEN pending legal/privacy/security authority approval of permitted categories, retention duration and interface policy. No hold schema, route, permission, UI or runtime behavior changed.
 
 ## 24. RG-04 legacy Student integrity preflight plan — 2026-12-14
 
