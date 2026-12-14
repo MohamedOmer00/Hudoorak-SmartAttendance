@@ -695,3 +695,22 @@ The recommendation is:
 A 7-calendar-day expiry is proposed as a candidate pilot default, not approved. Numeric resend/cooldown values remain AUTH-OPEN-05. The current OpenAPI contract may need reviewed extensions if resend/cancellation are not represented; no new operationId or IF ID is invented here.
 
 INV-T01..INV-T20 are proposal-local tests only. AUTH-OPEN-08 remains OPEN; no token service, provider, Employee activation, route, permission or schema was implemented.
+
+
+## 38. R-07 / AUTH-OPEN-12 RBAC, role assignment and delegation proposal — 2026-12-14
+
+Added `HUD-BE-04.27-auth-open-12-rbac-permission-role-assignment-and-delegation-proposal-v0.1.md` after inspecting the accepted IF-RBAC-001..004 traceability, OpenAPI request/response contracts, Stage 3 acceptance criteria and the accepted AuthorizationPort boundary.
+
+The recommendation is Membership-bound RBAC with server-evaluated resource/relationship scope checks:
+- every protected request uses one selected, server-revalidated Membership context;
+- no permission union occurs across unselected memberships;
+- role templates are versioned policy bundles; Draft/retired templates and matrix placeholders grant no access;
+- role assignment scope cannot exceed target Membership scope or requester's assignment/grant ceiling;
+- until privilege classification and approval policy are formally accepted, role-assignment requests remain PENDING and have no effective authorization effect;
+- privileged grants require independent approval; no self-approval or platform privilege through an institution/branch context;
+- delegations are bounded to an explicitly delegable permission subset, grantor scope and expiry; no onward delegation is recommended for the first pilot;
+- permission evaluation, resource filtering, audit and failure behavior remain server-side and fail closed.
+
+The proposal intentionally creates no canonical permission key, final role-to-permission mapping, grant, permission union rule, new OpenAPI operation or effective support/emergency privilege. Existing IF-RBAC-001..004 and REQ-022..025 remain unchanged; x-authz and x-required-permission TBD fields remain unresolved.
+
+RBAC-T01..RBAC-T34 are proposal-local test obligations, not canonical AC IDs and not executed. The canonical deferred decision register links this proposal but keeps AUTH-OPEN-12 OPEN/CRITICAL. Protected Gate Attendance administration remains fail-closed. No model, migration, API, runtime authorizer or role assignment was implemented.
