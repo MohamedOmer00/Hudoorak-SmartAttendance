@@ -843,3 +843,14 @@ No AUTH-OPEN decision was closed by this review. RG-04/RG-05/RG-06 remain blocke
 The audit-scope proposal HUD-BE-04.11 was corrected after identifying that a temporary `ORGANIZATION` default would conflict with legacy Gate Attendance inserts that include `branch_id`. The proposed migration now uses a nullable expansion, existing-row backfill, a temporary BEFORE INSERT trigger that derives only legacy ORGANIZATION/BRANCH scope, explicit PLATFORM scope for global writes, and trigger removal after all application writers are updated.
 
 The AUD-T06/AUD-T07 compatibility assertions were updated. This is documentation-only; no migration, ORM, database or executable test was changed/run. AUD-ERD-01 remains pending owner/security/audit approval and RG-04 remains BLOCKED.
+
+
+## 23. RG-04 audit migration and institutional discovery refinements — 2026-12-14
+
+Follow-up review corrected the AUD-ERD-01 audit expansion plan: the prior temporary ORGANIZATION default could conflict with Branch-scoped legacy Gate Attendance audit inserts. HUD-BE-04.11 now specifies a nullable expand, existing-row backfill, temporary trigger that derives only legacy ORGANIZATION/BRANCH scope, explicit PLATFORM scope for global writes, and removal after writer rollout. AUD-T06/T07 were updated.
+
+HUD-BE-04.12 now explicitly removes its temporary BRANCH default after the branch writer is updated to set BRANCH explicitly; HOLD-T15 covers both compatibility stages. Existing branch-only legal-hold APIs remain unchanged and no platform/organization API or permission is authorized.
+
+HUD-BE-04.13 now requires an explicit PostgreSQL REPEATABLE READ READ ONLY transaction and fully qualifies the public schema. Its preflight remains unexecuted. HUD-BE-04.14 records a current official OIU service-directory check, but OIU ICTC/Registrar have not confirmed the authoritative pilot admission source or a supported API/export.
+
+No executable tests were run; no Student preflight, live-data access, SQLAlchemy model, migration, route, OpenAPI change, permission or runtime behavior was performed. RG-04 remains BLOCKED.
