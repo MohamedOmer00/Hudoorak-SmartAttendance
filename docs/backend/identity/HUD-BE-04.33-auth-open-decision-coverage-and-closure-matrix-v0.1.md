@@ -100,3 +100,13 @@ A public source page, Figma visual acceptance, design proposal, test-only fake o
 The project now has a proposal or explicit institutional-evidence checklist for each of the 16 deferred decisions, but several decisions cannot be closed by engineering alone. Required external authorities include OIU ICTC, Admissions/Registrar, HR/Registrar, Security, Product, Legal/Privacy and Deployment/Operations.
 
 No canonical security decision is marked RESOLVED by this coverage matrix. No new role, permission, API, model, migration, provider, credential or runtime behavior is authorized.
+
+
+## 7. Supporting proposal precision updates — 2026-12-14
+
+- AUD-ERD-01 migration compatibility now uses a temporary legacy-scope trigger, not a literal ORGANIZATION default that would conflict with Branch-scoped legacy rows.
+- AUD-ERD-02 removes its temporary BRANCH default after the current hold writer explicitly supplies scope; current API remains branch-only.
+- Legacy Student preflight now uses a read-only repeatable-read PostgreSQL transaction and explicit public-schema queries. It has not been run.
+- OIU public-source discovery has been refreshed, but no machine API, approved export, authoritative record, eligible status mapping or reviewer authority has been confirmed by OIU.
+
+These corrections do not change any AUTH-OPEN state or the 397 proposal-local, unexecuted test obligations.
