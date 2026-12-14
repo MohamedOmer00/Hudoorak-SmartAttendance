@@ -198,3 +198,20 @@ The design follows the PostgreSQL 18 documentation for:
 - Safe SECURITY DEFINER function design: https://www.postgresql.org/docs/18/sql-createfunction.html
 
 The documentation explicitly states that superusers and BYPASSRLS roles bypass RLS, table owners normally bypass unless FORCE ROW LEVEL SECURITY applies, and writable schemas in search_path create object-shadowing risk. Recheck these references against the exact PostgreSQL major version used for deployment.
+
+
+## 14. Read-only database privilege inventory script
+
+Added `scripts/preflight/pg18_security_acl_rls_preflight.sql`.
+
+It checks, without changing the database:
+- database owner and database ACL;
+- LOGIN, SUPERUSER, CREATEDB, CREATEROLE, REPLICATION and BYPASSRLS role attributes;
+- role memberships and PostgreSQL 16+ INHERIT/SET/ADMIN membership flags;
+- schema and relation owners/ACLs;
+- RLS enabled/forced flags and existing policies;
+- default privileges for future objects;
+- SECURITY DEFINER function settings/ACLs without printing function bodies;
+- role/database-specific search_path settings.
+
+It requires PostgreSQL 18.x, runs in REPEATABLE READ READ ONLY, checks transaction_read_only=on and ends with ROLLBACK. It does not create roles, grant/revoke privileges, enable RLS or alter any object. It is **not executed**. Run only against an approved disposable PostgreSQL 18.x database or an explicitly authorized read-only audit target. Missing catalog visibility is an evidence gap; do not grant elevated roles merely to make the report complete.
