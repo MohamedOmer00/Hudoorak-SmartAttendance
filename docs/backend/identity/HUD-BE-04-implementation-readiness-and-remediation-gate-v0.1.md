@@ -762,3 +762,18 @@ Added `HUD-BE-04.30-auth-open-13-legacy-public-reference-mapping-proposal-v0.1.m
 The proposal recommends separate additive UUIDv4 public_reference columns on existing Organization, Branch and Student records, preserving all existing INTEGER primary keys, foreign keys, attendance/audit records and current Gate Attendance API reference format. Existing rows receive a stable null-only backfill; identity APIs expose canonical UUID strings only after OpenAPI compatibility review. No permissive parser that silently accepts either UUID or decimal legacy IDs is proposed.
 
 HUD-BE-04.10 now cross-links the proposal. AUTH-OPEN-13 remains OPEN pending backend/database approval of the public-reference column strategy, exact API exposure list, and additive migration/compatibility plan. IDREF-T01..IDREF-T18 are design obligations only and have not been executed. No models, DDL, migration, API, or legacy ID values were changed.
+
+
+## 43. R-05 / AUTH-OPEN-02 MFA enforcement scope and sensitive-operation catalogue — 2026-12-14
+
+Added `HUD-BE-04.31-auth-open-02-mfa-enforcement-scope-and-sensitive-operation-catalogue-proposal-v0.1.md`.
+
+The recommendation is to enforce MFA from effective privilege and operation risk rather than display role labels:
+- platform and institution managers with effective management privileges require MFA at session establishment;
+- branch management accounts require MFA when their approved permission set is classified as privileged;
+- ordinary doctor/lecturer and student labels do not automatically grant or trigger a role-derived permission;
+- sensitive actions receive operation-bound fresh step-up, including role assignment/delegation, student review, contact/factor changes, session revocation, privileged exports, security settings and Gate Attendance administration;
+- candidate step-up freshness is five minutes, subject to Security Owner acceptance;
+- privileged assignment remains pending until MFA enrollment prerequisites pass; no password-only temporary administrator mode or permanent bypass.
+
+The catalogue is explicitly a proposal, not a list of effective permission keys. MFA-SCOPE-T01..T18 are test obligations only. AUTH-OPEN-02 remains OPEN for additional account categories, exact sensitive-operation catalogue, exceptions, enrollment deadline and step-up assurance. No middleware, permission flag, factor, route or runtime behavior was implemented.
