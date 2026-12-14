@@ -475,3 +475,23 @@ The plan distinguishes the identity-link FK `(organization_id, student_id) → s
 The queries were not run; no local SQLite or live database was accessed. A target PostgreSQL preflight result remains a required future evidence item before any Student identity-link migration.
 
 RG-04 remains BLOCKED. No executable code, DDL or migration was created.
+
+
+## 25. RG-04 official OIU admissions-source discovery — 2026-12-14
+
+Added `HUD-BE-04.14-rg04-oiu-admissions-source-discovery-note-v0.1.md` based on public official OIU pages.
+
+Public source discovery confirms that OIU currently exposes distinct public entry points for:
+- the Student Services Portal (`portal.oiu.edu.sd`);
+- the Academic Admission and Registration System (`reg.oiuictc.com`);
+- Student Registration Data Completion (`student.oiuictc.com`);
+- Student Number Lookup (`stdnumber.oiu.edu.sd`);
+- the university website, which lists the Faculty of Human Development and links these student systems.
+
+The Academic Admission and Registration page identifies itself as OIU's academic admissions/registration system. The Student Services Portal public login asks for a university number and a national number, with a displayed fallback value for incomplete student details. These are public-form observations only; they do not authorize Hudoorak to collect national identifiers, use the lookup form as identity proof, scrape portals, or reuse human credentials.
+
+An older official OIU digital-transformation announcement names a software vendor for a first-phase project that included academic registration/results/certificates and HR. It does not prove the current system's vendor or live support responsibility; no vendor integration is assumed.
+
+Engineering recommendation remains: use a documented, institution-authorized API if OIU ICTC confirms one; otherwise use an authorized institutional CSV/XLSX export. Do not scrape/browser-automate public portals or connect directly to an academic database without a separate written authorization and security review.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL. The current source owner, supported API/export, field authority, external record key, eligible statuses, ownership evidence and conflict authority require formal confirmation from OIU ICTC and Admissions/Registrar. No records, credentials or endpoint data were accessed. RG-04 remains BLOCKED.
