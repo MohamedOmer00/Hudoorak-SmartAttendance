@@ -185,3 +185,16 @@ Before creating roles or enabling RLS:
 ## 12. Conclusion
 
 PostgreSQL supplies object privileges and RLS, but business roles such as Student, Doctor, Supervisor, Institution Manager and Platform Admin must be evaluated by the Hudoorak authorization service. Use a non-owner, NOBYPASSRLS application role, explicit grants, transaction-local tenant context and tested RLS as defense-in-depth. Do not create production roles or policies until the database inventory, physical model and authorization contract are approved.
+
+
+## 13. PostgreSQL 18 primary references
+
+The design follows the PostgreSQL 18 documentation for:
+- Row security policies and default-deny behavior: https://www.postgresql.org/docs/18/ddl-rowsecurity.html
+- CREATE POLICY USING / WITH CHECK semantics: https://www.postgresql.org/docs/18/sql-createpolicy.html
+- Role attributes, including LOGIN, CREATEROLE, CREATEDB and BYPASSRLS: https://www.postgresql.org/docs/18/role-attributes.html
+- Schema search_path and namespace trust: https://www.postgresql.org/docs/18/ddl-schemas.html
+- Default privileges for future objects: https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html
+- Safe SECURITY DEFINER function design: https://www.postgresql.org/docs/18/sql-createfunction.html
+
+The documentation explicitly states that superusers and BYPASSRLS roles bypass RLS, table owners normally bypass unless FORCE ROW LEVEL SECURITY applies, and writable schemas in search_path create object-shadowing risk. Recheck these references against the exact PostgreSQL major version used for deployment.
