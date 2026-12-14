@@ -1,0 +1,125 @@
+# HUD-BE-04.14 — RG-04 Omdurman Islamic University Admissions Source Discovery Note
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Workstream | HUD-BE-04 / RG-04 / AUTH-OPEN-10 |
+| Version | 0.1 |
+| Status | PUBLIC-SOURCE DISCOVERY — INSTITUTIONAL CONFIRMATION REQUIRED |
+| Branch | `feature/hudoorak-identity-domain-model-proposal` |
+| Research date | 2026-12-14 |
+| Target institution | Omdurman Islamic University — Faculty of Human Development |
+| Pilot scope | Al-Arda complex only |
+| Data safety | No student records, personal data, credentials or portal content were collected |
+
+## 1. Purpose
+
+This note records publicly discoverable official university systems relevant to AUTH-OPEN-10. It narrows the technical discovery work but does not determine the authoritative admission source, eligible student statuses, data ownership proof, integration protocol, field-level precedence, or institutional reviewer authority.
+
+Only public university pages and their linked service entry points were inspected. No authentication was attempted, no student data was searched, no endpoint was probed, and no integration credential was used.
+
+## 2. Publicly visible official systems
+
+The official OIU website links to several distinct student systems and identifies the Faculty of Human Development as an official college site.
+
+| Public service | Official entry point | What the public page establishes | What it does not establish |
+|---|---|---|---|
+| University website | `https://www.oiu.edu.sd/` | The university publishes links to student registration, academic registration, results, student number lookup, and the student services portal; it lists the Faculty of Human Development | No machine integration contract, source-of-truth declaration or data-sharing permission |
+| Student services portal | `https://portal.oiu.edu.sd/` | The login page identifies an electronic student services portal and describes a student dashboard | No public API, export format, or field authority |
+| Academic admission/registration system | `https://reg.oiuictc.com/login` | The page identifies itself as the university's academic admission and registration system and presents a username/password login | No public API specification, supported export format, source vendor, or access authorization |
+| Student registration-data completion | `https://student.oiuictc.com/` | The university home page links this as the student registration-data completion service | The current page did not expose its authenticated workflow during this read-only discovery |
+| Student-number lookup | `https://stdnumber.oiu.edu.sd/` | The page asks for a student name and college to search for a student number | This is not an authoritative machine interface and must not be treated as proof of identity or scraped to populate Hudoorak |
+| ICTC service hub | `https://oiuictc.com/` | Public search indexing describes student, academic, employee and HR-related service categories | Its current integration capability, system ownership and authoritative database boundaries need confirmation through OIU ICTC |
+
+The official university site is the navigation source used to confirm these links. Service pages may be separately hosted subdomains; a public login page or visible link is not authorization to automate access or reuse credentials.
+
+## 3. Current public login observations and privacy consequence
+
+The public student services portal login page currently asks for:
+- university student number;
+- national number.
+
+The page also indicates that a value of `0` may be entered when the student's details are incomplete.
+
+The academic admission/registration login page is a separate interface and asks for username and password.
+
+These are observations of public login forms only. They do not prove which identifiers are authoritative in the backend, whether the national number is stored or matched, or whether the portals share one database.
+
+**Hudoorak must not copy the national number into its own User, Student or admission-source model based only on this login form.** A national identifier is highly sensitive. It is not an approved Hudoorak matching key or identity proof under the current requirements. Any proposal to collect it would require a separate explicit requirement, lawful-purpose/data-protection review, minimization decision and secure handling policy.
+
+Likewise, the public name/college student-number lookup page must not be scraped, enumerated or used as identity verification. A public search form is not an authorized integration API.
+
+## 4. Historical vendor reference — do not assume current responsibility
+
+An official OIU publication titled “حفل إطلاق مشاريع التحول الرقمي والتوقيع على عقد تطوير نظم الجامعة الأكاديمية والإدارية” identifies a software company named `شركة إطمئن لهندسة البرمجيات` as the developer involved in a first-phase contract. The described scope included academic admission/registration, results and certificates, as well as several administrative systems.
+
+This is historical public evidence only. The page content available in this discovery does not establish:
+- that the same vendor currently operates or maintains the live academic registration portal;
+- that the 2026/2027 portal uses the same product or deployment;
+- that this vendor has authority to provide Hudoorak integration;
+- that any API, database connection, export or service account is available.
+
+Do not contact the historical vendor as the presumed current operator or design a direct database integration based on this announcement. The current system owner must be confirmed by OIU's General Administration of Information and Communications Technology and the Scientific Affairs / Admissions and Registration authority.
+
+## 5. Engineering recommendation for AUTH-OPEN-10
+
+Continue to support the already-approved dual-source product direction:
+1. authorized CSV/XLSX import;
+2. integration with an existing academic/admissions system.
+
+For this institution, the public evidence suggests a candidate academic portal at `reg.oiuictc.com`, but the actual supported integration method remains unverified.
+
+Recommended integration preference:
+
+1. **Official supported API** — use only if OIU ICTC confirms the API, supported version, authentication method, permitted fields, rate limits, network controls and data-processing authority in writing.
+2. **Authorized export/import** — use an institution-generated CSV/XLSX export from the authoritative system, delivered through an approved secure process, with versioned mappings and import audit.
+3. **No browser automation or portal scraping** — do not automate the public login or student-number lookup pages, harvest student records, reuse a human account, or reverse-engineer undocumented endpoints.
+4. **No direct database integration by default** — any direct database access would require a separately authorized architecture, read-only scoped service identity, data minimization, network/security review and a documented support contract. It is not the default recommendation.
+5. **Manual supervised exception path** — ambiguous or unsupported student ownership remains quarantined for an authorized institutional reviewer; no automatic User merge, Student reassignment or membership activation.
+
+The two source types may operate concurrently only after the institution establishes the authoritative source per field and explicit precedence rules. “Last update wins” is prohibited for identity-critical fields.
+
+## 6. Institutional questions still required
+
+The following must be answered by named OIU authorities, not inferred from public web pages:
+
+| Question | Required authority | Why it matters |
+|---|---|---|
+| Is `reg.oiuictc.com` the current authoritative admissions/registration system for Faculty of Human Development at the Al-Arda pilot? | OIU Scientific Affairs / Admissions and Registration | Identifies the true source system and supported population |
+| Who currently owns, operates and supports that system? | OIU ICTC | Confirms system owner and vendor/support responsibilities |
+| Is a documented, supported API available? If not, which authorized CSV/XLSX export can be issued? | OIU ICTC + Admissions and Registration | Determines the approved integration method |
+| Which exact source fields define the admitted/registered Student record and its stable external key? | Registrar/data owner | Defines source-scoped identity without relying on names |
+| Which admission and registration status codes are eligible for Hudoorak linking? | Registrar | Establishes a policy allowlist; unknown statuses remain ineligible |
+| What proves the claimant owns the exact admission record? | Registrar + security owner | Prevents account takeover and mistaken identity linking |
+| Which source is authoritative for each field when import and academic integration disagree? | Registrar/data owner | Prevents conflicting sources from overwriting identity-critical facts |
+| May Hudoorak process national identifiers at all? | Data-protection/legal authority + product owner | Default remains no collection/no ingestion absent approved purpose and controls |
+| Who may review ambiguous/colliding claims, and who appoints that reviewer? | Admissions/Registrar + institution management | Needed for reviewer workflow and AUTH-OPEN-09/12 |
+
+## 7. Existing requirement and workflow alignment
+
+- The owner-approved dual-source strategy remains unchanged: CSV/XLSX and academic-system integration may be configured independently or together.
+- This research does not add a source-management API operation or a canonical IF ID.
+- The existing candidate `AdmissionSource`, `AdmissionSourceConfig`, `AdmissionImportBatch` and `AdmissionSourceRecord` tables in HUD-BE-04.10 remain proposals only.
+- AUTH-OPEN-10 remains OPEN/CRITICAL.
+- AUTH-OPEN-07 remains open for contact ownership/release/collision details.
+- AUTH-OPEN-09 reviewer authority and AUTH-OPEN-12 RBAC remain open.
+- No student records were imported, copied, searched, or retained.
+- No API endpoint, credential, database connection, production vendor relationship or integration is approved by this note.
+
+## 8. Sources reviewed (official university domains)
+
+1. Omdurman Islamic University main website — `https://www.oiu.edu.sd/` — services directory and Faculty of Human Development listing.
+2. OIU Student Services Portal — `https://portal.oiu.edu.sd/` — public login page.
+3. OIU Academic Admission and Registration System — `https://reg.oiuictc.com/login` — public login page.
+4. OIU Student Registration Data Completion — `https://student.oiuictc.com/` — official site entry point.
+5. OIU Student Number Lookup — `https://stdnumber.oiu.edu.sd/` — public lookup form.
+6. OIU digital transformation announcement — `https://fcsit.oiu.edu.sd/site/new-detail?id=1434` — historical first-phase academic/administrative systems contract announcement.
+7. OIU ICTC service hub — `https://oiuictc.com/` — publicly indexed service categories.
+
+## 9. Review conclusion
+
+**PUBLIC SOURCE DISCOVERY COMPLETE — INSTITUTIONAL SOURCE AUTHORITY AND INTEGRATION CONTRACT NOT CONFIRMED.**
+
+The research establishes that the university publicly exposes distinct student-services and academic admission/registration entry points. It does not establish the authoritative backend record, current vendor, API/export access, status eligibility, or legal authority to process student data.
+
+AUTH-OPEN-10 remains OPEN/CRITICAL and RG-04 remains BLOCKED. No runtime, API, schema, migration, credential or data access was performed.
