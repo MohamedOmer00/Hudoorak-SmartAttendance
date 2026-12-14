@@ -43,7 +43,14 @@ Do not confuse the Student identity-link FK with the optional branch relationshi
 
 ## 3. Read-only PostgreSQL preflight queries
 
-Run these queries only against a disposable PostgreSQL database restored from an authorized, anonymized/synthetic fixture or a controlled snapshot after explicit data-access approval. Use a read-only transaction and do not connect them to the local SQLite prototype.
+Run these queries only against a disposable PostgreSQL database restored from an authorized, anonymized/synthetic fixture or a controlled snapshot after explicit data-access approval. Start a fresh database session and issue the following read-only transaction guard before any query. Do not connect them to the local SQLite prototype.
+
+```sql
+BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SHOW transaction_read_only;
+```
+
+Expected: `on`. Stop if the result is not `on`. Run all preflight SELECTs in this same transaction so the evidence is collected from one consistent snapshot. Finish with `ROLLBACK;` (no writes are expected in this transaction).
 
 ### 3.1 Database and migration identity
 
@@ -62,8 +69,8 @@ Expected: the database is the intended disposable PostgreSQL environment, not SQ
 
 ```sql
 SELECT COUNT(*) AS students_without_organization
-FROM students s
-LEFT JOIN organizations o ON o.id = s.organization_id
+FROM public.students s
+LEFT JOIN public.organizations o ON o.id = s.organization_id
 WHERE o.id IS NULL;
 ```
 
@@ -76,7 +83,7 @@ SELECT
     COUNT(*) AS total_students,
     COUNT(*) FILTER (WHERE branch_id IS NULL) AS unassigned_branch_students,
     COUNT(*) FILTER (WHERE branch_id IS NOT NULL) AS branch_assigned_students
-FROM students;
+FROM public.students;
 ```
 
 Expected: report only. There is no requirement that unassigned_branch_students equal zero. Do not infer a student's Branch from attendance history or user-submitted data.
@@ -90,7 +97,7 @@ SELECT
     s.branch_id,
     b.organization_id AS branch_organization_id
 FROM students s
-JOIN branches b ON b.id = s.branch_id
+JOIN public.branches b ON b.id = s.branch_id
 WHERE s.organization_id <> b.organization_id
 ORDER BY s.organization_id, s.id;
 ```
@@ -105,7 +112,7 @@ SELECT
     s.organization_id,
     s.branch_id
 FROM students s
-LEFT JOIN branches b ON b.id = s.branch_id
+LEFT JOIN public.branches b ON b.id = s.branch_id
 WHERE s.branch_id IS NOT NULL
   AND b.id IS NULL
 ORDER BY s.organization_id, s.id;
@@ -117,7 +124,7 @@ Expected: zero rows. Although the current FK should enforce this, the check prov
 
 ```sql
 SELECT organization_id, id, COUNT(*) AS row_count
-FROM students
+FROM public.students
 GROUP BY organization_id, id
 HAVING COUNT(*) > 1;
 ```
@@ -144,7 +151,7 @@ SELECT
     convalidated,
     pg_get_constraintdef(oid) AS definition
 FROM pg_constraint
-WHERE conrelid = 'students'::regclass
+WHERE conrelid = 'public.students'::regclass
 ORDER BY contype, conname;
 ```
 
@@ -157,7 +164,7 @@ SELECT
     indexname,
     indexdef
 FROM pg_indexes
-WHERE schemaname = current_schema()
+WHERE schemaname = 'public'
   AND tablename = 'students'
 ORDER BY indexname;
 ```
@@ -169,7 +176,7 @@ Expected: record whether any equivalent `(organization_id, id)` unique index alr
 After the read-only preflight passes and the database catalog confirms the candidate key is absent, the physical design may add:
 
 ```sql
-ALTER TABLE students
+ALTER TABLE public.students
 ADD CONSTRAINT uq_students_org_id
 UNIQUE (organization_id, id);
 ```
@@ -189,7 +196,7 @@ Only after acceptance, the identity table may use:
 
 ```sql
 FOREIGN KEY (organization_id, student_id)
-REFERENCES students (organization_id, id)
+REFERENCES public.students (organization_id, id)
 ON DELETE RESTRICT
 ```
 
@@ -251,3 +258,13 @@ It does not authorize student linking, admission imports, User account creation,
 **READ-ONLY LEGACY STUDENT PREFLIGHT PLAN COMPLETE — NOT EXECUTED.**
 
 This document gives the exact SQL and decision rules needed to collect evidence safely before any additive Student candidate key or identity-link FK is considered. No database operation has been performed.
+
+
+## 10. Read-only execution precision correction — 2026-12-14
+
+The preflight query set now:
+- starts with an explicit PostgreSQL `REPEATABLE READ READ ONLY` transaction guard and requires `transaction_read_only = on`;
+- uses explicit `public` schema qualification for the legacy Organization/Branch/Student tables and catalog inspection;
+- ends with `ROLLBACK` because no writes are expected.
+
+This avoids dependence on a customized `search_path` and makes the read-only execution boundary explicit. The queries remain unexecuted and must only be run against the authorized disposable PostgreSQL target.
