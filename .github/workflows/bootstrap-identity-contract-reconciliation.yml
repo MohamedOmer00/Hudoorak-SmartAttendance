@@ -1,0 +1,37 @@
+name: Bootstrap Identity Contract Reconciliation
+
+on:
+  push:
+    branches:
+      - feature/hudoorak-bootstrap-identity-contract-reconciliation
+    paths:
+      - "tests/fixtures/trusted_postgres_context.sql"
+      - "tests/fixtures/identity_role_assignment_postgres.sql"
+      - "tests/test_bootstrap_identity_reconciliation.py"
+      - "docs/backend/identity/HUD-BE-04.50-*.md"
+      - ".github/workflows/bootstrap-identity-contract-reconciliation.yml"
+  pull_request:
+    branches:
+      - feature/hudoorak-identity-role-assignment-integration
+    paths:
+      - "tests/fixtures/trusted_postgres_context.sql"
+      - "tests/fixtures/identity_role_assignment_postgres.sql"
+      - "tests/test_bootstrap_identity_reconciliation.py"
+      - "docs/backend/identity/HUD-BE-04.50-*.md"
+      - ".github/workflows/bootstrap-identity-contract-reconciliation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  contract-reconciliation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run Bootstrap / Identity reconciliation checks
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_bootstrap_identity_reconciliation.py" -t . -v
