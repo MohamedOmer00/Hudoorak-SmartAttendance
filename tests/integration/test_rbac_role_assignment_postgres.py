@@ -447,6 +447,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         self.membership_id = new_id()
         self.branch_id = uuid.uuid4().int % 10000000 + 300000
         self.actor_id = SEED_USERS["grantor"]
+        self.extra_membership_ids = []
         with self.admin_engine.begin() as connection:
             connection.execute(
                 text("INSERT INTO rbac_trial.users(user_id,account_state) VALUES (:u,'active')"),
@@ -467,36 +468,27 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     def tearDown(self) -> None:
         membership_ids = [self.membership_id, *getattr(self, "extra_membership_ids", [])]
         with self.admin_engine.begin() as connection:
-            connection.execute(
-                text(
-                    """
-                    DELETE FROM rbac_trial.role_assignment_events
-                    WHERE assignment_id IN (
-                        SELECT assignment_id FROM rbac_trial.role_assignments
-                        WHERE membership_id = ANY(CAST(:membership_ids AS UUID[]))
-                    )
-                    """
-                ),
-                {"membership_ids": membership_ids},
-            )
-            connection.execute(
-                text(
-                    """
-                    DELETE FROM rbac_trial.role_assignments
-                    WHERE membership_id = ANY(CAST(:membership_ids AS UUID[]))
-                    """
-                ),
-                {"membership_ids": membership_ids},
-            )
-            connection.execute(
-                text(
-                    """
-                    DELETE FROM rbac_trial.memberships
-                    WHERE membership_id = ANY(CAST(:membership_ids AS UUID[]))
-                    """
-                ),
-                {"membership_ids": membership_ids},
-            )
+            for membership_id in membership_ids:
+                connection.execute(
+                    text(
+                        """
+                        DELETE FROM rbac_trial.role_assignment_events
+                        WHERE assignment_id IN (
+                            SELECT assignment_id FROM rbac_trial.role_assignments
+                            WHERE membership_id=:m
+                        )
+                        """
+                    ),
+                    {"m": membership_id},
+                )
+                connection.execute(
+                    text("DELETE FROM rbac_trial.role_assignments WHERE membership_id=:m"),
+                    {"m": membership_id},
+                )
+                connection.execute(
+                    text("DELETE FROM rbac_trial.memberships WHERE membership_id=:m"),
+                    {"m": membership_id},
+                )
             connection.execute(
                 text("DELETE FROM rbac_trial.users WHERE user_id=:u"),
                 {"u": self.user_id},
