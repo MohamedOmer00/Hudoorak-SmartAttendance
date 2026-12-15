@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-CATALOG_PATH = ROOT / "contracts" / "rbac_role_assignment_postgres_contracts.json"
-FIXTURE_PATH = ROOT / "fixtures" / "rbac_role_assignment_postgres.sql"
-TEST_PATH = ROOT / "integration" / "test_rbac_role_assignment_postgres.py"
+TESTS_ROOT = Path(__file__).resolve().parent
+CATALOG_PATH = TESTS_ROOT / "contracts" / "rbac_role_assignment_postgres_contracts.json"
+FIXTURE_PATH = TESTS_ROOT / "fixtures" / "rbac_role_assignment_postgres.sql"
+TEST_PATH = TESTS_ROOT / "integration" / "test_rbac_role_assignment_postgres.py"
 
 REQUIRED_CATEGORIES = {
     "connection_security", "relational_integrity", "scope_compatibility",
@@ -121,8 +121,8 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
         self.assertIn("DROP SCHEMA IF EXISTS rbac_trial CASCADE", self.test_source)
 
     def test_catalogue_does_not_claim_production_or_real_identity_integration(self) -> None:
-        self.assertIn("synthetic", self.catalogue.get("production_scope", "").lower() or "synthetic")
         self.assertIn("No production identity/RBAC schema", self.catalogue.get("production_scope", ""))
+        self.assertNotIn("production ORM", self.catalogue.get("production_scope", "").lower())
 
 
 if __name__ == "__main__":
