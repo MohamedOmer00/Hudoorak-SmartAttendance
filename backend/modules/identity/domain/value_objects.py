@@ -93,6 +93,12 @@ class UserPrincipal:
 class SessionPrincipal:
     session_id: OpaqueReference
     user_id: OpaqueReference
+    active_membership_id: OpaqueReference | None = None
+    context_version: int = 0
+
+    def __post_init__(self) -> None:
+        if self.context_version < 0:
+            raise ValueError("Session principal context version cannot be negative.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +131,8 @@ class AuthorizationSubject:
         user_id = self.user.user_id
         if self.session.user_id != user_id or self.membership.user_id != user_id:
             raise ValueError("Authorization subject User, Session and Membership must match.")
+        if self.session.active_membership_id != self.membership.membership_id:
+            raise ValueError("Authorization subject Membership must be selected by this Session.")
         if self.membership.status != "active":
             raise ValueError("Authorization subject requires an active Membership.")
 
