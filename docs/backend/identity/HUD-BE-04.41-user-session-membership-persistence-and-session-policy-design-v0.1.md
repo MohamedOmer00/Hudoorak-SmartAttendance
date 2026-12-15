@@ -394,6 +394,22 @@ The exact service-level stale-access guarantee and maximum permitted in-flight o
 
 All Session, User and Membership reads used to build a protected request subject must run through the same active SQLAlchemy UnitOfWork/Connection that will receive transaction-local tenant context. No resolver may open its own Engine connection.
 
+### 7.0 Pre-tenant identity bootstrap — unresolved security gate
+
+The Session digest lookup and the first User/Membership validation happen **before** a tenant context can safely be bound. Therefore, ordinary tenant RLS predicates that depend on `app.user_id`, `app.organization_id` or `app.branch_id` cannot be assumed available to authenticate the very request that would set them.
+
+Required boundary:
+
+- Bootstrap reads must use the same active UnitOfWork connection, but a distinct, narrowly reviewed pre-tenant access path.
+- Do not solve this by granting unrestricted SELECT over all session, user, contact or membership rows to the application role.
+- Do not use a client-supplied or caller-settable custom GUC as proof of User or Membership ownership.
+- Do not use the database owner, superuser, migrator or table-owner connection for application authentication tests.
+- The exact mechanism (for example, a narrowly scoped database function with a dedicated NOLOGIN owner and fixed safe search_path, or another formally reviewed bootstrap privilege boundary) remains undecided. A SECURITY DEFINER function is not approved by this document and must not be added without a separate threat review.
+- The chosen mechanism must return only the minimum authoritative fields needed to validate the Session and selected Membership, remain inside the request's UnitOfWork transaction, and be tested using direct `hudoorak_app` LOGIN.
+- Once trusted identity and selected tenant context are resolved, the application may bind transaction-local context and proceed to tenant-scoped operations.
+
+This is a material dependency, not a minor implementation detail. Persistent adapters and future RLS policy design remain blocked until Security/Database review approves this pre-tenant bootstrap boundary and proves that it does not create a broad identity-data read path.
+
 ### 7.1 Normal protected tenant request
 
 1. Extract the opaque credential from the approved HTTP cookie.
