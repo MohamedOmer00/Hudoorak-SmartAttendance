@@ -76,7 +76,9 @@ class RetentionHold(Base):
     hold_id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid4())
     )
-    scope_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    scope_type: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'BRANCH'")
+    )
     organization_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True
     )
