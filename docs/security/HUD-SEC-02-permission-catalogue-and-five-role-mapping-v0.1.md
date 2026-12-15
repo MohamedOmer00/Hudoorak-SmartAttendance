@@ -129,6 +129,21 @@ Only an exact combination published in the active versioned `approved_sets` list
 
 A Branch Membership can never authorize Organization resources, a sibling Branch, or another institution. A Student's `SELF` permission is further constrained by a verified User↔Student identity link.
 
+### 4.1 Membership-scope compatibility of role templates
+
+The role template's own action scope and the Membership scope are distinct dimensions. A Doctor permission may target an assigned lecture, and a Student permission may target SELF, but this does not change which Membership may carry that role.
+
+| Role template | Compatible Membership scope | Additional condition |
+|---|---|---|
+| Institution Administrator | ORGANIZATION only | The Membership belongs to the exact institution being administered. |
+| Branch Administrator | BRANCH only | Exact Organization+Branch pair. |
+| Doctor | BRANCH only | Active Employee eligibility and current course/lecture assignments in that Branch. |
+| Supervisor | BRANCH only | Active Employee eligibility and explicit appointment for gate duties in that Branch. |
+| Student | ORGANIZATION or BRANCH | Verified Student record must match the Organization and, when branch-specific, the exact Branch. All permission resources remain SELF. |
+| Platform Administrator | Separate PLATFORM principal | Never attached to a tenant Membership. |
+
+A role cannot be attached merely because its permission scope looks narrow. Membership compatibility is checked first; then each permission's own scope and relationship predicate are independently enforced.
+
 ## 5. Permission catalogue
 
 The machine-readable JSON contains all 85 candidate definitions and their full metadata: key, resource, action, scope, relationship predicate, sensitivity, step-up condition, delegability, grant authority, approval policy, audit requirement, status, and applicable IF references.
@@ -472,7 +487,7 @@ Requirement references inherited from the existing contract include REQ-021..025
 
 ## 10. Test obligations
 
-A machine-readable contract catalogue is defined separately as `tests/contracts/rbac_permission_catalog_contracts.json`. It contains 60 Given/When/Then test obligations covering:
+A machine-readable contract catalogue is defined separately as `tests/contracts/rbac_permission_catalog_contracts.json`. It contains 92 Given/When/Then test obligations covering:
 - default-deny, role-label spoofing and selected-Membership isolation;
 - Organization/Branch/Platform boundaries and the narrow Organization Membership-registry exception;
 - role-specific Doctor/Supervisor/Student restrictions;
