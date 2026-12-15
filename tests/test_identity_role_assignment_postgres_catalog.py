@@ -20,11 +20,11 @@ class IdentityRoleAssignmentCatalogTests(unittest.TestCase):
         cls.integration = INTEGRATION.read_text(encoding="utf-8")
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_contract_catalog_has_33_unique_stable_ids(self) -> None:
+    def test_contract_catalog_has_35_unique_stable_ids(self) -> None:
         items = self.catalog["contracts"]
         ids = [item["id"] for item in items]
-        self.assertEqual(len(ids), 33)
-        self.assertEqual(ids, [f"IRAS-PG-{n:03d}" for n in range(1, 34)])
+        self.assertEqual(len(ids), 35)
+        self.assertEqual(ids, [f"IRAS-PG-{n:03d}" for n in range(1, 36)])
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_every_contract_maps_to_a_real_integration_test(self) -> None:
