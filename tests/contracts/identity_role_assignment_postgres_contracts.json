@@ -210,7 +210,7 @@
     },
     {
       "id": "IRAS-PG-033",
-      "test_method": "membership_transition_writes_protected_append_only_lifecycle_event",
+      "test_method": "test_membership_transition_writes_protected_append_only_lifecycle_event",
       "assertion": "Membership lifecycle changes write actor/reason evidence to a protected append-only journal outside canonical Membership columns.",
       "status": "IMPLEMENTED_CI_PENDING"
     }
