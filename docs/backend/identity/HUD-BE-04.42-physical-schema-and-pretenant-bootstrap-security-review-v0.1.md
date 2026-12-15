@@ -164,11 +164,11 @@ The recommended design is a small, private, schema-qualified function interface,
 
 | Function responsibility | Input | Minimum output |
 |---|---|---|
-| Resolve authenticated Session | 32-byte Session digest | Session/User IDs, account/session state, credential version, context kind/version, optional selected Membership reference and assurance context |
-| List own Memberships | Session digest | Only Membership rows owned by the User authenticated by that Session; IDs, scope and required display fields |
-| Select Membership context | Session digest, requested Membership ID, expected context version | New selected Membership reference and incremented context version, or a conflict/denial outcome |
+| Resolve authenticated Session | Raw 32-byte Session secret | Function computes `pg_catalog.sha256(p_session_secret)` internally; returns Session/User IDs, account/session state, credential version, context kind/version, optional selected Membership reference and assurance context |
+| List own Memberships | Raw 32-byte Session secret | Function computes the digest internally and returns only Membership rows owned by that Session's authenticated User |
+| Select Membership context | Raw 32-byte Session secret, raw CSRF token, requested Membership ID, expected context version | Function computes verifiers internally, validates session/CSRF, and returns the new selected Membership reference and incremented context version or a precondition/denial outcome |
 
-The Membership ID is an opaque selection request, never proof of access. The database function must resolve the User from the Session digest, then query the Membership by both `membership_id` and authenticated `user_id`. It must verify:
+The Membership ID is an opaque selection request, never proof of access. The function must hash the raw Session secret internally with PostgreSQL 18's built-in `pg_catalog.sha256(bytea)`, resolve the User from that lookup, then query the Membership by both `membership_id` and authenticated `user_id`. It must verify:
 
 - Membership is currently selectable under the approved lifecycle (ACTIVE only for protected tenant use);
 - Organization status is exactly `active`;
@@ -190,7 +190,7 @@ The proposed private function owner must be:
 - Granted only the exact column-level read rights required by these functions and only the narrow Session-field update rights required for context selection.
 - Owner of only the private function objects/schema needed for this boundary; it must not own identity business tables.
 
-If RLS is enabled on the identity tables, the function owner needs a deliberately reviewed policy path. A role-specific bootstrap policy is a privileged path because it permits the function owner to see the rows needed for digest lookup. The security boundary then depends on the owner being NOLOGIN/unavailable to the app and on the function code being fixed, narrow, schema-qualified and audited. This is not equivalent to giving the app base-table SELECT.
+If RLS is enabled on the identity tables, the function owner needs a deliberately reviewed policy path. A role-specific bootstrap policy is a privileged path because it permits the function owner to see the rows needed for Session-secret verification. The security boundary then depends on the owner being NOLOGIN/unavailable to the app and on the function code being fixed, narrow, schema-qualified and audited. This is not equivalent to giving the app base-table SELECT.
 
 The application role must receive:
 - USAGE on the private function schema only as required;
@@ -206,12 +206,13 @@ Any implementation must have all of the following:
 - `SECURITY DEFINER` with a dedicated least-privilege NOLOGIN owner.
 - Fixed `search_path` that excludes untrusted/writable schemas; recommended form is `pg_catalog, pg_temp`, with every application object schema-qualified.
 - No dynamic SQL, no caller-controlled table/schema names, no `EXECUTE` built from request input.
-- Strict input validation: exactly 32-byte digest, non-null valid IDs and non-negative Context Version.
-- Only typed, minimal return columns; never return the presented secret, stored digest, CSRF digest/token, password hash, contact value, MFA secret or unneeded profile fields.
+- Strict input validation: exactly 32-byte raw Session secret and CSRF token, non-null valid IDs and non-negative Context Version. The function computes stored SHA-256 verifiers internally; it must not accept a stored digest as a substitute for the raw secret.
+- Only typed, minimal return columns; never return the presented Session secret, stored Session/CSRF digest, CSRF token, password hash, contact value, MFA secret or unneeded profile fields.
 - Generic invalid-session handling for unknown/expired/revoked sessions; no cross-User or cross-Membership existence disclosure.
 - Explicit transaction control remains with the application UnitOfWork; the function must not commit or open another connection.
 - No function owner table ownership or BYPASSRLS. Verify effective privileges and function owner on PostgreSQL itself.
 - Function EXECUTE is not granted to PUBLIC; app receives only the named function privileges.
+- Raw Session/CSRF secrets must be passed only as parameterized bind values and redacted from SQLAlchemy echo/loggers, OpenTelemetry/APM, error reporting, PostgreSQL statement/error logs and audit metadata; test that parameter values are not emitted.
 - Function code, RLS path, owner attributes, schema ACL and actual app behavior are threat-reviewed before use.
 
 **Important limitation:** this narrow function boundary reduces the need for broad identity-table grants; it does not make a compromised shared `hudoorak_app` credential harmless, and it does not make custom GUCs cryptographically trustworthy. Parameterized SQL and application security remain mandatory. RLS/GUC remains defense-in-depth for ordinary tenant scoping mistakes, not proof against arbitrary SQL execution as the shared app credential.
@@ -299,7 +300,7 @@ These are additional review obligations; no test is claimed as executed.
 | BOOT-T05 | PUBLIC has no EXECUTE on any bootstrap function |
 | BOOT-T06 | Function search_path is fixed and excludes public/untrusted schemas; pg_temp is last |
 | BOOT-T07 | Function has no dynamic SQL or caller-controlled object names |
-| BOOT-T08 | Invalid digest length, unknown digest, revoked Session and expired Session fail closed |
+| BOOT-T08 | Invalid raw secret length, unknown secret, revoked Session and expired Session fail closed |
 | BOOT-T09 | Session User is ACTIVE and credential_version matches the current User |
 | BOOT-T10 | Selected Membership must belong to the authenticated User |
 | BOOT-T11 | Organization must be `active`; Branch must be `active` for Branch scope |
@@ -319,7 +320,10 @@ These are additional review obligations; no test is claimed as executed.
 | BOOT-T25 | Bootstrap and Membership functions return non-enumerating outcomes for foreign/missing identifiers |
 | BOOT-T26 | Audit failure rolls back Session/Membership security-state changes that require atomic audit evidence |
 
-The original USM-T01..T46 remain design obligations. BOOT-T01..T26 are supplemental and not yet run.
+| BOOT-T27 | A stored Session digest copied from a database snapshot is rejected as a function input; only the raw 32-byte secret is accepted and hashed inside the private function |
+| BOOT-T28 | Session/CSRF raw bind parameters are absent from SQLAlchemy, APM, PostgreSQL and audit logs |
+
+The original USM-T01..T46 remain design obligations. BOOT-T01..T28 are supplemental and not yet run.
 
 ## 9. Decision dependencies still open
 
