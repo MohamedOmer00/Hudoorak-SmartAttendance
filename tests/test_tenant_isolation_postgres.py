@@ -530,12 +530,17 @@ class TenantIsolationPostgreSQLTests(unittest.TestCase):
                         },
                     ).scalars()
                 )
-        self.assertEqual(organizations, {self.organization_codes["A"]})
         self.assertEqual(
-            branches, {self.branch_codes["A1"], self.branch_codes["A2"]}
-        )
-        self.assertEqual(
-            students, {self.student_codes["A1"], self.student_codes["A2"]}
+            {
+                "organizations": organizations,
+                "branches": branches,
+                "students": students,
+            },
+            {
+                "organizations": {self.organization_codes["A"]},
+                "branches": {self.branch_codes["A1"], self.branch_codes["A2"]},
+                "students": {self.student_codes["A1"], self.student_codes["A2"]},
+            },
         )
 
     @unittest.expectedFailure
@@ -603,10 +608,20 @@ class TenantIsolationPostgreSQLTests(unittest.TestCase):
                         },
                     ).scalars()
                 )
-        self.assertEqual(branches, {self.branch_codes["A1"]})
-        self.assertEqual(students, {self.student_codes["A1"]})
-        self.assertEqual(audit_rows, {self.audit_targets["A1"]})
-        self.assertEqual(hold_rows, {self.hold_records["A1"]})
+        self.assertEqual(
+            {
+                "branches": branches,
+                "students": students,
+                "audit": audit_rows,
+                "holds": hold_rows,
+            },
+            {
+                "branches": {self.branch_codes["A1"]},
+                "students": {self.student_codes["A1"]},
+                "audit": {self.audit_targets["A1"]},
+                "holds": {self.hold_records["A1"]},
+            },
+        )
 
     @unittest.expectedFailure
     def test_student_branch_must_belong_to_the_same_organization(self) -> None:
