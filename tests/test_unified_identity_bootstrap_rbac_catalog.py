@@ -77,7 +77,7 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
 
         workflow = WORKFLOW.read_text(encoding="utf-8")
         for required in (
-            "edoburu/pgbouncer:1.24.1-p1",
+            "edoburu/pgbouncer:v1.26.1-p1",
             "POOL_MODE=transaction",
             "DEFAULT_POOL_SIZE=1",
             "6432:5432",
