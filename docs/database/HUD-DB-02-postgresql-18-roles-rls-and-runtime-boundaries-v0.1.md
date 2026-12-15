@@ -215,3 +215,27 @@ It checks, without changing the database:
 - role/database-specific search_path settings.
 
 It requires PostgreSQL 18.x, runs in REPEATABLE READ READ ONLY, checks transaction_read_only=on and ends with ROLLBACK. It does not create roles, grant/revoke privileges, enable RLS or alter any object. It is **not executed**. Run only against an approved disposable PostgreSQL 18.x database or an explicitly authorized read-only audit target. Missing catalog visibility is an evidence gap; do not grant elevated roles merely to make the report complete.
+
+## 15. Executed PostgreSQL 18 preflight results and isolation evidence gap — 2026-12-15
+
+Both scripts referenced in Sections 14 and HUD-BE-04-13 were executed by the project owner against the disposable hudoorak_migration_test database on PostgreSQL 18.7. Each completed with psql exit code 0, ran in REPEATABLE READ READ ONLY mode, and ended with ROLLBACK. No object, role, grant, policy or data was changed. The separate hudoorak_dev database was not used.
+
+### 15.1 Student/tenant catalog result
+
+The Student/Organization/Branch preflight returned zero invalid or duplicate rows and reported the inspected constraints as validated. However, the database contained zero Student rows. These zero counts therefore do not prove row-level integrity against representative data. Repeat this inventory with approved synthetic fixtures containing at least two Organizations and multiple Branches per Organization; include both valid rows and deliberately rejected cross-tenant relationship attempts in a rolled-back test transaction.
+
+### 15.2 Security/ACL/RLS catalog result
+
+The security inventory was executed as postgres. Its effective privilege diagnostics for current_user describe that privileged audit login rather than hudoorak_app; do not interpret audit_login_has_create = true as app schema CREATE. Direct schema ACL entries showed hudoorak_app had USAGE and no CREATE on public and audit; PUBLIC had USAGE but no CREATE on public.
+
+The application, worker, migrator, owner, runtime and readonly roles had no SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS attributes. The postgres login is privileged and must not be used by the application. The app and worker inherit the NOLOGIN runtime group; the migrator is NOINHERIT and may SET ROLE to owner.
+
+Only two RLS policies were present in the inventory: audit.audit_events and public.retention_holds. Both apply to hudoorak_app and filter only scope_type = 'BRANCH' in USING/WITH CHECK. RLS was enabled but not forced. This blocks non-BRANCH scope for the app role but does not filter by tenant Organization, Branch, User or Membership. No default privileges, SECURITY DEFINER functions or role/database-specific search_path settings were found at the inspected revision.
+
+Other tenant-bearing application tables had object grants but no tenant RLS policy in this inventory. Object grants alone do not provide row-level isolation.
+
+### 15.3 Decision and next step
+
+Keep the existing database grants and policies unchanged at this point. The evidence does not yet justify an additional grant, revoke or RLS migration. First define the server-established context and exact policy for every tenant-bearing table, then run the supplemental TISO-T01..TISO-T21 suite proposed in HUD-BE-04.18 Section 17 as the real non-owner application login. The design must also account for the custom-GUC threat boundary already documented in Section 5: transaction-local GUCs are defense-in-depth against accidental query omissions, not proof against arbitrary SQL under a compromised shared credential.
+
+No role, privilege, RLS policy, schema, table, migration or runtime code was changed by this review. This addendum is evidence and design review only; it is not production security approval.
