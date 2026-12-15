@@ -364,7 +364,9 @@ VALUES
     ('00000000-0000-4000-8000-000000000103',
      '00000000-0000-4000-8000-000000000001', 'branch', 30, 303, 'active'),
     ('00000000-0000-4000-8000-000000000104',
-     '00000000-0000-4000-8000-000000000001', 'branch', 10, 404, 'active');
+     '00000000-0000-4000-8000-000000000001', 'branch', 10, 404, 'active'),
+    ('00000000-0000-4000-8000-000000000105',
+     '00000000-0000-4000-8000-000000000002', 'branch', 10, 101, 'active');
 
 INSERT INTO identity.sessions
     (session_id, user_id, selected_context_kind, selected_membership_id,
@@ -394,11 +396,11 @@ VALUES
     ('00000000-0000-4000-8000-000000000205',
      '00000000-0000-4000-8000-000000000001', 'tenant_membership',
      '00000000-0000-4000-8000-000000000101', pg_catalog.decode(repeat('e5', 32), 'hex'),
-     'active', 0, 11, pg_catalog.clock_timestamp() + INTERVAL '1 hour',
+     'active', 2, 11, pg_catalog.clock_timestamp() + INTERVAL '1 hour',
      pg_catalog.clock_timestamp() + INTERVAL '8 hours', NULL),
     ('00000000-0000-4000-8000-000000000206',
      '00000000-0000-4000-8000-000000000002', 'tenant_membership',
-     '00000000-0000-4000-8000-000000000101', pg_catalog.decode(repeat('f6', 32), 'hex'),
+     '00000000-0000-4000-8000-000000000105', pg_catalog.decode(repeat('f6', 32), 'hex'),
      'active', 1, 12, pg_catalog.clock_timestamp() + INTERVAL '1 hour',
      pg_catalog.clock_timestamp() + INTERVAL '8 hours', NULL),
     ('00000000-0000-4000-8000-000000000207',
