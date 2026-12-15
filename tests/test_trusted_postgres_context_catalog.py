@@ -36,7 +36,7 @@ class TrustedPostgreSQLContextCatalogTests(unittest.TestCase):
         expected = "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
         self.assertEqual(self.catalog["status"], expected)
         self.assertEqual(self.catalog["workflow_run"], 49585541254)
-        self.assertEqual(self.catalog["workflow_job"], 152681344412)
+        self.assertEqual(self.catalog["workflow_job"], 152688381160)
         self.assertTrue(
             all(item["status"] == expected for item in self.catalog["contracts"])
         )
