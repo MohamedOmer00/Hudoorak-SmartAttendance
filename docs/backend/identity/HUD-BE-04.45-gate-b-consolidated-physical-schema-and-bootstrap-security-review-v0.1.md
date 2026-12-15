@@ -33,7 +33,8 @@ Reviewed:
 2. HUD-BE-04.42 — Physical User / Session / Membership schema review.
 3. HUD-BE-04.43 — Pre-tenant bootstrap security design.
 4. HUD-BE-04.44 v0.2 — Membership scope, lifecycle and uniqueness decisions.
-5. Existing tenant-context contracts, SQLAlchemy UnitOfWork tests, and PostgreSQL transaction-local context mechanics.
+5. HUD-BE-04.46 v0.1 — Membership lifecycle authority matrix and pilot policy.
+6. Existing tenant-context contracts, SQLAlchemy UnitOfWork tests, and PostgreSQL transaction-local context mechanics.
 6. Existing Organization/Branch model and migration relationship evidence recorded in HUD-BE-04.42.
 
 Evidence limits:
@@ -247,7 +248,7 @@ Do not implement until the physical constraints and all prerequisite decisions a
 | ID | Blocker | Required closure evidence | Current disposition |
 |---|---|---|---|
 | GB-01 | Physical User/Contact/Membership/Session schema is not fully canonical | One final column/type/constraint/index contract; no conflicting older proposal remains current | OPEN |
-| GB-02 | Membership authority matrix | Institution confirms who may issue/approve, activate, suspend, reactivate and end each scope; reasons and audit obligations | OPEN |
+| GB-02 | Membership authority matrix | Technical actor/scope allocation, self-action prohibition, separation of duties, reasons and audit rules | ENGINEERING BASELINE DEFINED in HUD-BE-04.46; formal institutional authority confirmation OPEN |
 | GB-03 | Global audit physical/read boundary | Security/Audit and Legal/Privacy approval for PLATFORM/ORGANIZATION/BRANCH reads, writes, retention and atomicity | OPEN |
 | GB-04 | Pre-tenant bootstrap security approval | Security + Database review of SECURITY DEFINER threat model and least-privilege role/function contract | OPEN |
 | GB-05 | Credential persistence AUTH-OPEN-06 | Approved credential relation, Argon2id parameters, rehash/recovery and privilege model | OPEN |
@@ -290,6 +291,7 @@ Test fixture setup/cleanup may use a separate admin connection only against an e
 | Logical User/Session/Membership boundary | CLOSED |
 | Membership coexistence and multi-branch cardinality | ACCEPTED pilot baseline |
 | Four-state Membership lifecycle semantics | ACCEPTED pilot logical baseline |
+| Membership lifecycle authority allocation | ENGINEERING BASELINE DEFINED in HUD-BE-04.46; actual office-holder appointment and institutional delegation confirmation OPEN |
 | First-pass physical schema review | COMPLETED; amendments required |
 | Pre-tenant bootstrap candidate | SELECTED FOR SECURITY REVIEW; not approved/implemented |
 | Final physical schema approval | OPEN |
@@ -299,7 +301,7 @@ Test fixture setup/cleanup may use a separate admin connection only against an e
 | PostgreSQL identity/bootstrap integration tests | NOT STARTED |
 | Database permission/RLS review | LATER GATE; NOT STARTED |
 
-**Conclusion:** Gate B remains open. The next legitimate work is to obtain the missing authority/security decisions and convert the reviewed physical contract into an approved schema specification. Only then may ORM/Alembic be prepared. PostgreSQL integration tests must follow implementation and use direct `hudoorak_app` LOGIN. Database privilege/RLS changes remain a later, separately reviewed gate.
+**Conclusion:** Gate B remains open. Membership lifecycle authority is now defined as a conservative engineering baseline in HUD-BE-04.46; the institution must still confirm the actual office-holders, admissions authority and branch delegation before enabling grants. The remaining legitimate work is to obtain the outstanding security/legal decisions and convert the reviewed physical contract into an approved schema specification. Only then may ORM/Alembic be prepared. PostgreSQL integration tests must follow implementation and use direct `hudoorak_app` LOGIN. Database privilege/RLS changes remain a later, separately reviewed gate.
 
 ## 11. Explicit non-actions
 
@@ -309,6 +311,6 @@ This review does not:
 - alter any database, schema, table, row or migration;
 - add SQLAlchemy models, repositories or API routes;
 - activate cookie, CSRF, session or credential policies;
-- approve Platform grants, Membership administration permissions or IF-MEM-002;
+- activate Platform grants, Membership administration permission grants or IF-MEM-002;
 - merge any pull request.
 
