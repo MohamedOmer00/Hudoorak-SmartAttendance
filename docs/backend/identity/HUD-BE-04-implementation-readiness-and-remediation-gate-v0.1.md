@@ -1054,3 +1054,14 @@ Backend Attendance Tests push run #129 and pull-request run #130 completed succe
 This is diagnostic evidence of the current gap, not an isolation pass. The subsequent documentation-only PR #9 head is `07b2a1fe78baf1d6ea13f4cdeec0e94de427fa8d`; no runtime behavior changed. The user's local PostgreSQL database has not yet been run through this new suite.
 
 No PostgreSQL grant, role, RLS policy, ORM model, migration, API or runtime behavior was changed. PR #9 remains Draft/open/unmerged and is based on PR #7. **RG-04 remains BLOCKED — NOT PASSED.**
+
+
+## 64. Local execution of synthetic tenant-isolation probes — 2026-12-15
+
+The user ran `tests/test_tenant_isolation_postgres.py` locally on PostgreSQL 18.7, database `hudoorak_migration_test`, with a direct `hudoorak_app` login and a separate administrative connection.
+
+Observed output: 7 tests ran in 0.553 seconds; result `OK (expected failures=4)`; process exit code 0. The passing checks were the exposure baseline, actual non-privileged app login identity, and synthetic topology. The four expected failures remain no-context default deny, Organization boundary, Branch/audit/hold boundary, and Student/Branch same-Organization integrity.
+
+This reproduces the CI diagnosis locally. Exit code 0 means the known gaps were correctly reported as expected failures; it does not mean tenant isolation passed. The user's `hudoorak_dev` database was not targeted. No local role, password, GRANT, REVOKE, RLS policy or migration was changed. The three test connection/allowlist environment variables were removed by the PowerShell `finally` block.
+
+The test output did not independently report fixture deletion row counts; teardown is registered to run before disposing the administrative engine, but cleanup count is not separately evidenced. RG-04 remains BLOCKED.
