@@ -4,10 +4,10 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Identity Authorization |
-| Version | 0.3 |
+| Version | 0.4 |
 | Status | ENGINEERING BASELINE PROPOSED FOR PILOT; INSTITUTIONAL AUTHORITY CONFIRMATION REQUIRED BEFORE ENABLING GRANTS |
 | Parent review | HUD-BE-04.45 — Gate B Consolidated Physical Schema and Bootstrap Security Review |
-| Related accepted design | HUD-03.1, HUD-03.7, HUD-03.17, HUD-03.18, HUD-BE-04.34 through 04.44; HUD-SEC-02 v0.2 (draft permission catalogue reference) |
+| Related accepted design | HUD-03.1, HUD-03.7, HUD-03.17, HUD-03.18, HUD-BE-04.34 through 04.44; HUD-SEC-02 v0.3 (draft permission catalogue and bounded multi-role policy) |
 | Scope | Who may issue, activate, suspend, reactivate and end Organization/Branch Memberships |
 | Explicit exclusions | No final permission IDs/catalogue, role grants, API/route/OpenAPI changes, ORM, migration, DDL, database, GRANT/REVOKE, RLS, Figma edit or runtime authorization change |
 
@@ -418,7 +418,7 @@ HUD-SEC-02 preserves the boundaries established here:
 - Membership lifecycle and role assignment remain separate; activation does not grant a role.
 - All state changes remain subject to exact selected Membership, reason, audit, transactional Session revocation and institutional approval.
 
-The proposed one-active-role-template-per-Membership rule, no role stacking, no direct grants and no delegation are additional pilot policy proposals in HUD-SEC-02; they are not retroactive changes to the Membership lifecycle semantics. AUTH-OPEN-12 and Gate B approval remain open. No permission was enabled by this update.
+The accepted model permits up to two active RoleAssignments on one Membership, only when the exact resultant role set matches an institution-operations and security-approved versioned allowlist. The current approved list is empty; Doctor + Supervisor is only a candidate. Branch Administrator + Supervisor is prohibited, Branch Administrator + Doctor is deferred, Student+staff on the same Membership is prohibited, and Platform remains separate. Permission union is restricted to one selected Membership, each permission retains its resource predicate, and assignment provenance/revocation is mandatory. No direct permission grants or delegation are enabled. AUTH-OPEN-12 and Gate B GB-12/GB-13 remain open. No permission was enabled by this update.
 
 
 ## 15. Owner decision — multiple roles per Membership (2026-12-15)
@@ -435,6 +435,21 @@ This updates the earlier conservative one-role-per-Membership proposal. The acce
 - each permission decision retains assignment-level provenance so revocation is attributable and precise;
 - unlisted, incompatible, pending, revoked, expired or Draft combinations fail closed.
 
-The current allowlist of approved combinations is empty. Doctor + Supervisor is recorded as the first candidate for institutional review, not as a permitted or operational role combination. Platform/tenant composition, Institution Admin/Branch Admin composition on one Membership, and Student/staff composition on one Membership remain prohibited under the pilot baseline.
+The current allowlist of approved combinations is empty. Doctor + Supervisor is recorded as the first candidate for institutional review, not as a permitted or operational role combination. Branch Administrator + Supervisor is prohibited for separation of duties; Branch Administrator + Doctor is deferred; Institution Administrator + Branch Administrator and Student + any staff/administrator combination on the same Membership are prohibited. Platform remains a separate principal. A maximum of two active assignments is permitted in the design; larger role sets are denied.
 
 This decision approves the composition architecture, not canonical permission IDs, specific office-holder authority or runtime grants. AUTH-OPEN-12 and Gate B GB-13 remain open. No ORM, database schema, migration, API, grant, RLS or runtime policy was changed.
+
+
+## 16. RoleAssignment lifecycle and scope safeguards — 2026-12-15
+
+HUD-SEC-02 v0.3 supplements the Membership lifecycle with a separate RoleAssignment lifecycle:
+- `pending → active | revoked | expired`
+- `active → suspended | revoked | expired`
+- `suspended → active` only after fresh approval/revalidation, or `revoked | expired`
+- `revoked` and `expired` are terminal; a later grant uses a new Assignment ID.
+
+Membership suspension suspends active RoleAssignments in the same transaction. Membership ending revokes all pending/active/suspended RoleAssignments terminally. Membership reactivation does not reactivate those assignments automatically.
+
+Role templates declare compatible Membership scopes independently from permission resource scopes. Institution Administrator is Organization-only; Branch Administrator, Doctor and Supervisor are Branch-only; Student may be Organization- or Branch-bound only when the verified Student affiliation matches. The permission-level SELF/ASSIGNED_RESOURCE scope cannot widen the Membership boundary.
+
+All role-composition and RoleAssignment updates remain draft design only; no persistence or runtime authorization is enabled.
