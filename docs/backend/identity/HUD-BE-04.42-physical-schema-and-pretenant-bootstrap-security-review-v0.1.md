@@ -242,27 +242,28 @@ This must be implemented and tested before database-backed resolver activation. 
 
 A concrete conflict exists between the earlier session proposal and the required concurrency contract:
 
-- A context switch is supposed to compare-and-set `context_version` and return HTTP 409 to stale competing tabs.
+- A context switch is supposed to compare-and-set `context_version` and return the HTTP precondition failure to stale competing tabs.
 - The prior draft also rotated the Session secret and CSRF digest during every successful context switch.
-- If the first tab commits a new digest, a second tab carrying the old cookie may fail Session lookup with 401 before the Context Version comparison can return 409. Depending on race timing, one stale request may therefore be treated as invalid authentication rather than a version conflict.
+- If the first tab commits a new digest, a second tab carrying the old cookie may fail Session lookup with 401 before the Context Version comparison can return 412. Depending on race timing, one stale request may therefore be treated as invalid authentication rather than a failed precondition.
 
-**Correction selected in this engineering review:** an ordinary Membership context switch does not rotate the Session secret or CSRF token. It atomically changes the selected Membership and increments `context_version` only. The same authenticated Session secret remains valid, allowing a second request to reach the compare-and-set check and receive 409. Privilege elevation/step-up is a separate reauthentication event and may rotate the Session under the approved MFA policy.
+**Correction selected in this engineering review:** an ordinary Membership context switch does not rotate the Session secret or CSRF token. It atomically changes the selected Membership and increments `context_version` only. The same authenticated Session secret remains valid, allowing a second request to reach the compare-and-set check and receive 412 Precondition Failed. Privilege elevation/step-up is a separate reauthentication event and may rotate the Session under the approved MFA policy.
 
 Context version rules:
 
 - New Session context version starts at 0.
 - A real change to a different selected Membership increments it exactly once.
 - Selecting the already-selected Membership with the current version is an idempotent no-op; no increment.
-- Stale `If-Match`/expected version returns 409 and makes no change.
+- A stale strong `If-Match` ETag returns 412 Precondition Failed and makes no change. A missing required `If-Match` returns 428 Precondition Required. Reserve 409 Conflict for separate domain conflicts.
 - The client-supplied version is a concurrency precondition only; it never identifies User, Membership or tenant scope.
 
 ### 6.1 Existing OpenAPI contract must be amended
 
 The present `selectMyMembershipContext` operation (IF-AUTH-003) does not carry an expected context version and does not return the new version. Before implementation, amend that same operation—do not add an interface or operation ID—to:
 
-- require an `If-Match` header containing the current server-issued context version;
+- return a strong `ETag` for the selected-context representation, incorporating the current Context Version;
+- require `If-Match` with that strong ETag for a context change;
 - return the new context version in the body and `ETag`;
-- preserve the existing 409 conflict response for stale versions;
+- return 412 Precondition Failed when `If-Match` does not match; retain 409 only for separate domain conflicts;
 - define a response for missing precondition (recommended 428);
 - return the current selected Membership/version through the authenticated-session bootstrap/list journey.
 
@@ -307,7 +308,7 @@ These are additional review obligations; no test is claimed as executed.
 | BOOT-T14 | Session-only context can list only that User's own Memberships before a tenant context is selected |
 | BOOT-T15 | Session-only context cannot read tenant attendance/business data |
 | BOOT-T16 | Tenant dependency rejects missing, suspended, ended or mismatched Membership |
-| BOOT-T17 | Two requests with the same expected Context Version: exactly one update succeeds; the other returns 409 |
+| BOOT-T17 | Two requests with the same expected Context Version: exactly one update succeeds; the other returns 412 Precondition Failed |
 | BOOT-T18 | Ordinary context switch does not rotate Session secret or CSRF token; a stale tab reaches the version check |
 | BOOT-T19 | Context switch to the already-selected Membership with current version is an idempotent no-op |
 | BOOT-T20 | Membership suspension/ending serializes with context selection and invalidates bound Sessions per the approved guarantee |
