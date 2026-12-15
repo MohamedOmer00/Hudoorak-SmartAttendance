@@ -4,12 +4,12 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 Identity Persistence and Tenant Authorization |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | TECHNICAL REVIEW CONSOLIDATED; FORMAL GATE B REMAINS OPEN / BLOCKED |
 | Date | 2026-12-15 |
 | Reviewed baseline | HUD-BE-04.41 through 04.46; HUD-SEC-02 v0.3; HUD-DB-02; HUD-BE-04.11 |
 | Database target | PostgreSQL 18.x; disposable CI service 18.7 |
-| Companion RBAC storage design | HUD-SEC-03 v0.1 |
+| Companion RBAC storage design | HUD-SEC-03 v0.2 |
 | Explicit exclusions | No production ORM, Alembic migration, identity DDL, SECURITY DEFINER function, GRANT/REVOKE, RLS, production DB change, API binding, or effective role/permission grant |
 
 ## 1. Executive decision
@@ -161,15 +161,15 @@ This proves PostgreSQL 18 can enforce the proposed RoleAssignment storage contra
 | GB-06 | Contact ownership | Open | AUTH-OPEN-07/15 canonicalization, ownership, recycled number, release/collision/privacy |
 | GB-07 | Session assurance | Open | AUTH-OPEN-01/14 lifetimes, rotation, cookie, CSRF, Origin, proxy trust, MFA and revocation |
 | GB-08 | Platform principal | Fail-closed boundary documented | Separate Platform grant/approval/audit model and Security/Product approval |
-| GB-09 | Lock ordering/concurrency | Candidate order documented | PostgreSQL races for context selection, credential reset, Membership suspension, Session rotation and RoleAssignment updates |
-| GB-10 | Identity/bootstrap PostgreSQL proof | Not started | PTB-01..24 and full identity schema tests under direct hudoorak_app |
+| GB-09 | Lock ordering/concurrency | RoleAssignment Membership-first locking and conflicting-role concurrency validated in disposable PostgreSQL prototype | Context selection, credential reset, Membership/Session races and production identity integration remain untested |
+| GB-10 | Identity/bootstrap PostgreSQL proof | Not started; separate RoleAssignment storage prototype passed | PTB-01..24 and full identity schema/real identity FKs under direct hudoorak_app |
 | GB-11 | Shared runtime GUC forgery | Open; not solved by bootstrap | Separate DB privilege/RLS redesign and adversarial SQL/GUC tests |
 | GB-12 | Canonical RBAC policy and API binding | HUD-SEC-02 engineering baseline complete; formal approval open | Canonical permission IDs, approved role mapping, x-authz/API contracts, Platform/MFA/audit approvals and AuthorizationPort tests |
-| GB-13 | Multi-role composition / RoleAssignment | Owner decision accepted; engineering contract defined in HUD-SEC-03 | Institution Operations + Security approve exact sets; direct-login PostgreSQL conformance; later full integration |
+| GB-13 | Multi-role composition / RoleAssignment | Owner decision accepted; HUD-SEC-03 prototype conformance PASSED (25 PostgreSQL + 12 static tests) | Institution Operations + Security must approve exact sets; real identity FK/ORM/API integration and later production privilege review remain open |
 
 ### Formal Gate B decision
 
-The engineering consistency review is complete enough to proceed with an isolated RBAC storage prototype. Formal Gate B remains OPEN/BLOCKED.
+The engineering consistency review and isolated RBAC storage conformance prototype are complete. PostgreSQL 18.7 CI passed 25 direct-login integration tests plus 12 static catalogue/fixture checks (run 49573428577). Formal Gate B remains OPEN/BLOCKED.
 
 Gate B cannot close while GB-01, GB-03..GB-11 and the institutional/security approval portions of GB-12/GB-13 remain unresolved. The prototype is not authorization to create production identity/RBAC objects, run Alembic on hudoorak_dev, change grants/RLS, bind APIs, or activate permissions.
 
@@ -199,3 +199,18 @@ No production ORM, Alembic migration, identity/RBAC DDL, SECURITY DEFINER functi
 5. PostgreSQL 18 CREATE TRIGGER: https://www.postgresql.org/docs/18/sql-createtrigger.html
 6. PostgreSQL 18 CREATE FUNCTION: https://www.postgresql.org/docs/18/sql-createfunction.html
 7. PostgreSQL 18 Partial Indexes: https://www.postgresql.org/docs/18/indexes-partial.html
+
+## 11. RoleAssignment PostgreSQL prototype evidence — 2026-12-15
+
+The isolated HUD-SEC-03 prototype passed on GitHub Actions:
+- Workflow run `49573428577`, job `152644907591`.
+- PostgreSQL 18.7 disposable database `hudoorak_rbac_test`.
+- **25** integration tests passed using direct `hudoorak_app` LOGIN for application assertions.
+- **12** static contract/fixture checks passed.
+- All **32** RBAC-PG-001..032 contracts are recorded as executed successfully.
+- CI used a separate admin connection only for creating/seeding/dropping the disposable schema. No `SET ROLE` was used.
+- The schema `rbac_trial` was dropped and verified absent after the suite.
+- The test-only `users.lock_version` privilege is limited to this conformance fixture and does not establish a production grant design.
+
+This proves only the proposed RoleAssignment storage mechanics on synthetic User/Membership parent tables. It does not prove the real identity schema, production SQLAlchemy adapters, FastAPI AuthorizationPort, RLS tenant isolation, pre-tenant bootstrap or GUC-forgery mitigation. The test's Doctor+Supervisor pair is synthetic; the real `approved_sets` remains empty.
+
