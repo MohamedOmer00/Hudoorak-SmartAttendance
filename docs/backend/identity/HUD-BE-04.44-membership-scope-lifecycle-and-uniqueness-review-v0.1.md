@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Tenant Context |
 | Version | 0.2 |
-| Status | PROJECT OWNER ACCEPTED PILOT BASELINE: MEMBERSHIP CARDINALITY AND FOUR-STATE LIFECYCLE SEMANTICS; INSTITUTIONAL AUTHORITY MATRIX REMAINS OPEN |
+| Status | PROJECT OWNER ACCEPTED PILOT BASELINE: MEMBERSHIP CARDINALITY AND FOUR-STATE LIFECYCLE; TECHNICAL AUTHORITY BASELINE DEFINED IN HUD-BE-04.46; INSTITUTIONAL APPOINTMENT / DELEGATION CONFIRMATION OPEN |
 | Parent | HUD-BE-04.43 — Pre-tenant Session Bootstrap Security Design |
 | Related artifacts | HUD-BE-04.10, HUD-BE-04.16, HUD-BE-04.41, HUD-BE-04.42 |
 | Target database | PostgreSQL 18.x |
@@ -34,7 +34,7 @@ For data modeling, retain the proposed two partial unique indexes, **conditional
 - coexistence of an Organization Membership and Branch Memberships;
 - multiple Branch Memberships for distinct Branches.
 
-The project owner explicitly accepted this coexistence and multi-branch model for the pilot on 2026-12-15. This acceptance settles the product cardinality decision for the pilot baseline; it does not approve the remaining Membership lifecycle transitions, institutional role authority, or database implementation.
+The project owner explicitly accepted this coexistence and multi-branch model for the pilot on 2026-12-15. The four-state lifecycle semantics were subsequently settled as the pilot logical baseline. The technical allocation of lifecycle authority is documented in HUD-BE-04.46; this does not appoint actual institutional office-holders, activate permission grants, or authorize database implementation.
 
 ## 2. Evidence and consistency findings
 
@@ -210,7 +210,7 @@ Rejoining after `ended` creates a new Membership row with a new ID and a new aut
 ### 6.1 Authorization and transaction invariants
 
 - Only an explicitly authorized institutional workflow may activate, suspend, reactivate, or end a tenant Membership. A descriptive role label alone is never sufficient evidence of authority.
-- The exact role/permission matrix for these lifecycle actions remains an institutional sign-off item; no specific role is invented here.
+- The technical actor/scope allocation for these lifecycle actions is defined in HUD-BE-04.46. Actual office-holder appointment, admissions authority and branch delegation require institutional confirmation; the role-to-permission catalogue remains non-operational until formally approved.
 - Every transition must validate the expected current state and Membership version under a row lock or equivalent concurrency-safe compare-and-set.
 - Membership state change, Session revocation (where required), and mandatory audit event must commit atomically in one database transaction. If audit persistence fails, the entire transition rolls back.
 - Authorization and Session context resolution must observe the new state before allowing any subsequent protected action. A suspended or ended Membership is denied even if an old Session still carries its ID.
@@ -241,10 +241,10 @@ IF-MEM-002 remains unapproved as a public API/removal operation. This lifecycle 
 | MEM-DB-03 | Branch belongs to same Organization | Composite FK `(organization_id, branch_id) → branches(organization_id, id)`, RESTRICT | Required for Branch scope |
 | MEM-DB-04 | Exact Organization/Branch shape | CHECK lower-case scope and branch NULL/non-NULL relationship | Required |
 | MEM-DB-05 | Session can select only its own Membership | UNIQUE `(user_id, membership_id)` plus composite Session FK | Required |
-| MEM-DB-06 | Only the four canonical Membership states persist | CHECK on `membership_state` | After institution approves lifecycle vocabulary |
-| MEM-DB-07 | Ended timestamp is consistent with ended state | CHECK shown in Section 5 | After lifecycle approval |
-| MEM-DB-08 | At most one current Organization Membership per User/Organization | Partial unique index from Section 4 | Conditional on coexistence/lifecycle approval |
-| MEM-DB-09 | At most one current Branch Membership per User/Organization/Branch | Partial unique index from Section 4 | Conditional on coexistence/lifecycle approval |
+| MEM-DB-06 | Only the four canonical Membership states persist | CHECK on `membership_state` | Logical baseline accepted; physical constraint awaits Gate B approval |
+| MEM-DB-07 | Ended timestamp is consistent with ended state | CHECK shown in Section 5 | Logical invariant accepted; physical constraint awaits Gate B approval |
+| MEM-DB-08 | At most one current Organization Membership per User/Organization | Partial unique index from Section 4 | Cardinality and current-row predicate accepted; DDL awaits Gate B approval |
+| MEM-DB-09 | At most one current Branch Membership per User/Organization/Branch | Partial unique index from Section 4 | Cardinality and current-row predicate accepted; DDL awaits Gate B approval |
 | MEM-DB-10 | Full Membership history remains addressable by User | Non-partial index `(user_id, created_at DESC)` | Recommended |
 | MEM-DB-11 | Institution administrators can list Memberships by Organization/User/state | Non-partial index `(organization_id, user_id, membership_state)` | Validate against query plan |
 | MEM-DB-12 | Branch operations can list Memberships by Organization/Branch/state | Non-partial index `(organization_id, branch_id, membership_state)` | Validate against query plan |
@@ -308,9 +308,9 @@ These accepted rules mean the two separate partial unique indexes in Section 4 a
 
 The following decisions remain open and must be resolved before final physical schema approval:
 
-3. Which institutional roles and workflows may issue/approve, activate, suspend, reactivate or end each Membership scope, and what reason/evidence is mandatory. The state semantics and transition graph above are accepted as the project pilot baseline; institutional authorization mapping remains to be signed off.
+3. Which actual institutional offices/persons are appointed to the Institution Administrator and Branch Administrator roles, whether the institution delegates Student admission review, and which authoritative admission/employment sources are used. The engineering actor/scope baseline, reason/audit rules and separation-of-duty requirements are documented in HUD-BE-04.46; formal institutional confirmation remains open.
 
-Until the institutional authority matrix and Gate B security review are complete:
+Until the institution confirms the named authority holders and Gate B security review is complete:
 - retain the two partial unique indexes and four-state lifecycle semantics as accepted logical design, but do not create them in DDL yet;
 - do not implement Membership mutation APIs;
 - do not infer access from descriptive role labels;
@@ -324,13 +324,14 @@ Until the institutional authority matrix and Gate B security review are complete
 | Pre-tenant bootstrap recommendation | Documented in HUD-BE-04.43; Security/Database review remains open |
 | Membership scope evaluator | Exact-scope behavior preserved from existing test contracts |
 | Membership coexistence and multi-branch cardinality | ACCEPTED by project owner for pilot; two separate partial unique indexes selected at design level |
-| Four-state Membership lifecycle semantics and allowed transitions | ACCEPTED as pilot logical baseline; institutional authority matrix remains open |
+| Four-state Membership lifecycle semantics and allowed transitions | ACCEPTED as pilot logical baseline |
+| Technical Membership lifecycle authority allocation | DEFINED in HUD-BE-04.46; institution office-holder/delegation confirmation remains OPEN |
 | Final physical schema approval | OPEN |
 | SQLAlchemy ORM / Alembic | NOT AUTHORIZED |
 | PostgreSQL identity integration tests | NOT STARTED |
 | Database privilege/RLS review | Later step; NOT STARTED |
 
-**Conclusion:** retain exact scope equality; accept Organization/Branch coexistence and multiple Branch Memberships; define the four states and transition graph as specified; treat pending and suspended as current uniqueness-reserving rows; make ENDED terminal; revoke bound Sessions on suspension/ending; and require atomic audit. The exact institutional authority matrix remains open. ORM/Alembic and DDL remain blocked until Gate B closes.
+**Conclusion:** retain exact scope equality; accept Organization/Branch coexistence and multiple Branch Memberships; define the four states and transition graph as specified; treat pending and suspended as current uniqueness-reserving rows; make ENDED terminal; revoke bound Sessions on suspension/ending; and require atomic audit. The technical authority allocation is defined in HUD-BE-04.46, while actual institutional appointments, admissions authority and branch delegation remain open. ORM/Alembic and DDL remain blocked until Gate B closes.
 
 No code, database object, migration, role, grant, RLS policy or runtime behavior was changed.
 
