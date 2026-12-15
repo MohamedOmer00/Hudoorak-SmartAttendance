@@ -232,3 +232,8 @@ PR #9 (`feature/hudoorak-tenant-isolation-probes`) adds a first PostgreSQL integ
 CI push run #129 and pull-request run #130 succeeded on code head `6e9d1203105dd80f198772035cc7065204594de5` (102 tests, 4 expected failures). The baseline verified that all marked fixture rows are visible without tenant context. Expected failures record missing default deny, missing Organization/Branch filtering, missing audit/hold tenant filtering and missing Student-to-Branch same-Organization enforcement.
 
 Do not credit any of TISO-T01..TISO-T21 as fully passed from this initial diagnostic subset. A passing baseline exposure test is evidence of a security gap, and expected failures are not passed tests. The suite does not yet prove Membership-authenticated context, write isolation, connection-pool safety or effective per-user authorization. RG-04 remains BLOCKED.
+
+
+## 15. Local TISO probe execution — 2026-12-15
+
+Local PostgreSQL 18.7 verification on `hudoorak_migration_test` reproduced the CI result: 7 tests, exit code 0, four expected failures. Credit only the diagnostic baseline, direct `hudoorak_app` identity check and fixture topology as executed. Do not credit the four expected-failure assertions as passed controls. No-context, Organization, Branch/audit/hold and Student/Branch same-Organization boundaries remain open. RG-04 remains BLOCKED.
