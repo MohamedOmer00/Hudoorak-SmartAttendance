@@ -104,7 +104,7 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
 
     def test_catalogue_is_explicitly_draft_and_non_operational(self) -> None:
         self.assertEqual(self.catalog.get("catalog_id"), "HUD-SEC-02")
-        self.assertEqual(self.catalog.get("version"), "0.2")
+        self.assertEqual(self.catalog.get("version"), "0.3")
         self.assertFalse(self.catalog.get("canonical"))
         self.assertEqual(self.catalog.get("effective_grants_activated"), 0)
         self.assertEqual(
