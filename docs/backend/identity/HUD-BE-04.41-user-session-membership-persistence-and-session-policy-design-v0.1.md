@@ -122,6 +122,7 @@ Password credential material belongs in a separate authentication-credential rel
 - Do not merge Users because contact strings match; only verified ownership plus the approved linking process can establish a relationship.
 - Unverified contacts (`verified_at IS NULL`) may collide. Verification finalization must claim the canonical value under a database uniqueness constraint so concurrent verifications cannot produce two owners. Failed challenge attempts belong to the separately gated challenge subsystem, not a competing contact-state column.
 - At most one primary verified phone and one primary verified email per User.
+- Contact state is derived from `verified_at` and `retired_at`; a second `verification_state` column is intentionally excluded to prevent contradictory states.
 - Raw contact values must not appear in audit metadata or operational logs.
 - E.164 phone canonicalization, case-insensitive Hudoorak email identity, global uniqueness of verified non-retired contacts and reservation across User account states were previously owner-approved sub-decisions recorded in HUD-BE-04.10. AUTH-OPEN-07 remains open for ownership proof, release/recovery, historical collisions and operational verification controls. The partial index predicates are design recommendations, not approved DDL.
 
@@ -232,7 +233,7 @@ A CHECK constraint must enforce the context shape:
 
 - NONE → `selected_membership_id IS NULL`;
 - TENANT_MEMBERSHIP → `selected_membership_id IS NOT NULL`;
-- PLATFORM → `selected_membership_id IS NULL`.
+- `PLATFORM` is not an allowed value in the first-release Session context check. It is deferred until its separate grant model is approved.
 
 The first physical release must not persist `PLATFORM` as a selectable Session context. It supports only `NONE` and `TENANT_MEMBERSHIP`. Platform scope remains explicit in the domain model but is deferred from Session persistence until a separate Platform principal/grant model and resolver are approved under AUTH-OPEN-12. A null `selected_membership_id` never implies Platform authority.
 
@@ -499,13 +500,14 @@ The existing operation `selectMyMembershipContext` remains the interface; this d
 Proposed transaction:
 
 1. Validate cookie session and CSRF token.
-2. Lock the Session row (`SELECT … FOR UPDATE`) within the active UnitOfWork.
-3. Compare the caller's expected context version with the persisted `context_version`. The expected value is only an optimistic concurrency precondition, never authorization data.
-4. Reload the requested Membership by `membership_id` + authenticated `user_id`; validate state and tenant relationships.
-5. Reject if context version is stale; return 409 without changing state.
-6. Update `selected_context_kind` and `selected_membership_id`, then increment `context_version` exactly once. A normal context switch does **not** rotate the session secret or CSRF token; they remain bound to the authenticated Session, not to the selected Membership.
-7. Write the required audit record and commit atomically.
-8. Return the new cookie and CSRF value only after successful commit.
+2. Perform an initial digest lookup only to identify candidate internal Session/User keys; do not trust its result until revalidated.
+3. Acquire row locks in the defined order: User, requested Membership, then Session. Revalidate the digest, User state, selected context and requested Membership after the locks are held.
+4. Compare the caller's expected context version with the persisted `context_version`. The expected value is only an optimistic concurrency precondition, never authorization data.
+5. Validate that the requested Membership belongs to the authenticated User, is selectable under the approved lifecycle, and has a consistent Organization/Branch relationship.
+6. Reject if context version is stale; return 409 without changing state.
+7. Update `selected_context_kind` and `selected_membership_id`, then increment `context_version` exactly once. A normal context switch does **not** rotate the session secret or CSRF token; they remain bound to the authenticated Session, not to the selected Membership.
+8. Write the required audit record and commit atomically.
+9. Return the new context version/ETag only after successful commit; no new cookie or CSRF token is issued for a routine switch.
 
 Preferred HTTP concurrency representation is an `If-Match` precondition carrying the last server-issued context version. The existing OpenAPI contract must be inspected and amended if it does not already define this precondition; this proposal does not silently change its schema. The client value is never trusted to identify a User, Membership or tenant.
 
