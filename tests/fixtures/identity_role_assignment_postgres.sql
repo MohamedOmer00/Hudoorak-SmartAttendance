@@ -924,12 +924,12 @@ ALTER TABLE private_identity.membership_lifecycle_events
 CREATE OR REPLACE FUNCTION private_identity.reject_lifecycle_event_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $function$
 BEGIN
     RAISE EXCEPTION 'Membership lifecycle events are append-only'
         USING ERRCODE = '55000';
 END;
-$;
+$function$;
 ALTER FUNCTION private_identity.reject_lifecycle_event_mutation()
     OWNER TO hudoorak_security_owner;
 REVOKE ALL ON FUNCTION private_identity.reject_lifecycle_event_mutation() FROM PUBLIC;
