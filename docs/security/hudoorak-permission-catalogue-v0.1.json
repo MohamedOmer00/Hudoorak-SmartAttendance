@@ -216,7 +216,21 @@
     "role_permission_evaluation": "UNION_ONLY_ACTIVE_APPROVED_ROLE_ASSIGNMENTS_ATTACHED_TO_THE_SINGLE_SELECTED_MEMBERSHIP; EVERY_PERMISSION_STILL_REQUIRES_ITS_OWN_SCOPE_RESOURCE_RELATIONSHIP_AND_HARD_DENY_CHECKS",
     "role_assignment_provenance": "Each assignment records role template version, Membership, grantor, approver when required, reason, effective time, revocation time and policy version",
     "role_combination_change": "Adding or revoking a role revalidates the resultant exact role set atomically; no intermediate unapproved combination may become effective",
-    "permission_source_tracking": "Each permission decision retains all active role-assignment sources; removing one role removes only its contribution unless another active role in the same approved set independently supplies the same permission"
+    "permission_source_tracking": "Each permission decision retains all active role-assignment sources; removing one role removes only its contribution unless another active role in the same approved set independently supplies the same permission",
+    "role_assignment_audit_fields": [
+      "user_id",
+      "membership_id",
+      "role_template_id",
+      "role_template_version",
+      "grantor_user_id",
+      "approver_user_id",
+      "reason_code",
+      "effective_at",
+      "revoked_at",
+      "authorization_policy_version",
+      "request_correlation_id"
+    ],
+    "role_assignment_uniqueness": "At most one non-revoked effective assignment per Membership and Role Template Version; same role cannot be assigned twice to one Membership"
   },
   "permissions": [
     {
@@ -268,11 +282,10 @@
       ],
       "approval": "self_only",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-AUTH-007"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-AUTH-007"
+      ]
     },
     {
       "permission_id": "HUD-PERM-004",
@@ -289,11 +302,10 @@
       ],
       "approval": "self_only",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-AUTH-008"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-AUTH-008"
+      ]
     },
     {
       "permission_id": "HUD-PERM-005",
@@ -310,11 +322,10 @@
       ],
       "approval": "self_only",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-AUTH-009"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-AUTH-009"
+      ]
     },
     {
       "permission_id": "HUD-PERM-006",
@@ -331,11 +342,10 @@
       ],
       "approval": "self_step_up",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-AUTH-009"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-AUTH-009"
+      ]
     },
     {
       "permission_id": "HUD-PERM-007",
@@ -352,11 +362,10 @@
       ],
       "approval": "self_only",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-AUTH-003"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-AUTH-003"
+      ]
     },
     {
       "permission_id": "HUD-PERM-008",
@@ -373,11 +382,10 @@
       ],
       "approval": "self_only",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-AUTH-003"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-AUTH-003"
+      ]
     },
     {
       "permission_id": "HUD-PERM-009",
@@ -394,11 +402,10 @@
       ],
       "approval": "automated_authoritative_match",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-IDENTITY-001"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-IDENTITY-001"
+      ]
     },
     {
       "permission_id": "HUD-PERM-010",
@@ -415,11 +422,10 @@
       ],
       "approval": "self_only",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-IDENTITY-002"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-IDENTITY-002"
+      ]
     },
     {
       "permission_id": "HUD-PERM-011",
@@ -521,12 +527,11 @@
       ],
       "approval": "explicit_consent_workflow",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "HUD-FR-BIO-001"
-        ],
-        "notes": "This does not grant access to raw images, face embeddings, liveness scores or biometric storage."
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "HUD-FR-BIO-001"
+      ],
+      "notes": "This does not grant access to raw images, face embeddings, liveness scores or biometric storage."
     },
     {
       "permission_id": "HUD-PERM-017",
@@ -543,11 +548,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-MEM-001"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-MEM-001"
+      ]
     },
     {
       "permission_id": "HUD-PERM-018",
@@ -564,11 +568,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-MEM-001"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-MEM-001"
+      ]
     },
     {
       "permission_id": "HUD-PERM-019",
@@ -585,11 +588,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-MEM-001"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-MEM-001"
+      ]
     },
     {
       "permission_id": "HUD-PERM-020",
@@ -606,11 +608,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-IDENTITY-004"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-IDENTITY-004"
+      ]
     },
     {
       "permission_id": "HUD-PERM-021",
@@ -627,11 +628,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-IDENTITY-004"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-IDENTITY-004"
+      ]
     },
     {
       "permission_id": "HUD-PERM-022",
@@ -784,11 +784,10 @@
       ],
       "approval": "independent_reviewer",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-IDENTITY-003"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-IDENTITY-003"
+      ]
     },
     {
       "permission_id": "HUD-PERM-031",
@@ -1481,11 +1480,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-RBAC-001"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-RBAC-001"
+      ]
     },
     {
       "permission_id": "HUD-PERM-072",
@@ -1502,11 +1500,10 @@
       ],
       "approval": "single_actor_in_scope",
       "audit_required": false,
-      "status": {
-        "interface_refs": [
-          "IF-RBAC-002"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-RBAC-002"
+      ]
     },
     {
       "permission_id": "HUD-PERM-073",
@@ -1523,11 +1520,10 @@
       ],
       "approval": "single_actor_with_audit",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-RBAC-003"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-RBAC-003"
+      ]
     },
     {
       "permission_id": "HUD-PERM-074",
@@ -1544,11 +1540,10 @@
       ],
       "approval": "two_person_distinct_institution_admins",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-RBAC-003"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-RBAC-003"
+      ]
     },
     {
       "permission_id": "HUD-PERM-075",
@@ -1565,11 +1560,10 @@
       ],
       "approval": "independent_review_for_privileged_role",
       "audit_required": true,
-      "status": {
-        "interface_refs": [
-          "IF-RBAC-003"
-        ]
-      }
+      "status": "CANDIDATE_ONLY",
+      "interface_refs": [
+        "IF-RBAC-003"
+      ]
     },
     {
       "permission_id": "HUD-PERM-076",
