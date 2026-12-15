@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Hudoorak trusted PostgreSQL request-context conformance contracts",
   "version": "0.1",
-  "status": "IMPLEMENTED_CI_PENDING",
+  "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
   "database": "PostgreSQL 18.7 disposable CI database",
   "application_login": "hudoorak_app",
   "admin_connection_scope": "Fixture provisioning and cleanup only",
@@ -12,97 +12,99 @@
       "id": "TCAP-PG-001",
       "test_method": "direct_application_login_is_nonprivileged",
       "assertion": "Direct app login has no elevated role attributes.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-002",
       "test_method": "only_narrow_function_paths_are_granted_not_identity_table_reads",
       "assertion": "App has only the required bootstrap/helper EXECUTE paths and no identity/private-table SELECT.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-003",
       "test_method": "direct_reads_of_identity_and_private_context_tables_are_denied",
       "assertion": "Direct SELECT against users, sessions, memberships and private context is denied.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-004",
       "test_method": "valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope",
       "assertion": "Valid digest binds a single selected Membership and only its Branch rows are visible.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-005",
       "test_method": "forged_organization_and_branch_gucs_do_not_widen_rls",
       "assertion": "Caller-set tenant GUC values do not alter the trusted branch result.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-006",
       "test_method": "arbitrary_request_context_guc_without_database_capability_denies_all_rows",
       "assertion": "A random capability value yields default-deny RLS.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-007",
       "test_method": "malformed_request_context_guc_fails_closed_without_cast_error",
       "assertion": "Malformed capability text yields no rows without conversion exceptions.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-008",
       "test_method": "context_capability_replay_in_a_later_transaction_is_rejected",
       "assertion": "A token captured in one transaction is invalid in the next transaction.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-009",
       "test_method": "a_transaction_cannot_switch_to_a_second_membership",
       "assertion": "The unique backend/transaction binding prevents context switching.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-010",
       "test_method": "unknown_null_and_wrong_length_digest_return_no_context",
       "assertion": "Invalid or unknown digest values return no context.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-011",
       "test_method": "revoked_expired_and_credential_stale_sessions_return_no_context",
       "assertion": "Revoked, expired and credential-version-stale Sessions fail closed.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-012",
       "test_method": "suspended_user_and_inactive_parent_tenant_states_fail_closed",
       "assertion": "Suspended User or inactive Organization/Branch fails closed.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-013",
       "test_method": "second_membership_of_same_user_is_not_union_authority",
       "assertion": "An unselected Membership of the same User does not widen RLS.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-014",
       "test_method": "temporary_object_shadowing_cannot_change_schema_qualified_bootstrap",
       "assertion": "Temporary relation shadowing cannot redirect bootstrap SQL.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-015",
       "test_method": "application_cannot_set_role_to_a_function_owner",
       "assertion": "Direct app login cannot SET ROLE to the function owner.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "TCAP-PG-016",
       "test_method": "application_cannot_insert_or_mutate_private_context_rows",
       "assertion": "The app cannot directly create or mutate capability records.",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     }
-  ]
+  ],
+  "workflow_run": 49583584897,
+  "workflow_job": 152681344412
 }
