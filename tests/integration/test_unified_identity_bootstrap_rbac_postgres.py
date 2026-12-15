@@ -1955,5 +1955,110 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertTrue(all(row[2] and row[3] for row in rows))
 
 
+    def test_savepoint_rollback_removes_capability_and_restores_transaction_local_guc(self) -> None:
+        with self.app_engine.connect() as connection:
+            transaction=connection.begin()
+            savepoint=connection.begin_nested()
+            self.assertEqual(len(self._bootstrap(connection,bytes.fromhex("a1"*32))),1)
+            token=connection.execute(text("SELECT current_setting('app.request_context_id',true)")).scalar_one()
+            self.assertTrue(token)
+            savepoint.rollback()
+            self.assertEqual(self._visible_attendance(connection),[])
+            current=connection.execute(text("SELECT NULLIF(current_setting('app.request_context_id',true),'')")).scalar_one()
+            self.assertIsNone(current)
+            transaction.rollback()
+
+    def test_transaction_rollback_and_cross_backend_capability_replay_are_denied(self) -> None:
+        with self.app_engine.connect() as first:
+            transaction=first.begin()
+            self._bootstrap(first,bytes.fromhex("a1"*32))
+            token=first.execute(text("SELECT current_setting('app.request_context_id',true)")).scalar_one()
+            first_pid=first.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            transaction.rollback()
+            with self.app_engine.connect() as second:
+                second_pid=second.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                self.assertNotEqual(first_pid,second_pid)
+                with second.begin():
+                    second.execute(text("SELECT set_config('app.request_context_id',:token,true)"),{"token":token})
+                    self.assertEqual(self._visible_attendance(second),[])
+
+    def test_user_credential_version_change_invalidates_existing_session(self) -> None:
+        with self.admin_engine.begin() as connection:
+            connection.execute(text("""
+                UPDATE identity.users SET credential_version=credential_version+1
+                WHERE user_id='60000000-0000-0000-0000-000000000001'
+            """))
+        try:
+            with self.app_engine.begin() as connection:
+                self.assertEqual(self._bootstrap(connection,bytes.fromhex("a1"*32)),[])
+                self.assertEqual(self._visible_attendance(connection),[])
+        finally:
+            with self.admin_engine.begin() as connection:
+                connection.execute(text("""
+                    UPDATE identity.users SET credential_version=1
+                    WHERE user_id='60000000-0000-0000-0000-000000000001'
+                """))
+
+    def test_bootstrap_security_definer_owner_search_path_and_execute_grants(self) -> None:
+        with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://","postgresql://",1)) as admin:
+            row=admin.execute("""
+                SELECT p.prosecdef,pg_get_userbyid(p.proowner),p.proconfig,
+                       has_function_privilege('hudoorak_app','identity.resolve_session_bootstrap(bytea)','EXECUTE'),
+                       EXISTS (
+                           SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+                           WHERE a.grantee=0 AND a.privilege_type='EXECUTE'
+                       )
+                FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='identity' AND p.proname='resolve_session_bootstrap'
+            """).fetchone()
+            self.assertIsNotNone(row)
+            self.assertTrue(row[0])
+            self.assertEqual(row[1],"hudoorak_bootstrap_fn_owner")
+            self.assertIn("search_path=pg_catalog, pg_temp",row[2])
+            self.assertTrue(row[3])
+            self.assertFalse(row[4])
+            role=admin.execute("""
+                SELECT rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls
+                FROM pg_roles WHERE rolname='hudoorak_bootstrap_fn_owner'
+            """).fetchone()
+            self.assertEqual(tuple(role),(False,False,False,False,False,False))
+
+    def test_second_active_membership_resolves_only_its_own_branch(self) -> None:
+        with self.app_engine.begin() as connection:
+            self.assertEqual(len(self._bootstrap(connection,bytes.fromhex("b2"*32))),1)
+            self.assertEqual(self._visible_attendance(connection),["unified-branch-two"])
+
+    def test_roleassignment_insert_and_event_are_rolled_back_with_request_transaction(self) -> None:
+        assignment_id=new_id()
+        with self.app_engine.connect() as connection:
+            transaction=connection.begin()
+            self.assertEqual(len(self._bootstrap(connection,bytes.fromhex("a1"*32))),1)
+            connection.execute(text("""
+                INSERT INTO security_trial.role_assignments
+                    (assignment_id,user_id,membership_id,role_template_id,policy_version_id,
+                     assignment_state,requested_by_user_id,last_changed_by_user_id,
+                     reason_code,request_correlation_id)
+                VALUES (:assignment,'60000000-0000-0000-0000-000000000001',
+                    '60000000-0000-0000-0000-000000000101',:role,:policy,
+                    'pending',:actor,:actor,'ROLLBACK_ATOMICITY',:correlation)
+            """),{
+                "assignment":assignment_id,"role":ROLE["doctor"],"policy":POLICY_VERSION,
+                "actor":SEED_USERS["grantor"],"correlation":new_id()
+            })
+            transaction.rollback()
+        with self.admin_engine.begin() as connection:
+            assignment_count=connection.execute(
+                text("SELECT count(*) FROM security_trial.role_assignments WHERE assignment_id=:id"),
+                {"id":assignment_id}
+            ).scalar_one()
+            event_count=connection.execute(
+                text("SELECT count(*) FROM security_trial.role_assignment_events WHERE assignment_id=:id"),
+                {"id":assignment_id}
+            ).scalar_one()
+            self.assertEqual(assignment_count,0)
+            self.assertEqual(event_count,0)
+
+
+
 if __name__ == "__main__":
     unittest.main()
