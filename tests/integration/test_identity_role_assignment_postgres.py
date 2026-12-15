@@ -636,8 +636,12 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             connection.rollback()
 
     def test_combination_without_organization_approval_is_denied(self) -> None:
+        # Membership scope and institutional owner are immutable. Create a
+        # separate relationship in Organization 1002, where the pair is not
+        # approved, rather than mutating the original Organization 1001 row.
+        alternative_branch_id = uuid.uuid4().int % 10000000 + 20000000
+        alternative_membership_id = new_id()
         with self.admin_engine.begin() as connection:
-            alternative_branch_id = uuid.uuid4().int % 10000000 + 20000000
             connection.execute(
                 text(
                     "INSERT INTO tenant.branches (id,organization_id,status) "
@@ -648,13 +652,19 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             connection.execute(
                 text(
                     """
-                    UPDATE identity.memberships
-                    SET organization_id=1002, branch_id=:branch_id
-                    WHERE membership_id=:m
+                    INSERT INTO identity.memberships
+                        (membership_id,user_id,organization_id,branch_id,scope_type,membership_state)
+                    VALUES (:m,:u,1002,:branch_id,'branch','active')
                     """
                 ),
-                {"m": self.membership_id, "branch_id": alternative_branch_id},
+                {
+                    "m": alternative_membership_id,
+                    "u": self.user_id,
+                    "branch_id": alternative_branch_id,
+                },
             )
+        self.membership_id = alternative_membership_id
+        self.branch_id = alternative_branch_id
         with self.app_engine.begin() as connection:
             self._request_and_activate(connection,ROLE["doctor"])
         with self.assertRaises(IntegrityError):
