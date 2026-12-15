@@ -69,6 +69,30 @@ def upgrade() -> None:
     op.execute("GRANT USAGE ON SCHEMA public TO hudoorak_app")
     op.execute("GRANT USAGE ON SCHEMA audit TO hudoorak_app")
 
+    # The branch-scoped application must not read or write wider-scope
+    # audit/retention rows. These policies are a scope guard, not full
+    # organization/branch isolation; tenant-context RLS remains a separate gate.
+    op.execute("ALTER TABLE audit.audit_events ENABLE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY hudoorak_app_branch_scope_only
+        ON audit.audit_events
+        FOR ALL TO hudoorak_app
+        USING (scope_type = 'BRANCH')
+        WITH CHECK (scope_type = 'BRANCH')
+        """
+    )
+    op.execute("ALTER TABLE public.retention_holds ENABLE ROW LEVEL SECURITY")
+    op.execute(
+        """
+        CREATE POLICY hudoorak_app_branch_scope_only
+        ON public.retention_holds
+        FOR ALL TO hudoorak_app
+        USING (scope_type = 'BRANCH')
+        WITH CHECK (scope_type = 'BRANCH')
+        """
+    )
+
     # Read access needed by the current branch-scoped attendance services.
     op.execute(
         """
@@ -179,6 +203,15 @@ def downgrade() -> None:
         raise RuntimeError("Runtime database role privileges are PostgreSQL-only.")
 
     _require_roles(bind)
+
+    op.execute(
+        "DROP POLICY hudoorak_app_branch_scope_only ON audit.audit_events"
+    )
+    op.execute("ALTER TABLE audit.audit_events DISABLE ROW LEVEL SECURITY")
+    op.execute(
+        "DROP POLICY hudoorak_app_branch_scope_only ON public.retention_holds"
+    )
+    op.execute("ALTER TABLE public.retention_holds DISABLE ROW LEVEL SECURITY")
 
     op.execute(
         """
