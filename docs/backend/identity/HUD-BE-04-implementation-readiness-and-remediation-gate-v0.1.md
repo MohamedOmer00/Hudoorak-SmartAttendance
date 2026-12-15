@@ -1083,3 +1083,18 @@ The proposal preserves existing constraints:
 The design explicitly documents that custom PostgreSQL GUC values are not cryptographic credentials. GUC + RLS can defend against missing application filters, but not arbitrary SQL execution under a shared application credential. Security must approve the database threat boundary or require a stronger isolation mechanism.
 
 This is an engineering proposal only. AUTH-OPEN-01/12/14/16, Membership lifecycle/overlap decisions, per-table access matrix and Security approval remain open. PR #9 local and CI probes continue to show four expected failures. **RG-04 and RG-07 remain BLOCKED.**
+
+
+
+## 66. Tenant Context security review and executable test contracts — 2026-12-15
+
+HUD-BE-04.35 reviewed the HUD-BE-04.34 design against the actual identity ports/fakes, OpenAPI membership selector, Membership design and Gate Attendance authorizer proposal. The review found ten findings:
+- Critical: AuthorizationPort/FakeAuthorization are keyed by User and do not bind the selected Membership; the current FakeMembershipContext can allow a Branch Membership through a generic Organization-level target assertion.
+- High: no SessionStorePort operation/version for atomic Membership selection; no narrow pre-tenant bootstrap read path; first-draft transaction order had a TOCTOU window; ResourceScope lacks explicit Platform kind; no transaction-context/UnitOfWork port contract; shared credential/custom GUC threat limitation requires Security acceptance.
+- Medium/High: session-wide context changes across tabs need context-version/compare-and-set semantics.
+
+HUD-BE-04.34 was updated to v0.2 with the review amendments. HUD-BE-04.36 defines 44 machine-readable Given/When/Then engineering test contracts. `tests/test_tenant_context_contract_catalog.py` validates the catalog structure and coverage; it does not execute production authorization or database isolation.
+
+The required future sequence is: approve/close the interface contracts, run reference-model tests, implement one application use case, then API integration, and only later transaction/pool/RLS PostgreSQL tests. No production identity adapter, API schema, ORM, migration, GRANT/REVOKE, RLS policy or local database change was made.
+
+RG-04 and RG-07 remain BLOCKED. PR #9's four expected failures remain open.
