@@ -205,3 +205,6 @@ Identity Contract and Foundation workflow run #42 completed successfully on comm
 - new tenant-context test-catalog validator: 8 passed.
 
 This verifies the review/catalog files and the test-catalog structure. It does **not** execute any of the 44 functional TCTX cases against a production runtime or PostgreSQL tenant policy. A later workflow run #43 was triggered by a workflow branch-filter update on the latest PR head and was still in progress at the time of this record; run #42 is the completed test evidence for the test code.
+
+
+The latest documentation-inclusive commit `9eb180056bf535284085084157d20e913dd34e39` was also verified by workflow run #46 (push): completed successfully. All nine workflow steps succeeded, including OpenAPI checks, identity compilation, 38 foundation tests and 8 catalog-validator tests. This is the current branch-head CI evidence; functional TCTX execution remains outstanding.
