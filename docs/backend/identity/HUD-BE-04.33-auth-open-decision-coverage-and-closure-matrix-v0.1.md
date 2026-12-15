@@ -237,3 +237,16 @@ Do not credit any of TISO-T01..TISO-T21 as fully passed from this initial diagno
 ## 15. Local TISO probe execution — 2026-12-15
 
 Local PostgreSQL 18.7 verification on `hudoorak_migration_test` reproduced the CI result: 7 tests, exit code 0, four expected failures. Credit only the diagnostic baseline, direct `hudoorak_app` identity check and fixture topology as executed. Do not credit the four expected-failure assertions as passed controls. No-context, Organization, Branch/audit/hold and Student/Branch same-Organization boundaries remain open. RG-04 remains BLOCKED.
+
+
+
+## 16. Tenant Context and Membership Authorization proposal coverage
+
+`HUD-BE-04.34` consolidates the proposed contract for server-derived context and Membership authorization. It maps directly to the outstanding decisions:
+- AUTH-OPEN-01/14/16: Session-bound selected Membership, revalidation, revocation and transaction/request lifecycle;
+- AUTH-OPEN-12: exact permission evaluation and no implicit role/permission union;
+- AUTH-OPEN-13: legacy opaque-reference mapping remains separate;
+- institutional Membership overlap/lifecycle decisions: Organization/Branch coexistence, branch transfer and suspension/ending;
+- Security/infrastructure: shared DB credential compromise threat model and whether transaction-local GUC + RLS is sufficient.
+
+The proposal adds TCTX-01..TCTX-25 test obligations. These are engineering proposal IDs, not canonical SRS AC/IF IDs. They do not close any AUTH-OPEN decision and do not authorize implementation or policy changes. PR #9's four expected failures remain open. RG-04 and RG-07 remain BLOCKED.
