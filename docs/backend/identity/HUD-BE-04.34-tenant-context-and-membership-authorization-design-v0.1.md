@@ -4,8 +4,8 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / RG-07 |
-| Version | 0.1 |
-| Status | ENGINEERING DESIGN PROPOSAL — NOT APPROVED FOR RUNTIME OR DDL |
+| Version | 0.2 |
+| Status | REVIEWED DESIGN PROPOSAL WITH REQUIRED INTERFACE AMENDMENTS — NOT APPROVED FOR RUNTIME OR DDL |
 | Branch | `feature/hudoorak-tenant-context-contract` |
 | Related baselines | HUD-SRS-001 v1.0; HUD-BE-03.1..03.5; HUD-BE-04.8, .10, .16, .18, .32, .33; HUD-DB-TISO-001; HUD-ADR-UI-001 |
 | Scope | Trusted request context, Membership selection/revalidation, authorization boundary, transaction propagation, RLS integration contract and test obligations |
