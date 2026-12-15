@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Project | Hudoorak — SmartAttendance |
-| Version | 0.2 |
+| Version | 0.3 |
 | Status | DRAFT ENGINEERING BASELINE — NO EFFECTIVE GRANTS; AUTH-OPEN-12 REMAINS OPEN |
 | Date | 2026-12-15 |
 | Machine-readable catalogue | `docs/security/hudoorak-permission-catalogue-v0.1.json` |
@@ -24,7 +24,7 @@ This document consolidates the proposed permission catalogue and role mapping fo
 
 Platform Administrator is deliberately separate and is **not** a sixth tenant role or a tenant Membership template.
 
-The machine-readable draft defines 85 permission candidates. The five institution/branch role templates reference these candidates, and a separate Platform template contains only platform-scoped candidates. The approved design decision now permits multiple active role assignments on one Membership, but only when the exact resulting role set is present in a separately approved, versioned combination allowlist. The current approved combination list is empty; the Doctor + Supervisor combination is a candidate, not an active grant. These are design identifiers, not canonical permission IDs. The JSON metadata explicitly records `canonical=false`, `effective_grants_activated=0`, and `DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS`.
+The machine-readable draft defines 85 permission candidates and a bounded multi-role assignment model of up to two active roles per Membership. The five institution/branch role templates reference these candidates, and a separate Platform template contains only platform-scoped candidates. The approved design decision now permits multiple active role assignments on one Membership, but only when the exact resulting role set is present in a separately approved, versioned combination allowlist. The current approved combination list is empty; Doctor + Supervisor is the only proposed candidate set, not an active grant. Branch Administrator + Supervisor is hard-incompatible; Branch Administrator + Doctor is deferred pending independent schedule-conflict controls; Student+staff combinations are prohibited on the same Membership during the pilot. These are design identifiers, not canonical permission IDs. The JSON metadata explicitly records `canonical=false`, `effective_grants_activated=0`, and `DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS`.
 
 **No permission is active.** A role name, screen, URL, Membership, invitation, successful login, or Figma matrix cell does not grant authority. Until AUTH-OPEN-12 is approved and implemented, protected operations fail closed.
 
@@ -86,10 +86,10 @@ The approved owner decision (2026-12-15) is to support multiple active role assi
 - Each role remains separately attributable and revocable.
 - No duplicate active assignment of the same role template version is permitted for one Membership.
 - Role assignments cannot change the Membership's Organization/Branch scope.
-- A role template whose authority exceeds the Membership's maximum scope cannot be attached.
+- A role template whose declared Membership-scope compatibility does not include the target Membership scope cannot be attached. Permission-level `SELF` or `ASSIGNED_RESOURCE` scope does not change the Membership scope ceiling.
 - A role combination is not a new role title and does not change the underlying Student/Employee records.
 
-The current `approved_sets` list is intentionally empty. **Multi-role capability is approved as a design model; specific multi-role sets are not enabled yet.** One role template may still be assigned through its ordinary approval path. Before a second role is added, the resulting exact set must receive institutional operations and security approval and be published as an immutable policy version.
+The current `approved_sets` list is intentionally empty. **Multi-role capability is approved as a design model, but no specific multi-role combination is enabled yet.** A Membership may hold at most two active role assignments in the pilot; three or more roles are denied. One role template may still be assigned through its ordinary approval path. Before a second role is added, the resulting exact set must receive institutional operations and security approval and be published as an immutable policy version.
 
 ### 3.2 Candidate role combination — Doctor + Supervisor
 
@@ -101,14 +101,19 @@ The candidate preserves two independent boundaries:
 
 It does **not** add device credential management, attendance correction, Student admission, Membership lifecycle administration or any other permission. The candidate is not approved or operational until Institution Operations and Security confirm that one person may hold both duties and approve the exact set.
 
-### 3.3 Hard-incompatible role combinations
+### 3.3 Combination compatibility register
 
-The following must never be composed on one identity context:
-- Platform Administrator with any tenant role: Platform is a separate principal and resolver, not a Membership role.
-- Institution Administrator with Branch Administrator on the same Membership: their Membership scope types differ. The same User may hold distinct Organization and Branch Memberships, but permissions are never merged across them.
-- Student with any staff/administrator role on the same Membership during the pilot baseline: Student self-record access and staff authority require distinct eligibility and conflict-of-interest review. No mixed set is currently allowed.
+| Combination on the same Membership | Pilot disposition | Reason / required control |
+|---|---|---|
+| Doctor + Supervisor | Candidate only; not enabled | Separate academic and gate duties in one exact Branch; Institution Operations and Security must approve the exact pair; two distinct Institution Administrators approve the assignment; self-verification and self-review are denied. |
+| Branch Administrator + Supervisor | Prohibited | Conflicting control: one role administers gate devices/points while the other performs manual gate verification and operational review. |
+| Branch Administrator + Doctor | Deferred; denied in pilot | Branch Administrator may change schedules/rooms while Doctor operates assigned lectures; independent schedule/lecture controls and review are not designed yet. |
+| Student + any staff/administrator role | Prohibited on the same Membership in the pilot | Student identity and staff authority need separate eligibility/conflict-of-interest controls. Distinct Organization/Branch Memberships may exist, but their permissions never combine. |
+| Institution Administrator + Branch Administrator | Prohibited on the same Membership | Organization and Branch scope are not interchangeable. The same User may have separate Organization and Branch Memberships, with separate selected contexts. |
+| Platform Administrator + any tenant role | Prohibited as one combined principal | Platform identity and authorization use a separate principal/resolver, not a tenant Membership. |
+| Any other pair or any set of three or more roles | Deny by default | No exact approved-set entry; no transitive, subset or pairwise inference. |
 
-All other multi-role sets are unapproved unless listed exactly in the published combination allowlist.
+Only an exact combination published in the active versioned `approved_sets` list may become effective. The current list is empty. The combination register is a security proposal, not evidence that Institution Operations or Security approved any listed candidate.
 
 ## 4. Scope and relationship rules
 
@@ -366,7 +371,7 @@ The matrix clarifies the critical split: **Branch Administrator configures the B
 
 ### 7.1 Standard roles
 
-The Institution Administrator may assign an approved Student, Doctor or Supervisor template to an eligible existing Membership using the standard assignment workflow, after checking:
+The Institution Administrator may assign an approved standard template to an eligible existing Membership using the standard assignment workflow, after checking:
 - Membership is active and its scope matches the template.
 - Student assignment has a verified active Student identity link.
 - Doctor/Supervisor assignment has an eligible active Employee record and any required academic/operational assignment relation.
@@ -390,9 +395,19 @@ There is no self-promotion and no client-side first-admin bootstrap. The first I
 
 ### 7.3 Role assignment state
 
-Role assignment must not become effective unless Membership is active, the underlying User is active, the template version is approved, target eligibility is satisfied, scope is equal to or narrower than the Membership, and any independent approval is complete. Pending/rejected/revoked/suspended/expired assignments grant nothing.
+Role assignment must not become effective unless Membership is active, the underlying User is active, the template version is approved, target eligibility is satisfied, declared Membership-scope compatibility passes, and any independent approval is complete. Pending/suspended/revoked/expired assignments grant nothing.
 
-Membership suspension or ending disables the associated assignment and revokes Sessions atomically. Reactivation does not reinstate revoked Sessions. A role change is a distinct audited operation and does not mutate Membership scope or historical attendance.
+RoleAssignment lifecycle is separate from Membership lifecycle:
+
+| Current state | Allowed next states | Terminal? |
+|---|---|---:|
+| `pending` | `active`, `revoked`, `expired` | No |
+| `active` | `suspended`, `revoked`, `expired` | No |
+| `suspended` | `active` after fresh approval/revalidation, `revoked`, `expired` | No |
+| `revoked` | None; new assignment ID required | Yes |
+| `expired` | None; new assignment ID required | Yes |
+
+When a Membership is suspended, all active RoleAssignments become suspended in the same transaction; none can authorize while the Membership is suspended. When a Membership is ended, pending/active/suspended assignments become revoked and terminal. Reactivating the Membership does not reactivate its old RoleAssignments; each assignment requires a new review and approval against the current template and combination policy. Role changes are audited and never mutate Membership scope or historical attendance.
 
 ### 7.4 Role templates and policy publication
 
@@ -400,7 +415,7 @@ Membership suspension or ending disables the associated assignment and revokes S
 - No institution-specific custom role templates in the pilot.
 - Permission keys cannot be silently renamed or reused; retirement requires a new version and migration plan.
 - Role-template publication requires a reviewed policy version and explicit approval; no Draft permission can become effective.
-- No direct per-user permission grant and no delegation in this pilot. Multiple role assignments are permitted only for exact approved sets.
+- No direct per-user permission grant and no delegation in this pilot. Up to two active role assignments may attach to one Membership, but only an exact approved combination is effective.
 
 ## 8. Authorization evaluation contract
 
@@ -469,7 +484,7 @@ A machine-readable contract catalogue is defined separately as `tests/contracts/
 - PostgreSQL direct-login, RLS/GRANT and concurrency evidence;
 - frontend navigation versus backend authorization.
 
-All 60 are specified only and not functionally executed. PostgreSQL cases must use direct `hudoorak_app` LOGIN for application assertions; a separate admin connection is only for disposable fixture setup/cleanup. No `SET ROLE` substitution is accepted as proof of direct app permissions.
+All 92 are specified only and not functionally executed. PostgreSQL cases must use direct `hudoorak_app` LOGIN for application assertions; a separate admin connection is only for disposable fixture setup/cleanup. No `SET ROLE` substitution is accepted as proof of direct app permissions.
 
 ## 11. Approval and rollout gates
 
@@ -491,7 +506,7 @@ AUTH-OPEN-12 remains **OPEN** until canonical permission identifiers, five role 
 
 ### 11.1 Multi-role assignment and permission provenance
 
-A future persistence model must represent one RoleAssignment row per role-template assignment, rather than storing a comma-separated role list on Membership.
+A future persistence model must represent one RoleAssignment row per role-template assignment, rather than storing a comma-separated role list on Membership. The pilot allows at most two active assignments per Membership, and the count must be enforced transactionally under a Membership row lock.
 
 Each assignment must retain:
 - User and exact Membership IDs;
@@ -501,9 +516,11 @@ Each assignment must retain:
 - mandatory reason/source reference;
 - active combination-policy version and request/correlation reference.
 
-Adding a role must lock/revalidate the Membership and all active assignments, calculate the resultant exact role set, check the allowlist and hard incompatibilities, obtain required approvals, and commit assignment + audit atomically. Concurrent additions must not create a transient or final unapproved set.
+Adding a role must lock/revalidate the Membership first, then its RoleAssignment rows in stable ID order; calculate the resultant exact role set; check the two-role cap, Membership-scope compatibility, allowlist and hard incompatibilities; obtain two distinct authorized Institution Administrator approvals for a multi-role set; and commit assignment + audit atomically. The combination policy itself requires Institution Operations and Security approval before publication. Concurrent additions must not create a transient or final unapproved set.
 
-Removing a role must invalidate the effective permission calculation immediately. If another role in the same still-approved set independently supplies a permission, that permission remains and its remaining source must be recorded. No stale effective-permission cache may preserve a removed role's contribution. The implementation must retain provenance for both positive and negative authorization decisions.
+Removing a role must invalidate the effective permission calculation immediately. The resulting set must itself be a valid single-role baseline or an exact approved set; an unapproved intermediate or final set is denied. If another role in the same still-approved set independently supplies a permission, that permission remains and its remaining source must be recorded. No stale effective-permission cache may preserve a removed role's contribution. The implementation must retain provenance for positive and negative authorization decisions.
+
+Membership suspension suspends all active assignments atomically. Membership ending revokes all assignments terminally. Membership reactivation does not automatically re-enable any old role assignment.
 
 A multi-role addition requires two distinct authorized Institution Administrators as initiator and approver; neither may be the target User. A role-composition policy itself requires Institution Operations and Security approval before publication. This requirement is additional to, and does not replace, the two-person approval for elevated Institution/Branch Administrator assignments.
 
