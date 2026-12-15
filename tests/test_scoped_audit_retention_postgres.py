@@ -9,7 +9,7 @@ import os
 import unittest
 from uuid import uuid4
 
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import create_engine, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
@@ -59,12 +59,20 @@ class ScopedAuditAndRetentionPostgreSQLTests(unittest.TestCase):
         with self.engine.begin() as connection:
             connection.execute(
                 delete(RetentionHold).where(
-                    RetentionHold.organization_id == self.organization_id
+                    or_(
+                        RetentionHold.organization_id == self.organization_id,
+                        RetentionHold.record_id == f"SHARED-{self.suffix}",
+                    )
                 )
             )
             connection.execute(
                 delete(AuditEvent).where(
-                    AuditEvent.organization_id == self.organization_id
+                    or_(
+                        AuditEvent.organization_id == self.organization_id,
+                        AuditEvent.target_id.in_([
+                            f"P-{self.suffix}", f"O-{self.suffix}", f"B-{self.suffix}"
+                        ]),
+                    )
                 )
             )
             connection.execute(delete(Branch).where(Branch.id == self.branch_id))
