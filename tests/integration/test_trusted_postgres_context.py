@@ -201,7 +201,7 @@ class TrustedPostgreSQLContextTests(unittest.TestCase):
             result = self.bootstrap(connection, DIGEST_A)
             self.assertEqual(len(result), 1)
             row = result[0]
-            self.assertEqual(row["resolved_membership_id"], "00000000-0000-4000-8000-000000000101")
+            self.assertEqual(str(row["resolved_membership_id"]), "00000000-0000-4000-8000-000000000101")
             self.assertEqual(row["resolved_scope_kind"], "branch")
             self.assertEqual(row["resolved_organization_id"], 10)
             self.assertEqual(row["resolved_branch_id"], 101)
