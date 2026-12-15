@@ -950,3 +950,26 @@ The script was source-reviewed and corrected to inspect PUBLIC grants through AC
 HUD-DB-01 Section 11 now defines how to prepare synthetic or properly de-identified PostgreSQL fixtures before permission testing. Synthetic fixtures are preferred. Any institution-authorized snapshot must be staged and assessed for direct identifiers, quasi-identifiers and linkage risk; relational references must be rewritten consistently; real contact destinations, national IDs, raw free text and biometric material must not enter ordinary development/CI fixtures; contact verification and notification adapters must be mocked.
 
 No real data was supplied, exported, masked, de-identified or changed. The de-identification section is a safety procedure, not evidence that any dataset has been anonymized. It follows NIST SP 800-188's emphasis on risk assessment, synthetic data and privacy/utility validation.
+
+
+## 60. Subsequent PostgreSQL 18 verification evidence — 2026-12-14
+
+This addendum supersedes earlier statements in Sections 57–58 that no disposable PostgreSQL 18 target had been supplied or was available. The project owner subsequently installed PostgreSQL 18.7 on the Windows development device and provisioned a disposable `hudoorak_migration_test` database plus the scoped test roles used by PR #7. The separate `hudoorak_dev` database remains unmigrated and was not used for these checks.
+
+Verified evidence now available:
+
+1. **PR #7 CI migration and integration run:** Backend Attendance Tests run #125 completed successfully on commit `ef64488a63015d20892bd6670f8b746ba59ea70a`. Its workflow provisioned restricted PostgreSQL migration roles, applied the complete branch migration chain using the restricted migrator, compared SQLAlchemy metadata with the migrated PostgreSQL schema, and ran the unit/PostgreSQL integration suite. The job log reports 95 tests passed.
+2. **Local runtime privilege tests:** the project owner ran all five tests in `tests/test_runtime_database_privileges_postgres.py` against the disposable test database; 5/5 passed.
+3. **Local read-only privilege/RLS inspection:** the owner inspected RLS enabled flags, policy definitions, schema privileges, table privileges and column-level grants in a READ ONLY transaction against `hudoorak_migration_test`; the transaction ended with ROLLBACK. The observed grants and BRANCH-only policies matched the intended PR #7 boundary.
+4. **Migration round-trip evidence:** the owner successfully downgraded and upgraded the scope-aware audit/retention migration on `hudoorak_migration_test` and ran `alembic check` with no new upgrade operations detected at that tested revision. The later runtime-role privilege migration is additionally covered by PR #7 CI run #125; do not infer a separate local downgrade/upgrade test for that later revision unless it is run explicitly.
+5. **Environment cleanup:** the local test database URL and password environment variables were removed after the tests.
+
+Important limits:
+
+- The two prepared SQL scripts, `scripts/preflight/rg04_student_tenant_integrity_preflight.sql` and `scripts/preflight/pg18_security_acl_rls_preflight.sql`, have not yet been executed as complete scripts. The manual privilege/RLS inspection is not a substitute for either full script.
+- The Student/Branch legacy integrity inventory remains outstanding.
+- PR #7 is still Draft, open and unmerged. Its RLS policy restricts application access to BRANCH-scope audit/hold rows but does not yet enforce per-organization/per-branch tenant context across the application.
+- No migration was run against `hudoorak_dev`; no production or institutional personal data was used.
+- This evidence improves the audit/retention implementation sub-gate only. It does not close RG-04, approve the physical identity ERD, or close AUTH-OPEN decisions.
+
+The RG-04 gate therefore remains **BLOCKED**, but its PostgreSQL evidence status is no longer “no disposable target available”: the PR #7 database-role/migration/integration checks have passed, while the dedicated Student and security catalog preflight scripts remain to be executed.
