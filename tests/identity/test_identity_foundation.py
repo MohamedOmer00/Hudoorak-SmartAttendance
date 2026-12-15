@@ -15,12 +15,16 @@ from backend.modules.identity.domain.errors import (
     ValidationFailed,
 )
 from backend.modules.identity.domain.value_objects import (
+    ActiveMembershipContext,
     AuditEvent,
+    AuthorizationSubject,
     MembershipSummary,
     OpaqueReference,
     RateLimitDecision,
     RegistrationSubmission,
     ResourceScope,
+    ScopeKind,
+    SessionPrincipal,
     UserPrincipal,
 )
 from backend.modules.identity.ports.contracts import (
@@ -57,6 +61,22 @@ from tests.identity.support.fakes import (
 
 def ref(value: str) -> OpaqueReference:
     return OpaqueReference(value)
+
+
+def authorization_subject(
+    user_id: str = "user-001",
+    membership_id: str = "membership-001",
+    scope: ResourceScope | None = None,
+) -> AuthorizationSubject:
+    user = UserPrincipal(ref(user_id), "test-assurance")
+    session = SessionPrincipal(ref("session-001"), ref(user_id))
+    membership = ActiveMembershipContext(
+        ref(membership_id),
+        ref(user_id),
+        scope or ResourceScope.organization(ref("org-001")),
+        "active",
+    )
+    return AuthorizationSubject(user=user, session=session, membership=membership)
 
 
 class OpaqueReferenceTests(unittest.TestCase):
@@ -121,9 +141,20 @@ class IdentityAndMembershipFakeTests(unittest.TestCase):
         ))
         context = fake.resolve_active("user-001", "membership-001")
         with self.assertRaises(NotFoundOrOutOfScope):
-            fake.assert_scope(context, ResourceScope(ref("org-002"), ref("branch-001")))
+            fake.assert_scope(context, ResourceScope.branch(ref("org-002"), ref("branch-001")))
         with self.assertRaises(NotFoundOrOutOfScope):
-            fake.assert_scope(context, ResourceScope(ref("org-001"), ref("branch-002")))
+            fake.assert_scope(context, ResourceScope.branch(ref("org-001"), ref("branch-002")))
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.assert_scope(context, ResourceScope.organization(ref("org-001")))
+
+    def test_organization_membership_does_not_implicitly_cover_branch(self) -> None:
+        fake = FakeMembershipContext()
+        fake.add(MembershipSummary(
+            ref("membership-org"), ref("user-001"), ref("org-001"), None, "active"
+        ))
+        context = fake.resolve_active("user-001", "membership-org")
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.assert_scope(context, ResourceScope.branch(ref("org-001"), ref("branch-001")))
 
 
 class SecurityBoundaryFakeTests(unittest.TestCase):
@@ -131,68 +162,108 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         fake = FakeAuthorization()
         with self.assertRaises(PolicyUnavailable):
             fake.require(
-                UserPrincipal(ref("user-001"), "test"),
+                authorization_subject(),
                 "attendance.devices.manage",
-                ResourceScope(ref("org-001")),
+                ResourceScope.organization(ref("org-001")),
             )
 
-    def test_unknown_permission_is_denied_under_explicit_policy(self) -> None:
+    def test_unknown_permission_is_denied_under_explicit_membership_policy(self) -> None:
         fake = FakeAuthorization()
         fake.configure(
-            {"user-001": frozenset({"profile.read"})},
-            scopes={"user-001": frozenset({("org-001", None)})},
+            {"membership-001": frozenset({"profile.read"})},
+            scopes={
+                "membership-001": frozenset({ResourceScope.organization(ref("org-001"))})
+            },
         )
         with self.assertRaises(Forbidden):
             fake.require(
-                UserPrincipal(ref("user-001"), "test"),
+                authorization_subject(),
                 "unregistered.permission",
-                ResourceScope(ref("org-001")),
+                ResourceScope.organization(ref("org-001")),
             )
 
-    def test_authorization_grant_is_bound_to_its_explicit_tenant_scope(self) -> None:
+    def test_authorization_grant_is_bound_to_selected_membership_and_exact_scope(self) -> None:
+        branch_scope = ResourceScope.branch(ref("org-001"), ref("branch-001"))
         fake = FakeAuthorization()
         fake.configure(
-            {"user-001": frozenset({"profile.read"})},
-            scopes={"user-001": frozenset({("org-001", "branch-001")})},
+            {"membership-001": frozenset({"profile.read"})},
+            scopes={"membership-001": frozenset({branch_scope})},
         )
-        principal = UserPrincipal(ref("user-001"), "test")
-        fake.require(
-            principal, "profile.read",
-            ResourceScope(ref("org-001"), ref("branch-001")),
-        )
+        subject = authorization_subject(scope=branch_scope)
+        fake.require(subject, "profile.read", branch_scope)
         with self.assertRaises(Forbidden):
             fake.require(
-                principal, "profile.read",
-                ResourceScope(ref("org-002"), ref("branch-001")),
+                subject, "profile.read",
+                ResourceScope.branch(ref("org-002"), ref("branch-001")),
             )
+        with self.assertRaises(Forbidden):
+            fake.require(
+                subject, "profile.read",
+                ResourceScope.organization(ref("org-001")),
+            )
+
+    def test_permissions_from_an_unselected_membership_are_never_unioned(self) -> None:
+        branch_a1 = ResourceScope.branch(ref("org-001"), ref("branch-001"))
+        branch_a2 = ResourceScope.branch(ref("org-001"), ref("branch-002"))
+        fake = FakeAuthorization()
+        fake.configure(
+            {
+                "membership-a1": frozenset({"attendance.read"}),
+                "membership-a2": frozenset({"attendance.export"}),
+            },
+            scopes={
+                "membership-a1": frozenset({branch_a1}),
+                "membership-a2": frozenset({branch_a2}),
+            },
+        )
+        selected_a1 = authorization_subject(
+            membership_id="membership-a1", scope=branch_a1
+        )
+        fake.require(selected_a1, "attendance.read", branch_a1)
+        with self.assertRaises(Forbidden):
+            fake.require(selected_a1, "attendance.export", branch_a1)
+
+    def test_authorization_subject_rejects_user_session_or_membership_mismatch(self) -> None:
+        user = UserPrincipal(ref("user-001"), "test")
+        wrong_session = SessionPrincipal(ref("session-001"), ref("user-002"))
+        membership = ActiveMembershipContext(
+            ref("membership-001"), ref("user-001"),
+            ResourceScope.organization(ref("org-001")), "active"
+        )
+        with self.assertRaises(ValueError):
+            AuthorizationSubject(user, wrong_session, membership)
 
     def test_delegation_fails_closed_when_delegation_policy_is_not_configured(self) -> None:
         fake = FakeAuthorization()
-        fake.configure(
-            {"user-001": frozenset({"profile.read"})},
-            scopes={"user-001": frozenset({("org-001", None)})},
-        )
         with self.assertRaises(PolicyUnavailable):
             fake.can_delegate(
-                UserPrincipal(ref("user-001"), "test"),
+                authorization_subject(),
                 frozenset({"profile.read"}),
-                ResourceScope(ref("org-001")),
+                ResourceScope.organization(ref("org-001")),
             )
 
-    def test_delegation_cannot_exceed_grantor_ceiling(self) -> None:
+    def test_delegation_cannot_exceed_selected_membership_ceiling(self) -> None:
+        branch_scope = ResourceScope.branch(ref("org-001"), ref("branch-001"))
         fake = FakeAuthorization()
         fake.configure(
-            {"user-001": frozenset({"profile.read", "profile.update"})},
-            {"user-001": frozenset({"profile.read"})},
-            scopes={"user-001": frozenset({("org-001", "branch-001")})},
-            delegation_scopes={"user-001": frozenset({("org-001", "branch-001")})},
+            {"membership-001": frozenset({"profile.read", "profile.update"})},
+            {"membership-001": frozenset({"profile.read"})},
+            scopes={"membership-001": frozenset({branch_scope})},
+            delegation_scopes={"membership-001": frozenset({branch_scope})},
         )
         with self.assertRaises(Forbidden):
             fake.can_delegate(
-                UserPrincipal(ref("user-001"), "test"),
+                authorization_subject(scope=branch_scope),
                 frozenset({"profile.read", "attendance.devices.manage"}),
-                ResourceScope(ref("org-001"), ref("branch-001")),
+                branch_scope,
             )
+
+    def test_platform_scope_is_explicit_and_cannot_carry_tenant_ids(self) -> None:
+        self.assertEqual(ResourceScope.platform().kind, ScopeKind.PLATFORM)
+        with self.assertRaises(ValueError):
+            ResourceScope(kind=ScopeKind.PLATFORM, organization_id=ref("org-001"))
+        with self.assertRaises(ValueError):
+            ResourceScope()
 
     def test_password_fake_is_explicitly_test_only_and_never_verifies_wrong_value(self) -> None:
         fake = FakePasswordHasher()
@@ -251,6 +322,31 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         self.assertIsNotNone(fake.get_current(own.session_id.value))
         self.assertTrue(fake.revoke("user-001", own.session_id.value).consumed)
         self.assertIsNone(fake.get_current(own.session_id.value))
+
+    def test_session_membership_context_uses_compare_and_set_version(self) -> None:
+        fake = FakeSessionStore()
+        session = fake.create("user-001", "test")
+        selected = fake.compare_and_set_membership_context(
+            "user-001", session.session_id.value, "membership-001", 0
+        )
+        self.assertEqual(selected.active_membership_id, ref("membership-001"))
+        self.assertEqual(selected.context_version, 1)
+        with self.assertRaises(Conflict):
+            fake.compare_and_set_membership_context(
+                "user-001", session.session_id.value, "membership-002", 0
+            )
+        unchanged = fake.get_current(session.session_id.value)
+        self.assertEqual(unchanged.active_membership_id, ref("membership-001"))
+        self.assertEqual(unchanged.context_version, 1)
+
+    def test_session_membership_context_update_is_owner_scoped(self) -> None:
+        fake = FakeSessionStore()
+        session = fake.create("user-001", "test")
+        with self.assertRaises(NotFoundOrOutOfScope):
+            fake.compare_and_set_membership_context(
+                "user-002", session.session_id.value, "membership-002", 0
+            )
+        self.assertEqual(fake.get_current(session.session_id.value).context_version, 0)
 
     def test_session_revoke_all_can_preserve_explicit_current_session(self) -> None:
         fake = FakeSessionStore()
@@ -363,6 +459,23 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
                 uow.state["new"] = 2
                 raise RuntimeError("synthetic failure")
         self.assertEqual(state, {"existing": 1})
+
+    def test_unit_of_work_requires_active_scope_before_binding_tenant_context(self) -> None:
+        uow = FakeUnitOfWork()
+        with self.assertRaises(RuntimeError):
+            uow.bind_tenant_context(authorization_subject())
+
+    def test_unit_of_work_binds_one_immutable_membership_context(self) -> None:
+        scope_a = ResourceScope.branch(ref("org-001"), ref("branch-001"))
+        scope_b = ResourceScope.branch(ref("org-002"), ref("branch-002"))
+        subject_a = authorization_subject(scope=scope_a)
+        subject_b = authorization_subject(
+            membership_id="membership-002", scope=scope_b
+        )
+        with FakeUnitOfWork() as uow:
+            uow.bind_tenant_context(subject_a)
+            with self.assertRaises(Conflict):
+                uow.bind_tenant_context(subject_b)
 
     def test_unit_of_work_commit_preserves_state(self) -> None:
         state: dict[str, object] = {}
