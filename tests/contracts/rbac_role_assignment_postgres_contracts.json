@@ -426,8 +426,8 @@
     }
   ],
   "latest_validation": {
-    "workflow_run_id": 49573428577,
-    "job_id": 152644907591,
+    "workflow_run_id": 49573925459,
+    "job_id": 152646653660,
     "execution_date": "2026-12-15",
     "workflow_conclusion": "success",
     "postgres_tests_passed": 25,
