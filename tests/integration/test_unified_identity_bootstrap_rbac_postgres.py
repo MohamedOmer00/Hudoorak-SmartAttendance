@@ -2048,7 +2048,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     '60000000-0000-0000-0000-000000000101',:role,:policy,
                     'pending',:actor,:actor,'ROLLBACK_ATOMICITY',:correlation)
             """),{
-                "assignment":assignment_id,"role":ROLE["doctor"],"policy":POLICY_VERSION,
+                "assignment":assignment_id,"role":ROLE["supervisor"],"policy":POLICY_VERSION,
                 "actor":SEED_USERS["grantor"],"correlation":new_id()
             })
             transaction.rollback()
