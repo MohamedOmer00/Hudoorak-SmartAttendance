@@ -197,6 +197,7 @@ class SqlAlchemyAuditWriter:
 
         self.session.add(
             AuditEvent(
+                scope_type="BRANCH",
                 organization_id=_database_id(safe_metadata["organization_id"]),
                 branch_id=_database_id(safe_metadata["branch_id"]),
                 actor_type=actor_type,
