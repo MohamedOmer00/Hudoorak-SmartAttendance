@@ -111,6 +111,11 @@ jobs:
               )
           PY
 
+      - name: Validate Identity / RoleAssignment contract catalogue
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_identity_role_assignment_postgres_catalog.py" -t . -v
+
       - name: Run Identity / RoleAssignment PostgreSQL conformance suite as direct hudoorak_app LOGIN
         run: >-
           python -m unittest discover -s tests
