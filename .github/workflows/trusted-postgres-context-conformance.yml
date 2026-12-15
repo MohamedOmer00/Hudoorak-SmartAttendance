@@ -77,7 +77,6 @@ jobs:
           libpq_url = admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
 
           roles = (
-              "hudoorak_app",
               "hudoorak_identity_owner",
               "hudoorak_tenant_owner",
               "hudoorak_context_owner",
