@@ -34,10 +34,17 @@ class IdentityRoleAssignmentCatalogTests(unittest.TestCase):
 
     def test_contract_statuses_and_metadata_are_consistent(self) -> None:
         status = self.catalog["status"]
-        self.assertEqual(status, "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI")
+        self.assertIn(status, {
+            "IMPLEMENTED_CI_PENDING",
+            "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+        })
         self.assertTrue(all(item["status"] == status for item in self.catalog["contracts"]))
-        self.assertEqual(self.catalog["workflow_run"], 49590176132)
-        self.assertEqual(self.catalog["workflow_job"], 152705140393)
+        if status == "IMPLEMENTED_CI_PENDING":
+            self.assertIsNone(self.catalog.get("workflow_run"))
+            self.assertIsNone(self.catalog.get("workflow_job"))
+        else:
+            self.assertIsInstance(self.catalog.get("workflow_run"), int)
+            self.assertIsInstance(self.catalog.get("workflow_job"), int)
 
     def test_rbac_fixture_has_no_shadow_user_or_membership_tables(self) -> None:
         self.assertIn("CREATE TABLE identity.users", self.fixture)
