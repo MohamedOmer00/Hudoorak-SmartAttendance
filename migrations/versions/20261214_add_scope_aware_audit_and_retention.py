@@ -173,8 +173,8 @@ def downgrade() -> None:
                 RAISE EXCEPTION
                     'Cannot downgrade: platform audit events exist.';
             END IF;
-        END
-        $$;
+        END;
+        $;
         """
     )
 
