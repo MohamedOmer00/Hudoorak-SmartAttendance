@@ -544,9 +544,9 @@ Proposed transaction:
 8. Write the required audit record and commit atomically.
 9. Return the new context version/ETag only after successful commit; no new cookie or CSRF token is issued for a routine switch.
 
-Preferred HTTP concurrency representation is an `If-Match` precondition carrying the last server-issued context version. The existing OpenAPI contract must be inspected and amended if it does not already define this precondition; this proposal does not silently change its schema. The client value is never trusted to identify a User, Membership or tenant.
+Preferred HTTP concurrency representation is a strong `If-Match` validator carrying an ETag derived from the last server-issued context version. The existing OpenAPI contract must be inspected and amended if it does not already define this precondition; this proposal does not silently change its schema. The client value is never trusted to identify a User, Membership or tenant.
 
-The successful response must return the new Context Version/ETag. A stale tab must receive 409 while retaining the same authenticated Session cookie; browser tests must cover concurrent selection, rollback and tab refresh before production activation.
+The successful response must return the new Context Version/ETag. A stale tab must receive 412 Precondition Failed while retaining the same authenticated Session cookie; browser tests must cover concurrent selection, rollback and tab refresh before production activation.
 
 ### 7.3 Membership state change
 
