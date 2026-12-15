@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Hudoorak Identity and RoleAssignment PostgreSQL integration contracts",
   "version": "0.1",
-  "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+  "status": "IMPLEMENTED_CI_PENDING",
   "database": "PostgreSQL 18.7 disposable CI database",
   "application_login": "hudoorak_app",
   "canonical_parent_schemas": [
@@ -207,8 +207,12 @@
       "test_method": "test_application_cannot_set_role_to_identity_function_owner",
       "assertion": "application cannot set role to identity function owner",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "IRAS-PG-033",
+      "test_method": "membership_transition_writes_protected_append_only_lifecycle_event",
+      "assertion": "Membership lifecycle changes write actor/reason evidence to a protected append-only journal outside canonical Membership columns.",
+      "status": "IMPLEMENTED_CI_PENDING"
     }
-  ],
-  "workflow_run": 49590176132,
-  "workflow_job": 152705140393
+  ]
 }
