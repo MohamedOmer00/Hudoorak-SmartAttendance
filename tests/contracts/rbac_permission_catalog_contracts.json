@@ -16,7 +16,6 @@
     "deterministic_test_fake",
     "authenticated_app_session",
     "hudoorak_app_direct_login",
-    "separate_admin_fixture_setup",
     "browser_playwright",
     "static_check"
   ],
@@ -467,7 +466,8 @@
       "gate_dependencies": [
         "HUD-BE-04.46"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C035",
@@ -480,7 +480,8 @@
       "gate_dependencies": [
         "HUD-BE-04.44"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C036",
@@ -493,7 +494,8 @@
       "gate_dependencies": [
         "HUD-BE-04.44"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C037",
@@ -506,7 +508,8 @@
       "gate_dependencies": [
         "HUD-BE-04.44"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C038",
@@ -520,7 +523,8 @@
         "HUD-BE-04.42",
         "HUD-BE-04.44"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C039",
@@ -573,7 +577,8 @@
       "gate_dependencies": [
         "AUD-ERD-01"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C043",
@@ -625,7 +630,8 @@
       "gate_dependencies": [
         "HUD-BE-04.43"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C047",
@@ -638,7 +644,8 @@
       "gate_dependencies": [
         "HUD-BE-04.43"
       ],
-      "status": "SPECIFIED_NOT_EXECUTED"
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
     },
     {
       "id": "RBAC-C048",
