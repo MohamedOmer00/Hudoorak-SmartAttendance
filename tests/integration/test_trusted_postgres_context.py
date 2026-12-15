@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import psycopg
 from sqlalchemy import create_engine, text
@@ -29,6 +31,9 @@ DIGEST_STALE_CREDENTIAL = bytes.fromhex("e5" * 32)
 DIGEST_DISABLED_USER = bytes.fromhex("f6" * 32)
 DIGEST_INACTIVE_ORG = bytes.fromhex("17" * 32)
 DIGEST_INACTIVE_BRANCH = bytes.fromhex("18" * 32)
+DIGEST_ABSOLUTE_EXPIRED = bytes.fromhex("2b" * 32)
+DIGEST_NONE_CONTEXT = bytes.fromhex("2c" * 32)
+DIGEST_PLATFORM_CONTEXT = bytes.fromhex("2d" * 32)
 
 
 def as_libpq_url(url: str) -> str:
@@ -187,6 +192,8 @@ class TrustedPostgreSQLContextTests(unittest.TestCase):
             "SELECT * FROM identity.users",
             "SELECT * FROM identity.sessions",
             "SELECT * FROM identity.memberships",
+            "SELECT * FROM tenant.organizations",
+            "SELECT * FROM tenant.branches",
             "SELECT * FROM private_auth.request_contexts",
         )
         for statement in statements:
@@ -198,14 +205,23 @@ class TrustedPostgreSQLContextTests(unittest.TestCase):
 
     def test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope(self) -> None:
         with self.engine.begin() as connection:
+            backend_pid = connection.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            transaction_id = connection.execute(text("SELECT pg_current_xact_id()")).scalar_one()
             result = self.bootstrap(connection, DIGEST_A)
             self.assertEqual(len(result), 1)
             row = result[0]
+            self.assertEqual(set(row.keys()), {
+                "resolved_session_id", "resolved_user_id", "resolved_membership_id",
+                "resolved_scope_kind", "resolved_organization_id", "resolved_branch_id",
+                "resolved_context_version",
+            })
             self.assertEqual(str(row["resolved_membership_id"]), "00000000-0000-4000-8000-000000000101")
             self.assertEqual(row["resolved_scope_kind"], "branch")
             self.assertEqual(row["resolved_organization_id"], 10)
             self.assertEqual(row["resolved_branch_id"], 101)
             self.assertEqual(row["resolved_context_version"], 7)
+            self.assertEqual(connection.execute(text("SELECT pg_backend_pid()")).scalar_one(), backend_pid)
+            self.assertEqual(connection.execute(text("SELECT pg_current_xact_id()")).scalar_one(), transaction_id)
             self.assertEqual(self.records(connection), ["branch-A-record"])
 
     def test_forged_organization_and_branch_gucs_do_not_widen_rls(self) -> None:
@@ -273,7 +289,7 @@ class TrustedPostgreSQLContextTests(unittest.TestCase):
             self.assert_no_context(connection)
 
     def test_revoked_expired_and_credential_stale_sessions_return_no_context(self) -> None:
-        for digest in (DIGEST_REVOKED, DIGEST_EXPIRED, DIGEST_STALE_CREDENTIAL):
+        for digest in (DIGEST_REVOKED, DIGEST_EXPIRED, DIGEST_ABSOLUTE_EXPIRED, DIGEST_STALE_CREDENTIAL):
             with self.subTest(digest_prefix=digest[:1].hex()):
                 with self.engine.begin() as connection:
                     self.assertEqual(self.bootstrap(connection, digest), [])
