@@ -1,7 +1,7 @@
 {
   "catalog_id": "HUD-SEC-02",
   "title": "Hudoorak Permission Catalogue and Five Institutional Role Mapping",
-  "version": "0.1",
+  "version": "0.2",
   "status": "DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS",
   "canonical": false,
   "effective_grants_activated": 0,
@@ -189,8 +189,8 @@
     "default_decision": "DENY",
     "selected_membership_context": "EXACTLY_ONE_SERVER_RESOLVED_ACTIVE_MEMBERSHIP_PER_TENANT_REQUEST",
     "permission_union_across_memberships": false,
-    "role_stacking_per_membership": false,
-    "max_active_role_templates_per_membership": 1,
+    "role_stacking_per_membership": true,
+    "max_active_role_templates_per_membership": null,
     "role_template_editing_by_tenant": false,
     "direct_user_permission_grants_in_pilot": false,
     "delegation_enabled_in_pilot": false,
@@ -208,7 +208,15 @@
     "supervisor_boundary": "Gate monitoring/manual verification/operational exceptions only; no Membership lifecycle or device credential administration",
     "student_boundary": "Self records only after verified Student link; no other person's records",
     "privileged_role_assignment": "Institution/Branch Administrator assignment requires two distinct authorized Institution Administrators; initiator and approver cannot be target",
-    "unresolved": "Formal institution sign-off, canonical permission IDs, security approval, session/MFA policy, audit/Legal/Privacy approval, and API x-authz mapping remain open"
+    "unresolved": "Formal institution sign-off, canonical permission IDs, security approval, session/MFA policy, audit/Legal/Privacy approval, and API x-authz mapping remain open",
+    "permission_union_within_selected_membership": true,
+    "role_composition": "MULTIPLE_ACTIVE_ROLE_TEMPLATES_PER_ONE_MEMBERSHIP_ONLY_WHEN_THE_EXACT_ROLE_SET_IS_APPROVED",
+    "role_composition_allowlist": "EXACT_VERSIONED_ALLOWLIST; ALL_UNLISTED_ROLE_SETS_DENY; NO_PAIRWISE_OR_TRANSITIVE_INFERENCE",
+    "role_combination_approval": "MULTI_ROLE_SET_REQUIRES_TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMIN_APPROVALS; INITIATOR_AND_APPROVER_CANNOT_BE_TARGET",
+    "role_permission_evaluation": "UNION_ONLY_ACTIVE_APPROVED_ROLE_ASSIGNMENTS_ATTACHED_TO_THE_SINGLE_SELECTED_MEMBERSHIP; EVERY_PERMISSION_STILL_REQUIRES_ITS_OWN_SCOPE_RESOURCE_RELATIONSHIP_AND_HARD_DENY_CHECKS",
+    "role_assignment_provenance": "Each assignment records role template version, Membership, grantor, approver when required, reason, effective time, revocation time and policy version",
+    "role_combination_change": "Adding or revoking a role revalidates the resultant exact role set atomically; no intermediate unapproved combination may become effective",
+    "permission_source_tracking": "Each permission decision retains all active role-assignment sources; removing one role removes only its contribution unless another active role in the same approved set independently supplies the same permission"
   },
   "permissions": [
     {
@@ -1734,5 +1742,69 @@
       "audit_required": false,
       "status": "RESERVED_DISABLED_PILOT"
     }
-  ]
+  ],
+  "role_combinations": {
+    "approval_model": "Versioned exact-set allowlist. Empty approved list means all multi-role combinations remain disabled; single-role templates retain their ordinary assignment path.",
+    "approved_sets": [],
+    "candidate_sets": [
+      {
+        "combination_id": "ROLE-COMB-001",
+        "role_ids": [
+          "ROLE-DOCTOR",
+          "ROLE-SUPERVISOR"
+        ],
+        "scope": "BRANCH",
+        "status": "PROPOSED_NOT_APPROVED",
+        "reason": "Candidate operational combination for a person who is both a Doctor and gate Supervisor in the same Branch.",
+        "required_approvals": [
+          "INSTITUTION_OPERATIONS",
+          "SECURITY"
+        ],
+        "assignment_approval": "TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMINISTRATORS",
+        "target_self_approval_allowed": false,
+        "constraints": [
+          "Doctor permissions remain limited to assigned courses and lectures.",
+          "Supervisor permissions remain limited to the exact Branch gate/verification duties.",
+          "No device credential management, attendance correction, Student admission or Membership lifecycle authority is added.",
+          "Role-specific resource predicates are enforced independently.",
+          "No authority is inferred outside the selected Branch Membership."
+        ]
+      }
+    ],
+    "hard_incompatibilities": [
+      {
+        "role_ids": [
+          "ROLE-PLATFORM-ADMIN-SEPARATE-PRINCIPAL"
+        ],
+        "applies_with": "ANY_TENANT_ROLE",
+        "reason": "Platform principal is a separate security boundary, not a tenant Membership role."
+      },
+      {
+        "role_ids": [
+          "ROLE-INSTITUTION-ADMIN",
+          "ROLE-BRANCH-ADMIN"
+        ],
+        "applies_with": "SAME_MEMBERSHIP",
+        "reason": "Organization and Branch role scopes are not interchangeable; use separately selected Organization/Branch Memberships where properly assigned."
+      },
+      {
+        "role_ids": [
+          "ROLE-STUDENT",
+          "ANY_STAFF_OR_ADMIN_ROLE"
+        ],
+        "applies_with": "SAME_MEMBERSHIP",
+        "reason": "Student and staff/administrator relationships require separate eligibility and conflict-of-interest review; no mixed Student/staff role set is enabled in the pilot baseline."
+      }
+    ],
+    "exact_set_rules": [
+      "The currently active role IDs on a Membership must exactly match one approved set in the active combination-policy version.",
+      "A pairwise-approved subset does not authorize a larger set; no transitive or subset closure is inferred.",
+      "All role assignments in one set must reference the same User and exact Membership.",
+      "The selected Membership's Organization/Branch scope remains the maximum authority ceiling.",
+      "Each role permission retains its own relationship predicate; a Doctor's lecture assignment is not broadened by the Supervisor role.",
+      "Any set containing an unapproved, pending, suspended, expired or revoked role assignment is non-effective for the affected assignment.",
+      "A role's removal triggers immediate recomputation; a permission remains only if another active role in the same approved exact set independently grants it.",
+      "Multiple roles across different Memberships are never unioned."
+    ]
+  }
 }
