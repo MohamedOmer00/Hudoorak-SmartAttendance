@@ -144,3 +144,6 @@ Identity Contract and Foundation workflow run #42 completed successfully on the 
 - OpenAPI project invariant checks and OpenAPI 3.1 validation passed.
 
 Only the catalog definition and its structural integrity were executed. The 44 functional tenant-context contracts remain `SPECIFIED_NOT_EXECUTED`; the PostgreSQL, API, concurrency, GUC-threat and frontend behavior has not been validated by this run.
+
+
+The current branch head `9eb180056bf535284085084157d20e913dd34e39` passed Identity Contract and Foundation workflow run #46. The workflow executed 38 existing identity foundation tests and all 8 catalog-integrity tests successfully. Functional TCTX-001..044 remain specification-only and were not executed.
