@@ -6,10 +6,12 @@ on:
       - main
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-audit-hold-scope
+      - feature/hudoorak-tenant-isolation-probes
   pull_request:
     branches:
       - main
       - feature/hudoorak-identity-test-scaffolding
+      - feature/hudoorak-audit-hold-scope
 
 permissions:
   contents: read
@@ -34,6 +36,9 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
       HUDOORAK_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
+      HUDOORAK_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
+      HUDOORAK_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:ci_test_app_password@localhost:5432/hudoorak_test
+      HUDOORAK_TENANT_TEST_ALLOWED_DATABASES: hudoorak_test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,7 +63,9 @@ jobs:
           with psycopg.connect(admin_dsn, autocommit=True) as connection:
               connection.execute("CREATE ROLE hudoorak_owner NOLOGIN")
               connection.execute("CREATE ROLE hudoorak_runtime NOLOGIN")
-              connection.execute("CREATE ROLE hudoorak_app LOGIN")
+              connection.execute(
+                  "CREATE ROLE hudoorak_app LOGIN PASSWORD 'ci_test_app_password'"
+              )
               connection.execute("CREATE ROLE hudoorak_worker LOGIN")
               connection.execute("CREATE ROLE hudoorak_readonly LOGIN")
               connection.execute("GRANT hudoorak_runtime TO hudoorak_app")
