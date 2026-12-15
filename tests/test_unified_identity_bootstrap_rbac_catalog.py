@@ -72,6 +72,7 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
             "test_user_credential_version_change_invalidates_existing_session",
             "test_bootstrap_security_definer_owner_search_path_and_execute_grants",
             "test_roleassignment_insert_and_event_are_rolled_back_with_request_transaction",
+            "test_session_revocation_serializes_after_inflight_bootstrap",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, tests)
