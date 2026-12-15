@@ -627,6 +627,10 @@ class FakeUnitOfWork:
         self._tenant_subject = subject
 
     @property
+    def bound_subject(self) -> AuthorizationSubject | None:
+        return self._tenant_subject
+
+    @property
     def tenant_context(self) -> AuthorizationSubject | None:
         return self._tenant_subject
 
