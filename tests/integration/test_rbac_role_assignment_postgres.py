@@ -474,33 +474,10 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             )
 
     def tearDown(self) -> None:
-        membership_ids = [self.membership_id, *getattr(self, "extra_membership_ids", [])]
-        with self.admin_engine.begin() as connection:
-            for membership_id in membership_ids:
-                connection.execute(
-                    text(
-                        """
-                        DELETE FROM rbac_trial.role_assignment_events
-                        WHERE assignment_id IN (
-                            SELECT assignment_id FROM rbac_trial.role_assignments
-                            WHERE membership_id=:m
-                        )
-                        """
-                    ),
-                    {"m": membership_id},
-                )
-                connection.execute(
-                    text("DELETE FROM rbac_trial.role_assignments WHERE membership_id=:m"),
-                    {"m": membership_id},
-                )
-                connection.execute(
-                    text("DELETE FROM rbac_trial.memberships WHERE membership_id=:m"),
-                    {"m": membership_id},
-                )
-            connection.execute(
-                text("DELETE FROM rbac_trial.users WHERE user_id=:u"),
-                {"u": self.user_id},
-            )
+        # The prototype event journal is deliberately append-only. Per-test
+        # rows are isolated by fresh User/Membership UUIDs and are removed when
+        # the disposable schema is dropped in tearDownClass.
+        return None
 
     def _prelock_membership(self, connection, user_id: str, membership_id: str) -> None:
         connection.execute(
@@ -975,7 +952,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     """
                     SELECT from_state,to_state,actor_user_id,reason_code
                     FROM rbac_trial.role_assignment_events
-                    WHERE assignment_id=:a ORDER BY occurred_at,event_id
+                    WHERE assignment_id=:a ORDER BY event_seq
                     """
                 ),
                 {"a":assignment_id},
