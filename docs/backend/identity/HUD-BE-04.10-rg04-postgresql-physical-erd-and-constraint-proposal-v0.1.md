@@ -627,3 +627,37 @@ The physical data model must now be reviewed together with:
 - `docs/security/HUD-SEC-01-rbac-permission-catalogue-and-role-mapping-draft-v0.1.md` — candidate role/permission domains and non-effective role-family matrix.
 
 These documents do not change the identity-owned table inventory or authorize security tables. RoleAssignment, permission definitions, sessions, credentials and invitations remain separately gated. AUTH-OPEN-12 must be approved before any permission catalogue, role template, assignment, delegation, RLS policy or effective grant is created.
+
+
+
+## 17. Physical-model reconciliation after logical identity baseline — 2026-12-15
+
+This addendum reconciles this earlier ERD proposal with the owner-accepted logical User / Session / Membership baseline in HUD-BE-04.41 and the subsequent physical/security review HUD-BE-04.42. The reconciliation is still design-only; no DDL or ORM is authorized.
+
+### 17.1 Membership scope and persisted vocabulary
+
+- The persisted `scope_type` values are standardized as uppercase `ORGANIZATION` and `BRANCH`, matching the existing domain `ScopeKind` enum values. This supersedes the lowercase literal examples in Section 5.3.
+- Candidate `membership_state` values are lowercase `pending`, `active`, `suspended`, and `ended`. The final lifecycle vocabulary and transitions remain institution/product decisions; do not freeze a CHECK catalogue yet.
+- `ended_at IS NULL` is the technical predicate for a current Membership row. It is independent of state. A suspended or pending but not ended row continues to occupy the current-scope uniqueness slot.
+- The selected engineering default permits one current Organization Membership and multiple current Branch Memberships for the same User/Organization, subject to the two partial unique indexes already listed. A request still selects exactly one Membership and never unions permissions across Memberships. Institution operations must validate this appointment model before DDL is approved.
+- Branch scope must retain the composite FK `(organization_id, branch_id) -> branches(organization_id, id)`; Organization scope requires NULL branch_id. Scope change is a new relationship, not an in-place widening.
+
+### 17.2 Contact verification source of truth
+
+The newer HUD-BE-04.41 design uses `verified_at` and `retired_at` as the single persisted contact-state indicators. Do not add a redundant `verification_state` column to `identity.user_contacts` unless a future challenge/audit design proves a separate state is necessary. A contact is sign-in eligible only when `verified_at IS NOT NULL AND retired_at IS NULL`. The previously owner-approved E.164 phone and case-insensitive email canonicalization and global verified-contact uniqueness direction remain unchanged; AUTH-OPEN-07 remains open for ownership proof, release/recovery and historical collisions.
+
+### 17.3 Session persistence is now separately specified
+
+The original ERD excluded authentication/session tables. HUD-BE-04.41 now contains the candidate `identity.sessions` relation and its Session-to-Membership composite FK, credential-version snapshot, context version, token/CSRF verifiers, expiry and revocation fields. This does not convert sessions into an approved DDL item. Session lifetime, assurance/MFA, cookie/CSRF and revocation freshness decisions remain open.
+
+For the first tenant release, the persisted Session context kind is limited to `NONE` or `TENANT_MEMBERSHIP`. Platform remains a distinct principal path and is not a null-membership fallback; no Platform context value or grant is enabled before AUTH-OPEN-12 design approval.
+
+### 17.4 Pre-tenant access and context-selection contract
+
+HUD-BE-04.42 recommends a tightly scoped private bootstrap-function boundary for resolving Session/User/Membership before tenant RLS context exists. The recommended `SECURITY DEFINER` functions, dedicated NOLOGIN owner, limited column grants, safe search_path, PUBLIC EXECUTE revocation, direct-app tests and session-only dependency split remain subject to Security/Database acceptance. No broad SELECT grant to `hudoorak_app` is implied.
+
+The existing `selectMyMembershipContext` operation must be amended (same existing IF/operationId) to carry and return Context Version/ETag for compare-and-set. Ordinary context selection must not rotate the Session secret or CSRF token; otherwise competing tabs using the same old cookie can fail authentication before the version check and cannot reliably receive the specified 409 conflict. Privilege elevation remains a separate reauthentication/step-up event.
+
+### 17.5 No implementation authorization
+
+This addendum does not approve SQLAlchemy models, Alembic revisions, table/index creation, schema ownership, GRANT/REVOKE, RLS, SECURITY DEFINER functions, live routes or session middleware. Gate B remains open until the physical review and all relevant Security/Institution decisions are accepted and evidenced.
