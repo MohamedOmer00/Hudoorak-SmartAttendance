@@ -6,7 +6,7 @@
   "application_login": "hudoorak_app direct LOGIN",
   "fixture_identity": "separate admin connection for create/drop/fixtures only",
   "production_scope": "No production identity/RBAC schema, DDL, ORM or migration is modified.",
-  "functional_cases_total": 28,
+  "functional_cases_total": 32,
   "cases": [
     {
       "id": "RBAC-PG-001",
@@ -285,6 +285,46 @@
       "given": "The PostgreSQL conformance suite completes.",
       "when": "Teardown runs using the admin connection.",
       "then": "The isolated rbac_trial schema and synthetic fixtures are dropped; no application schema changes remain.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-029",
+      "title": "Direct app login cannot create objects in the prototype schema",
+      "category": "connection_security",
+      "given": "The direct hudoorak_app login has schema USAGE but no schema CREATE.",
+      "when": "It attempts to create a table in rbac_trial.",
+      "then": "PostgreSQL rejects the DDL; schema creation remains a separate admin fixture responsibility.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-030",
+      "title": "Published combination members and approvals cannot be mutated",
+      "category": "immutability",
+      "given": "A role combination and its approval evidence have been published.",
+      "when": "The privileged test fixture attempts to update a member row or approval record.",
+      "then": "The immutability triggers reject both mutations; published combination meaning remains fixed.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-031",
+      "title": "A policy version cannot publish without a published exact combination",
+      "category": "publication",
+      "given": "A draft role policy version has no published RoleCombination.",
+      "when": "The fixture attempts to publish the policy version.",
+      "then": "The publication guard rejects the transaction.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-032",
+      "title": "RoleAssignment event journal rejects update and delete",
+      "category": "audit_evidence",
+      "given": "A committed RoleAssignment transition has append-only event rows.",
+      "when": "The privileged test fixture attempts to update or delete an event row.",
+      "then": "The append-only trigger rejects both operations.",
       "execution_identity": "separate_admin_fixture_setup",
       "status": "SPECIFIED_PENDING_CI"
     }
