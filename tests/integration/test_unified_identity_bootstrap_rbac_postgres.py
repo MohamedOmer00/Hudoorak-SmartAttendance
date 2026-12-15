@@ -667,11 +667,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             )
         self.membership_id = alternative_membership_id
         self.branch_id = alternative_branch_id
-        with self.app_engine.begin() as connection:
-            self._request_and_activate(connection,ROLE["doctor"])
-        with self.assertRaises(IntegrityError):
+        # Organization 1002 is outside the selected trusted Branch (1001/880001).
+        # RLS must reject the first row before business-level combination checks.
+        with self.assertRaises(DBAPIError):
             with self.app_engine.begin() as connection:
-                self._request_and_activate(connection,ROLE["supervisor"])
+                self._request_and_activate(connection,ROLE["doctor"])
 
     def test_unlisted_branch_admin_doctor_set_is_denied(self) -> None:
         with self.app_engine.begin() as connection:
@@ -924,6 +924,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"actor":SEED_USERS["grantor"],"m":self.membership_id},
             )
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             state=connection.execute(
                 text("SELECT assignment_state FROM security_trial.role_assignments WHERE membership_id=:m"),
                 {"m":self.membership_id},
@@ -994,6 +995,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"actor":SEED_USERS["grantor"],"a":assignment_id},
                 )
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             state=connection.execute(
                 text("SELECT assignment_state FROM security_trial.role_assignments WHERE assignment_id=:a"),
                 {"a":assignment_id},
@@ -1056,6 +1058,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"approver":SEED_USERS["approver"],"a":other_assignment},
             )
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             first=connection.execute(
                 text(
                     """
