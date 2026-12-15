@@ -83,6 +83,8 @@ jobs:
               "hudoorak_bootstrap_fn_owner",
               "hudoorak_context_fn_owner",
               "hudoorak_data_owner",
+              "hudoorak_worker",
+              "hudoorak_readonly",
           )
           with psycopg.connect(libpq_url, autocommit=True) as connection:
               identity = connection.execute(
