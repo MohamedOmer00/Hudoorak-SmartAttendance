@@ -34,7 +34,6 @@ EXPECTED_EXECUTION_IDENTITIES = {
     "deterministic_test_fake",
     "authenticated_app_session",
     "hudoorak_app_direct_login",
-    "separate_admin_fixture_setup",
     "browser_playwright",
     "static_check",
 }
