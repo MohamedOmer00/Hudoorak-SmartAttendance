@@ -379,17 +379,17 @@ This PR has not:
 1. PostgreSQL 18, `CREATE FUNCTION`: SECURITY DEFINER executes with the function owner's privileges; secure functions must exclude untrusted schemas from `search_path`, put `pg_temp` last, and revoke default PUBLIC EXECUTE before selectively granting access: https://www.postgresql.org/docs/18/sql-createfunction.html
 2. PostgreSQL 18, Row Security Policies: default-deny when RLS is enabled without an applicable policy; superusers and BYPASSRLS roles bypass RLS; table owners normally bypass unless FORCE ROW LEVEL SECURITY applies; security-definer functions can access data unavailable to callers: https://www.postgresql.org/docs/18/ddl-rowsecurity.html
 3. PostgreSQL 18, CREATE POLICY: USING / WITH CHECK semantics and policy scope: https://www.postgresql.org/docs/18/sql-createpolicy.html
-4. PostgreSQL 18, Binary String Functions: built-in `sha256(bytea)` returns a binary SHA-256 digest: https://www.postgresql.org/docs/18/functions-binarystring.html
+4. PostgreSQL 18, Binary String Functions: built-in `sha256(bytea)` returns a binary SHA-256 digest, so no `pgcrypto` extension is required solely for this Session-secret lookup: https://www.postgresql.org/docs/18/functions-binarystring.html
 5. PostgreSQL 18, Error Reporting and Logging: `log_parameter_max_length = 0` disables bind parameter values in statement logs and `log_parameter_max_length_on_error = 0` disables them in error messages: https://www.postgresql.org/docs/18/runtime-config-logging.html
 6. IETF RFC 9110, HTTP Semantics, Sections 13.1.1 and 13.2.1: failed `If-Match` preconditions use 412 Precondition Failed: https://www.rfc-editor.org/rfc/rfc9110.html
-4. PostgreSQL 18, Binary String Functions: built-in `sha256(bytea)` returns a binary SHA-256 digest; this avoids adding `pgcrypto` solely for Session-secret lookup: https://www.postgresql.org/docs/18/functions-binarystring.html
-4. HUD-BE-04.10 — PostgreSQL Physical ERD and Constraint Proposal.
-5. HUD-BE-04.16 — Membership Scope and Uniqueness Proposal.
-6. HUD-BE-04.19 — Session Lifetime, Renewal and Revocation Proposal.
-7. HUD-BE-04.20 — Cookie, CSRF, Origin and Proxy Trust Proposal.
-8. HUD-BE-04.41 — User, Session and Membership Persistence Contract.
-9. HUD-BE-04.40 — Membership Resolver and FastAPI Request Context Boundary.
-10. HUD-DB-02 — PostgreSQL Roles, RLS and Runtime Boundaries.
+7. IETF RFC 6585, Section 3: 428 Precondition Required indicates that the origin server requires a conditional request: https://www.rfc-editor.org/rfc/rfc6585.html
+8. HUD-BE-04.10 — PostgreSQL Physical ERD and Constraint Proposal.
+9. HUD-BE-04.16 — Membership Scope and Uniqueness Proposal.
+10. HUD-BE-04.19 — Session Lifetime, Renewal and Revocation Proposal.
+11. HUD-BE-04.20 — Cookie, CSRF, Origin and Proxy Trust Proposal.
+12. HUD-BE-04.41 — User, Session and Membership Persistence Contract.
+13. HUD-BE-04.40 — Membership Resolver and FastAPI Request Context Boundary.
+14. HUD-DB-02 — PostgreSQL Roles, RLS and Runtime Boundaries.
 
 ## 12. Review conclusion
 
