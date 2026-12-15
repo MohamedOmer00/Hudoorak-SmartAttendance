@@ -7,6 +7,9 @@ on:
       - feature/hudoorak-identity-sqlalchemy-uow
     paths:
       - "tests/integration/**"
+      - "tests/identity/**"
+      - "backend/modules/identity/domain/**"
+      - "backend/modules/identity/ports/**"
       - "backend/modules/identity/infrastructure/**"
       - ".github/workflows/tenant-context-postgres-mechanics.yml"
       - "docs/backend/identity/HUD-BE-04.38-*.md"
@@ -17,6 +20,9 @@ on:
       - feature/hudoorak-tenant-context-integration-tests
     paths:
       - "tests/integration/**"
+      - "tests/identity/**"
+      - "backend/modules/identity/domain/**"
+      - "backend/modules/identity/ports/**"
       - "backend/modules/identity/infrastructure/**"
       - ".github/workflows/tenant-context-postgres-mechanics.yml"
       - "docs/backend/identity/HUD-BE-04.38-*.md"
@@ -95,12 +101,17 @@ jobs:
                   "GRANT CONNECT ON DATABASE hudoorak_test TO hudoorak_app"
               )
           PY
-      - name: Compile tenant-context PostgreSQL tests
-        run: python -m compileall -q tests/integration
-      - name: Run PostgreSQL transaction-context integration tests as direct app login
+      - name: Compile identity adapter and tests
+        run: python -m compileall -q backend/modules/identity tests/identity tests/integration
+      - name: Run identity foundation and architecture tests
+        run: python -m unittest discover -s tests/identity -p "test_*.py" -t . -v
+      - name: Validate tenant-context executable contract catalog
+        run: python -m unittest discover -s tests -p "test_tenant_context_contract_catalog.py" -v
+      - name: Run PostgreSQL transaction-context mechanics tests as direct app login
         run: >-
-          python -m unittest discover
-          -s tests
-          -p "test_tenant_context_postgres_mechanics.py"
-          -t .
-          -v
+          python -m unittest discover -s tests
+          -p "test_tenant_context_postgres_mechanics.py" -t . -v
+      - name: Run SQLAlchemy identity UnitOfWork integration tests as direct app login
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_identity_sqlalchemy_uow_postgres.py" -t . -v

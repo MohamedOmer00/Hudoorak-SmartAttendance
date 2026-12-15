@@ -177,7 +177,13 @@ class RateLimitPolicyPort(Protocol):
 
 @runtime_checkable
 class UnitOfWorkPort(Protocol):
-    """Transaction abstraction only; repositories are intentionally omitted here."""
+    """Transaction boundary; tenant binding must use the repository Session connection.
+
+    Implementations bind one validated AuthorizationSubject for the active transaction.
+    All repositories participating in that operation must share this UnitOfWork's
+    Session/Connection. Binding is immutable until commit or rollback, and transaction-
+    local context must not survive connection return to the pool.
+    """
 
     def __enter__(self) -> UnitOfWorkPort: ...
 

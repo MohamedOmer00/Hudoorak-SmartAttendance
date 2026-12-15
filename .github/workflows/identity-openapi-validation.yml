@@ -58,6 +58,6 @@ jobs:
       - name: Compile identity module and tests
         run: python -m compileall -q backend/modules/identity tests/identity
       - name: Run identity foundation unit tests
-        run: python -m unittest discover -s tests -p "test_identity_*.py" -t . -v
+        run: python -m unittest discover -s tests/identity -p "test_*.py" -t . -v
       - name: Validate tenant-context executable test contract catalog
         run: python -m unittest discover -s tests -p "test_tenant_context_contract_catalog.py" -v
