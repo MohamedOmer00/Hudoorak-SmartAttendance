@@ -903,8 +903,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 ),
                 {"actor":SEED_USERS["grantor"],"m":self.membership_id},
             )
-        with self.app_engine.connect() as connection:
-            self._bootstrap(connection, bytes.fromhex("a1" * 32))
+        # Suspended target Memberships are intentionally invisible to the app
+        # under the tenant RLS policy; inspect lifecycle side effects as test admin.
+        with self.admin_engine.connect() as connection:
             state=connection.execute(
                 text("SELECT assignment_state FROM security_trial.role_assignments WHERE membership_id=:m"),
                 {"m":self.membership_id},
@@ -965,8 +966,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 ),
                 {"actor":SEED_USERS["grantor"],"m":self.membership_id},
             )
-        with self.app_engine.connect() as connection:
-            self._bootstrap(connection, bytes.fromhex("a1" * 32))
+        # Ended target Memberships are intentionally invisible to the app;
+        # verify the terminal RoleAssignment updates through the isolated test admin.
+        with self.admin_engine.connect() as connection:
             states=connection.execute(
                 text(
                     "SELECT assignment_state FROM security_trial.role_assignments WHERE membership_id=:m"
