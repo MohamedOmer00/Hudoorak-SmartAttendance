@@ -79,6 +79,30 @@ class BootstrapIdentityReconciliationTests(unittest.TestCase):
     def test_bootstrap_fixture_does_not_include_roleassignment_storage(self) -> None:
         self.assertNotIn("CREATE TABLE security_trial.role_assignments", self.bootstrap)
 
+
+    def test_canonical_contract_decision_is_explicit_and_blocks_production(self) -> None:
+        decision = (
+            ROOT.parent / "docs" / "backend" / "identity"
+            / "HUD-BE-04.51-canonical-identity-contract-decision-v0.1.md"
+        )
+        self.assertTrue(decision.exists())
+        content = decision.read_text(encoding="utf-8")
+        for required in (
+            "`scope_type`",
+            "`membership_state`",
+            "`revoked_at`",
+            "`revocation_reason`",
+            "`csrf_token_digest`",
+            "`secret_version`",
+            "`tenant.branches.id`",
+            "Gate B",
+            "production DDL",
+            "allowlist remains empty",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, content)
+        self.assertNotIn("APPROVED FOR PRODUCTION", content)
+
     def test_review_document_keeps_production_implementation_blocked(self) -> None:
         review = (
             ROOT.parent / "docs" / "backend" / "identity"
