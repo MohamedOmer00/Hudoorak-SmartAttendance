@@ -77,9 +77,11 @@ class TenantIsolationPostgreSQLTests(unittest.TestCase):
 
         cls.admin_engine = create_engine(ADMIN_DATABASE_URL, pool_pre_ping=True)
         cls.app_engine = create_engine(APP_DATABASE_URL, pool_pre_ping=True)
-        cls.addClassCleanup(cls._cleanup_fixtures)
-        cls.addClassCleanup(cls.app_engine.dispose)
+        # unittest executes class cleanups in LIFO order: remove fixture rows
+        # before disposing either connection pool.
         cls.addClassCleanup(cls.admin_engine.dispose)
+        cls.addClassCleanup(cls.app_engine.dispose)
+        cls.addClassCleanup(cls._cleanup_fixtures)
 
         cls._verify_database_and_logins()
         cls._create_fixtures()
@@ -329,14 +331,15 @@ class TenantIsolationPostgreSQLTests(unittest.TestCase):
 
     @classmethod
     def _fixture_rows(cls, table: str, column: str, values: list[str]) -> set[str]:
-        if table not in {
-            "public.organizations",
-            "public.branches",
-            "public.students",
-            "audit.audit_events",
-            "public.retention_holds",
-        }:
-            raise ValueError("Unexpected fixture table.")
+        allowed_columns = {
+            "public.organizations": {"code"},
+            "public.branches": {"code"},
+            "public.students": {"student_code"},
+            "audit.audit_events": {"target_id"},
+            "public.retention_holds": {"record_id"},
+        }
+        if table not in allowed_columns or column not in allowed_columns[table]:
+            raise ValueError("Unexpected fixture table or column.")
         placeholders = ", ".join(f":value_{index}" for index in range(len(values)))
         parameters = {f"value_{index}": value for index, value in enumerate(values)}
         with cls.app_engine.connect() as connection:
