@@ -30,6 +30,7 @@
 - INSERT: attendance points, attendance devices, gate event ledger, gate state, manual gate events, and gate corrections.
 - UPDATE: only the credential/status lifecycle columns on attendance devices; only state-transition columns on gate attendance states; only release columns on retention holds.
 - INSERT audit evidence and retention holds through column-level grants. The application cannot supply or update `scope_type`; PostgreSQL defaults it to `BRANCH`.
+- RLS policies on `audit.audit_events` and `public.retention_holds` expose only `BRANCH` rows to `hudoorak_app`; PLATFORM and ORGANIZATION rows remain outside the application role's visibility.
 - No DELETE or TRUNCATE grants. Audit and attendance event ledgers remain append-only for the application role.
 
 ## Explicit exclusions
@@ -44,9 +45,9 @@ The worker, runtime, and readonly roles receive no table grants in this baseline
 
 ## Tenant isolation and release boundary
 
-This role matrix limits database capabilities and prevents the application role from creating PLATFORM or ORGANIZATION audit events and legal holds. It does **not** by itself provide row-level isolation between branches or organizations: PostgreSQL RLS is not enabled by this migration.
+This role matrix limits database capabilities and prevents the application role from creating or reading PLATFORM or ORGANIZATION audit events and legal holds. RLS is enabled only on those two tables, with a `scope_type = 'BRANCH'` policy for `hudoorak_app`.
 
-Until an authenticated tenant context is wired into every application transaction and verified with cross-tenant negative tests, branch/organization filtering remains an application-layer control and production release is not approved by this document alone.
+This is not yet complete tenant isolation: the RLS policy does not bind each request to one organization/branch. Other operational tables still rely on application-layer scope filters. Until an authenticated organization/branch context is wired into every transaction and verified with cross-tenant negative tests, production release is not approved by this document alone.
 
 ## Migration and rollback
 
