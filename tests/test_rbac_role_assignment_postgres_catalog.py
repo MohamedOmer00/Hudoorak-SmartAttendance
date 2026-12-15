@@ -114,6 +114,8 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
         self.assertIn("trg_trial_membership_role_cascade", self.fixture)
         self.assertIn("synthetic assignment event write failure", self.fixture)
         self.assertIn("trg_trial_role_assignment_event", self.fixture)
+        self.assertIn("event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE", self.fixture)
+        self.assertIn("ORDER BY event_seq", self.test_source)
 
     def test_test_module_uses_direct_login_and_admin_only_fixture_operations(self) -> None:
         self.assertIn('EXPECTED_APP_LOGIN = "hudoorak_app"', self.test_source)
