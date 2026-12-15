@@ -973,3 +973,22 @@ Important limits:
 - This evidence improves the audit/retention implementation sub-gate only. It does not close RG-04, approve the physical identity ERD, or close AUTH-OPEN decisions.
 
 The RG-04 gate therefore remains **BLOCKED**, but its PostgreSQL evidence status is no longer “no disposable target available”: the PR #7 database-role/migration/integration checks have passed, while the dedicated Student and security catalog preflight scripts remain to be executed.
+
+
+## 61. Preflight script source review — 2026-12-14
+
+Both prepared PostgreSQL preflight scripts were reviewed directly from the current RG-04 proposal branch:
+
+- `scripts/preflight/rg04_student_tenant_integrity_preflight.sql` (`72ccb3c0b2e9651548f6d06378ff20537da46d52`)
+- `scripts/preflight/pg18_security_acl_rls_preflight.sql` (`ad8ebb12e75a8200a177a23355d29612a5883512`)
+
+Source-review findings:
+
+1. Both scripts set `ON_ERROR_STOP`, begin a REPEATABLE READ READ ONLY transaction, assert `transaction_read_only = on`, require PostgreSQL major version 18, identify the current database/login, and finish with ROLLBACK.
+2. The Student preflight contains only SELECT/catalog inventory statements after the safety guard. It reports missing Organization references, branch assignment distribution, Student/Branch cross-organization mismatches, dangling Branch references, candidate duplicate keys/codes, existing constraints and indexes.
+3. The security preflight contains only catalog reads after the safety guard. It inventories database ownership/ACL, role attributes, role memberships, schema/object ownership and ACLs, RLS flags/policies, default privileges, SECURITY DEFINER function settings/ACLs, role/database search_path and effective schema ACL entries including PUBLIC.
+4. Neither script creates roles, grants privileges, changes schema/data, applies migrations or accesses biometric payloads.
+5. The Student preflight assumes the expected public-schema objects (`alembic_version`, `students`, `organizations`, `branches`) exist. A missing expected object stops execution because ON_ERROR_STOP is enabled; that failure must be recorded rather than worked around by changing the script against a live database.
+6. The security inventory's completeness is limited by the executing login's catalog visibility. Incomplete visibility must be reported; do not grant SUPERUSER/BYPASSRLS to make the script appear complete.
+
+**Source review result: PASS for read-only structure and PostgreSQL 18 guards. Execution status: NOT RUN.** A source review does not prove the SQL executes successfully against the current database. The owner must run each script against the authorized disposable `hudoorak_migration_test` database and preserve its complete output. The production-like `hudoorak_dev` database and any live institutional database remain out of scope.
