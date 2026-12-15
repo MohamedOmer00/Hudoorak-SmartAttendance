@@ -87,8 +87,6 @@ All new tables below belong in the `identity` schema. The exact schema owner and
 | `credential_version` | BIGINT | NOT NULL, default 1, must be positive |
 | `created_at` | TIMESTAMPTZ | NOT NULL, server/database time |
 | `updated_at` | TIMESTAMPTZ | NOT NULL, server/database time |
-| `suspended_at` | TIMESTAMPTZ NULL | Set only by approved account-state transition |
-| `disabled_at` | TIMESTAMPTZ NULL | Set only by approved account-state transition |
 
 **Rules**
 
@@ -96,7 +94,7 @@ All new tables below belong in the `identity` schema. The exact schema owner and
 - No raw password, session secret, recovery secret or MFA secret is stored on this table.
 - `credential_version` is a security epoch. Password change/recovery or another approved global credential reset increments it atomically. A Session whose snapshot differs is invalid.
 - `account_state` is global. SUSPENDED or DISABLED blocks new authentication and invalidates all existing Sessions.
-- The final transition matrix, reactivation authority and account-deletion/retention policy still require Product, Security and Privacy review.
+- The final transition matrix, reactivation authority and account-deletion/retention policy still require Product, Security and Privacy review. State-change timestamps and actor/history belong in the approved audit trail rather than redundant User state columns in the first physical version.
 - User hard-delete is not an ordinary account lifecycle action; preserve audit and domain history according to the approved retention schedule.
 
 Password credential material belongs in a separate authentication-credential relation when AUTH-OPEN-06 is approved. Argon2id is the accepted algorithm family, but parameter values, benchmark results, rehash policy and storage format are not frozen by this document.
@@ -161,7 +159,7 @@ WHERE is_primary = TRUE
 2. BRANCH scope requires `branch_id IS NOT NULL`.
 3. `(organization_id, branch_id)` must reference the existing Branch composite key `(organization_id, id)`; a Branch from another Organization is impossible.
 4. Membership is owned by exactly one User and cannot be transferred by changing `user_id`.
-5. ENDED requires `ended_at IS NOT NULL`; non-ended states require `ended_at IS NULL`.
+5. Candidate lifecycle consistency check: `membership_state = 'ended'` iff `ended_at IS NOT NULL`; do not apply until the final lifecycle vocabulary is approved.
 6. PENDING and SUSPENDED memberships do not authorize protected tenant actions.
 7. A suspended-but-not-ended relationship remains current for uniqueness purposes.
 8. A change from Branch scope to Organization scope is a separate relationship; it is never an in-place scope widening.
@@ -247,7 +245,10 @@ Additional checks:
 - `revoked_at IS NULL` iff `revocation_reason IS NULL` (the final reason-code catalogue remains open);
 - `credential_version > 0`;
 - `issued_at < absolute_expires_at`;
+- `issued_at <= last_activity_at < idle_expires_at`;
 - `idle_expires_at <= absolute_expires_at`;
+- `last_secret_rotated_at >= issued_at`;
+- `last_reauthenticated_at IS NULL OR last_reauthenticated_at >= issued_at`;
 - a revoked Session has `revoked_at` and an approved reason code;
 - a digest is unique and cannot be reused by another Session.
 
