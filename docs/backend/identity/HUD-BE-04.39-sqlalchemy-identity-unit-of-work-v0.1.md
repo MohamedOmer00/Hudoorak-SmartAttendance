@@ -4,7 +4,7 @@
 |---|---|
 | Version | 0.1 |
 | Date | 2026-12-15 |
-| Status | IMPLEMENTED; AWAITING CI AND LOCAL WINDOWS VERIFICATION |
+| Status | IMPLEMENTED; CI PASSED; LOCAL WINDOWS VERIFICATION PENDING |
 | Parent | HUD-BE-04.38 |
 | Scope | SQLAlchemy Session/transaction lifecycle and PostgreSQL transaction-local identity context |
 
@@ -73,3 +73,19 @@ The next application-integration gate must add a trusted Membership resolver and
 ## 6. Verification status
 
 CI and local Windows verification are pending at initial implementation. Do not close HUD-BE-04.39 until both have passed. The low-level mechanics suite from HUD-BE-04.38 remains independently verified.
+
+
+## 7. CI verification evidence
+
+Latest implementation branch head `ae744b93285a7c8d645fc31db36c766b1ee1a8f2` passed Tenant Context PostgreSQL Mechanics workflow run #20 on PostgreSQL 18.7 with a direct non-privileged `hudoorak_app` LOGIN.
+
+All workflow steps passed:
+- Python compilation for identity adapter and tests;
+- 50 identity foundation and architecture tests;
+- 8 tenant-context contract-catalog integrity tests;
+- 6 PostgreSQL transaction-context mechanics tests;
+- 9 SQLAlchemy Identity UnitOfWork PostgreSQL integration tests.
+
+The nine UnitOfWork tests passed without skips or failures. They exercised selected-Membership revalidation, same backend connection for Session and context binding, explicit scope mapping, immutable one-time binding, commit/rollback cleanup on pooled connection reuse, explicit rollback, and concurrent tenant contexts.
+
+This is CI verification only. The project owner's local Windows run against `hudoorak_migration_test` remains required before this increment can be closed.
