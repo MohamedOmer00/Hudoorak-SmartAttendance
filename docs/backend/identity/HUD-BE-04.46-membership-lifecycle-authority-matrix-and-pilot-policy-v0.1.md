@@ -4,10 +4,10 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Identity Authorization |
-| Version | 0.2 |
+| Version | 0.3 |
 | Status | ENGINEERING BASELINE PROPOSED FOR PILOT; INSTITUTIONAL AUTHORITY CONFIRMATION REQUIRED BEFORE ENABLING GRANTS |
 | Parent review | HUD-BE-04.45 — Gate B Consolidated Physical Schema and Bootstrap Security Review |
-| Related accepted design | HUD-03.1, HUD-03.7, HUD-03.17, HUD-03.18, HUD-BE-04.34 through 04.44; HUD-SEC-02 v0.1 (draft permission catalogue reference) |
+| Related accepted design | HUD-03.1, HUD-03.7, HUD-03.17, HUD-03.18, HUD-BE-04.34 through 04.44; HUD-SEC-02 v0.2 (draft permission catalogue reference) |
 | Scope | Who may issue, activate, suspend, reactivate and end Organization/Branch Memberships |
 | Explicit exclusions | No final permission IDs/catalogue, role grants, API/route/OpenAPI changes, ORM, migration, DDL, database, GRANT/REVOKE, RLS, Figma edit or runtime authorization change |
 
@@ -419,3 +419,22 @@ HUD-SEC-02 preserves the boundaries established here:
 - All state changes remain subject to exact selected Membership, reason, audit, transactional Session revocation and institutional approval.
 
 The proposed one-active-role-template-per-Membership rule, no role stacking, no direct grants and no delegation are additional pilot policy proposals in HUD-SEC-02; they are not retroactive changes to the Membership lifecycle semantics. AUTH-OPEN-12 and Gate B approval remain open. No permission was enabled by this update.
+
+
+## 15. Owner decision — multiple roles per Membership (2026-12-15)
+
+The project owner accepted the **multiple active roles per single Membership** model.
+
+This updates the earlier conservative one-role-per-Membership proposal. The accepted model permits multiple RoleAssignments only when:
+- all assignments reference the same User and exact Membership;
+- the complete resulting role-ID set exactly matches an approved, versioned combination allowlist;
+- the combination has received institution operations and security approval;
+- multi-role assignment has two distinct authorized Institution Administrator approvals, neither being the target;
+- each role's permission scope and resource relationship remain independently enforced;
+- permission union occurs only among active role assignments on the one selected Membership, never across other Memberships;
+- each permission decision retains assignment-level provenance so revocation is attributable and precise;
+- unlisted, incompatible, pending, revoked, expired or Draft combinations fail closed.
+
+The current allowlist of approved combinations is empty. Doctor + Supervisor is recorded as the first candidate for institutional review, not as a permitted or operational role combination. Platform/tenant composition, Institution Admin/Branch Admin composition on one Membership, and Student/staff composition on one Membership remain prohibited under the pilot baseline.
+
+This decision approves the composition architecture, not canonical permission IDs, specific office-holder authority or runtime grants. AUTH-OPEN-12 and Gate B GB-13 remain open. No ORM, database schema, migration, API, grant, RLS or runtime policy was changed.
