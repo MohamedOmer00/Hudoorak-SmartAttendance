@@ -15,6 +15,7 @@ CATALOG_PATH = ROOT.parent / "docs" / "security" / "hudoorak-permission-catalogu
 CONTRACT_PATH = ROOT / "contracts" / "rbac_permission_catalog_contracts.json"
 
 EXPECTED_PERMISSION_COUNT = 85
+EXPECTED_CONTRACT_CASE_COUNT = 60
 EXPECTED_TENANT_ROLES = {
     "ROLE-INSTITUTION-ADMIN",
     "ROLE-BRANCH-ADMIN",
@@ -53,6 +54,16 @@ REQUIRED_SECURITY_CASES = {
     "RBAC-C046",  # direct app cannot read protected identity
     "RBAC-C047",  # direct app cannot assume privileged function-owner role
     "RBAC-C049",  # frontend hiding is not authorization
+    "RBAC-C051",  # exact approved role set
+    "RBAC-C052",  # same Membership permission union only
+    "RBAC-C053",  # no transitive composition
+    "RBAC-C054",  # two-person composition approval
+    "RBAC-C055",  # Student/staff incompatibility
+    "RBAC-C056",  # Platform separation
+    "RBAC-C057",  # provenance-aware role revocation
+    "RBAC-C058",  # concurrency of role additions
+    "RBAC-C059",  # no duplicate assignment
+    "RBAC-C060",  # role provenance
 }
 
 
@@ -93,7 +104,7 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
 
     def test_catalogue_is_explicitly_draft_and_non_operational(self) -> None:
         self.assertEqual(self.catalog.get("catalog_id"), "HUD-SEC-02")
-        self.assertEqual(self.catalog.get("version"), "0.1")
+        self.assertEqual(self.catalog.get("version"), "0.2")
         self.assertFalse(self.catalog.get("canonical"))
         self.assertEqual(self.catalog.get("effective_grants_activated"), 0)
         self.assertEqual(
@@ -136,7 +147,9 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
         policy = self.catalog["policy"]
         self.assertEqual(policy["default_decision"], "DENY")
         self.assertFalse(policy["permission_union_across_memberships"])
-        self.assertFalse(policy["role_stacking_per_membership"])
+        self.assertTrue(policy["role_stacking_per_membership"])
+        self.assertTrue(policy["permission_union_within_selected_membership"])
+        self.assertFalse(policy["permission_union_across_memberships"])
         self.assertFalse(policy["direct_user_permission_grants_in_pilot"])
         self.assertFalse(policy["delegation_enabled_in_pilot"])
         self.assertFalse(policy["all_permissions_delegable"])
@@ -153,15 +166,50 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
             "SEPARATE_PLATFORM_PRINCIPAL_NOT_A_TENANT_MEMBERSHIP",
         )
 
-    def test_role_references_exist_and_templates_do_not_stack(self) -> None:
+    def test_role_references_exist_and_each_role_assignment_is_valid(self) -> None:
         for role in self.roles:
             with self.subTest(role=role["role_id"]):
                 refs = role["permissions"]
                 self.assertEqual(len(refs), len(set(refs)))
                 self.assertTrue(set(refs).issubset(self.by_permission_id))
+
+    def test_multi_role_composition_requires_an_exact_approved_set(self) -> None:
+        policy = self.catalog["policy"]
+        combos = self.catalog["role_combinations"]
+        self.assertTrue(policy["role_stacking_per_membership"])
+        self.assertIsNone(policy["max_active_role_templates_per_membership"])
+        self.assertIn("EXACT_VERSIONED_ALLOWLIST", policy["role_composition_allowlist"])
+        self.assertEqual(combos["approved_sets"], [])
+        self.assertEqual(len(combos["candidate_sets"]), 1)
+        candidate = combos["candidate_sets"][0]
         self.assertEqual(
-            self.catalog["policy"]["max_active_role_templates_per_membership"], 1
+            set(candidate["role_ids"]), {"ROLE-DOCTOR", "ROLE-SUPERVISOR"}
         )
+        self.assertEqual(candidate["status"], "PROPOSED_NOT_APPROVED")
+
+    def test_multi_role_permission_union_is_only_within_selected_membership(self) -> None:
+        policy = self.catalog["policy"]
+        self.assertTrue(policy["permission_union_within_selected_membership"])
+        self.assertFalse(policy["permission_union_across_memberships"])
+        self.assertIn("EXACTLY_ONE_SERVER_RESOLVED_ACTIVE_MEMBERSHIP", policy["selected_membership_context"])
+
+    def test_role_composition_has_hard_incompatibilities(self) -> None:
+        combos = self.catalog["role_combinations"]
+        hard_pairs = [set(item["role_ids"]) for item in combos["hard_incompatibilities"]]
+        self.assertIn({"ROLE-INSTITUTION-ADMIN", "ROLE-BRANCH-ADMIN"}, hard_pairs)
+        self.assertTrue(any("ROLE-STUDENT" in pair for pair in hard_pairs))
+        self.assertTrue(any("ROLE-PLATFORM-ADMIN-SEPARATE-PRINCIPAL" in pair for pair in hard_pairs))
+
+    def test_role_assignment_provenance_is_explicit(self) -> None:
+        fields = self.catalog["policy"]["role_assignment_audit_fields"]
+        required = {
+            "user_id", "membership_id", "role_template_id",
+            "role_template_version", "grantor_user_id", "approver_user_id",
+            "reason_code", "authorization_policy_version",
+        }
+        self.assertTrue(required.issubset(fields))
+        self.assertIn("TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMINISTRATORS",
+                      self.catalog["role_combinations"]["candidate_sets"][0]["assignment_approval"])
 
     def test_branch_admin_has_no_organization_or_privileged_role_authority(self) -> None:
         keys = {
@@ -269,11 +317,11 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
             self.contracts.get("status"),
             "SPECIFICATION_ONLY_FUNCTIONAL_TESTS_NOT_EXECUTED",
         )
-        self.assertEqual(len(self.cases), 50)
+        self.assertEqual(len(self.cases), EXPECTED_CONTRACT_CASE_COUNT)
         ids = [case.get("id") for case in self.cases]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(
-            ids, [f"RBAC-C{number:03d}" for number in range(1, 51)]
+            ids, [f"RBAC-C{number:03d}" for number in range(1, EXPECTED_CONTRACT_CASE_COUNT + 1)]
         )
         required = {
             "id", "title", "layer", "given", "when", "then",
