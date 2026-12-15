@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, Integer, String, Text, func, text,
+    Index, Integer, String, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,6 +28,19 @@ class RetentionHold(Base):
             name="ck_retention_holds_record_type",
         ),
         CheckConstraint(
+            "("
+            "scope_type = 'BRANCH' AND organization_id IS NOT NULL AND branch_id IS NOT NULL "
+            "AND record_type IN ('GATE_EVENT', 'GATE_MANUAL_EVENT', 'GATE_CORRECTION', 'AUDIT_EVENT')"
+            ") OR ("
+            "scope_type = 'ORGANIZATION' AND organization_id IS NOT NULL AND branch_id IS NULL "
+            "AND record_type = 'AUDIT_EVENT'"
+            ") OR ("
+            "scope_type = 'PLATFORM' AND organization_id IS NULL AND branch_id IS NULL "
+            "AND record_type = 'AUDIT_EVENT'"
+            ")",
+            name="ck_retention_holds_scope_consistency",
+        ),
+        CheckConstraint(
             "length(reason) BETWEEN 1 AND 500",
             name="ck_retention_holds_reason_length",
         ),
@@ -37,24 +50,37 @@ class RetentionHold(Base):
             name="ck_retention_holds_release_state",
         ),
         Index(
-            "uq_retention_holds_one_active_target",
+            "uq_retention_holds_branch_active_target",
             "organization_id", "branch_id", "record_type", "record_id",
             unique=True,
-            postgresql_where=text("released_at IS NULL"),
+            postgresql_where=text("released_at IS NULL AND scope_type = 'BRANCH'"),
+        ),
+        Index(
+            "uq_retention_holds_organization_active_target",
+            "organization_id", "record_type", "record_id",
+            unique=True,
+            postgresql_where=text("released_at IS NULL AND scope_type = 'ORGANIZATION'"),
+        ),
+        Index(
+            "uq_retention_holds_platform_active_target",
+            "record_type", "record_id",
+            unique=True,
+            postgresql_where=text("released_at IS NULL AND scope_type = 'PLATFORM'"),
         ),
         Index(
             "ix_retention_holds_scope_created",
-            "organization_id", "branch_id", "placed_at",
+            "scope_type", "organization_id", "branch_id", "placed_at",
         ),
     )
 
     hold_id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid4())
     )
-    organization_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False
+    scope_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    organization_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True
     )
-    branch_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    branch_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     record_type: Mapped[str] = mapped_column(String(32), nullable=False)
     record_id: Mapped[str] = mapped_column(String(128), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
