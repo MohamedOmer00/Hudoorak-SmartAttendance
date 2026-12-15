@@ -173,6 +173,19 @@ class MfaOutcome:
 
 
 @dataclass(frozen=True, slots=True)
+class SessionCredential:
+    """Opaque HTTP session secret; never expose it through repr/logging."""
+
+    value: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.value, str) or not self.value.strip():
+            raise ValueError("Session credential must be a non-empty string.")
+        if self.value != self.value.strip():
+            raise ValueError("Session credential must not contain surrounding whitespace.")
+
+
+@dataclass(frozen=True, slots=True)
 class SessionDescriptor:
     session_id: OpaqueReference
     user_id: OpaqueReference
