@@ -24,6 +24,7 @@ from backend.modules.identity.domain.value_objects import (
     RegistrationDecision,
     RegistrationSubmission,
     ResourceScope,
+    SessionCredential,
     SessionDescriptor,
     SessionPrincipal,
     SessionSummary,
@@ -42,6 +43,15 @@ class IdentityContextPort(Protocol):
 
 @runtime_checkable
 class MembershipContextPort(Protocol):
+    """Authoritative Membership read boundary.
+
+    resolve_active must reload current persistence state on every protected request;
+    enforce Membership ownership by the supplied authenticated User; reject suspended
+    or ended memberships; verify the parent Organization is usable; and for Branch
+    scope verify that the persisted Branch belongs to the same Organization. It must
+    return the exact selected Membership only, never aggregate other memberships.
+    """
+
     def list_for_user(self, user_id: str) -> Sequence[MembershipSummary]: ...
 
     def resolve_active(
@@ -99,6 +109,23 @@ class MfaVerifierPort(Protocol):
     def verify(
         self, challenge_id: str, proof: str, user_id: str, purpose: str
     ) -> MfaOutcome: ...
+
+
+@runtime_checkable
+class SessionAuthenticatorPort(Protocol):
+    """Authenticate an opaque HTTP credential against authoritative server-side state.
+
+    Implementations must validate the credential verifier, active/revoked/expired
+    Session state, account eligibility and the current selected Membership reference.
+    They must return a fresh SessionDescriptor loaded from trusted persistence,
+    including its current context_version, or None for an invalid credential. They
+    must not derive User, Session or Membership identity from client claims.
+    The FastAPI composition layer creates this adapter inside the request UnitOfWork.
+    """
+
+    def authenticate(
+        self, credential: SessionCredential
+    ) -> SessionDescriptor | None: ...
 
 
 @runtime_checkable
