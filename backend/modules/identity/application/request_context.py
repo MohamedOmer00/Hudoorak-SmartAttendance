@@ -12,6 +12,7 @@ from backend.modules.identity.domain.value_objects import (
     AuthorizationSubject,
     SessionCredential,
     SessionDescriptor,
+    ScopeKind,
     SessionPrincipal,
     UserPrincipal,
 )
@@ -55,6 +56,9 @@ def resolve_request_authorization_subject(
     )
     if not isinstance(membership, ActiveMembershipContext):
         raise Forbidden("The selected Membership context is invalid.")
+    if membership.scope.kind not in (ScopeKind.ORGANIZATION, ScopeKind.BRANCH):
+        # Platform authority is a separate principal path, never a Membership scope.
+        raise Forbidden("Platform scope cannot be established through a Membership.")
 
     try:
         return AuthorizationSubject(
