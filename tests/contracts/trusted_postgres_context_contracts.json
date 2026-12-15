@@ -103,8 +103,50 @@
       "test_method": "application_cannot_insert_or_mutate_private_context_rows",
       "assertion": "The app cannot directly create or mutate capability records.",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-017",
+      "test_method": "none_and_platform_sessions_cannot_enter_tenant_scope",
+      "assertion": "NONE and PLATFORM sessions are rejected by the tenant bootstrap resolver.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-018",
+      "test_method": "function_owners_are_nonlogin_nonprivileged_and_do_not_own_tables",
+      "assertion": "Both SECURITY DEFINER owners are NOLOGIN, non-privileged, non-member roles and not table owners.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-019",
+      "test_method": "function_owner_privileges_are_column_limited_and_write_minimal",
+      "assertion": "Bootstrap owner privileges are column-limited and restricted to context-row insertion; context reader is read-only.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-020",
+      "test_method": "security_definer_functions_are_owned_and_search_path_hardened",
+      "assertion": "Both SECURITY DEFINER functions have their dedicated owner and fixed safe search_path with no dynamic SQL.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-021",
+      "test_method": "application_worker_and_readonly_roles_have_only_approved_function_execute",
+      "assertion": "Only hudoorak_app can execute the bootstrap/context functions; worker/readonly roles cannot.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-022",
+      "test_method": "session_digest_is_unique_and_bootstrap_returns_at_most_one_row",
+      "assertion": "Session digest has a unique constraint and valid digest resolves at most one row.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+    },
+    {
+      "id": "TCAP-PG-023",
+      "test_method": "membership_suspension_serializes_after_an_inflight_bootstrap",
+      "assertion": "Membership suspension follows the same User→Membership→Session lock convention and blocks until the request transaction ends.",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     }
   ],
-  "workflow_run": 49583584897,
-  "workflow_job": 152681344412
+  "workflow_run": 49585541254,
+  "workflow_job": 152688381160
 }
