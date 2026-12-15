@@ -2,6 +2,10 @@
 
 This service does not purge records. Automatic retention scheduling is deliberately
 disabled until approved legal/privacy retention periods are configured.
+
+The current application operation is branch-scoped. Organization/platform holds are
+represented by the persistence model but remain unavailable until their authorization
+and target-resolution contracts are approved and implemented.
 """
 from __future__ import annotations
 
@@ -51,13 +55,14 @@ def _record_exists(
         raise ValidationError("The selected record type cannot be placed on hold.")
     model, id_field = model_info
     identifier = getattr(model, id_field)
-    row = session.scalar(
-        select(model).where(
-            identifier == record_id,
-            model.organization_id == organization_id,
-            model.branch_id == branch_id,
-        )
+    query = select(model).where(
+        identifier == record_id,
+        model.organization_id == organization_id,
+        model.branch_id == branch_id,
     )
+    if model is AuditEvent:
+        query = query.where(AuditEvent.scope_type == "BRANCH")
+    row = session.scalar(query)
     return row is not None
 
 
@@ -87,6 +92,7 @@ def place_retention_hold(
 
         existing = session.scalar(
             select(RetentionHold).where(
+                RetentionHold.scope_type == "BRANCH",
                 RetentionHold.organization_id == organization_id,
                 RetentionHold.branch_id == branch_id,
                 RetentionHold.record_type == record_type,
@@ -98,6 +104,7 @@ def place_retention_hold(
             raise ConflictError("An active legal hold already exists for this record.")
 
         hold = RetentionHold(
+            scope_type="BRANCH",
             organization_id=organization_id,
             branch_id=branch_id,
             record_type=record_type,
@@ -109,6 +116,7 @@ def place_retention_hold(
         session.flush()
         session.add(
             AuditEvent(
+                scope_type="BRANCH",
                 organization_id=organization_id,
                 branch_id=branch_id,
                 actor_type="USER",
@@ -142,6 +150,7 @@ def release_retention_hold(
             select(RetentionHold)
             .where(
                 RetentionHold.hold_id == hold_id,
+                RetentionHold.scope_type == "BRANCH",
                 RetentionHold.organization_id == organization_id,
                 RetentionHold.branch_id == branch_id,
             )
@@ -159,6 +168,7 @@ def release_retention_hold(
         session.flush()
         session.add(
             AuditEvent(
+                scope_type="BRANCH",
                 organization_id=organization_id,
                 branch_id=branch_id,
                 actor_type="USER",
