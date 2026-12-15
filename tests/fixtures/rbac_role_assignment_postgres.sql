@@ -67,7 +67,7 @@ CREATE TABLE rbac_trial.role_template_permissions (
 CREATE OR REPLACE FUNCTION rbac_trial.reject_published_role_template_mapping_change()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
     v_role_template_id UUID;
     v_permission_id TEXT;
@@ -108,7 +108,7 @@ BEGIN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER trg_trial_role_template_permissions_immutable
 BEFORE INSERT OR UPDATE OR DELETE ON rbac_trial.role_template_permissions
