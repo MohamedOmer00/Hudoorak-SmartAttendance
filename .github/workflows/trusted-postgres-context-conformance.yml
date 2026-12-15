@@ -1,0 +1,121 @@
+name: Trusted PostgreSQL Context Conformance
+
+on:
+  push:
+    branches:
+      - feature/hudoorak-bootstrap-trusted-context-review
+    paths:
+      - "tests/fixtures/trusted_postgres_context.sql"
+      - "tests/integration/test_trusted_postgres_context.py"
+      - "tests/contracts/trusted_postgres_context_contracts.json"
+      - "tests/test_trusted_postgres_context_catalog.py"
+      - ".github/workflows/trusted-postgres-context-conformance.yml"
+      - "docs/backend/identity/HUD-BE-04.48-*.md"
+  pull_request:
+    branches:
+      - feature/hudoorak-role-assignment-pg-design
+    paths:
+      - "tests/fixtures/trusted_postgres_context.sql"
+      - "tests/integration/test_trusted_postgres_context.py"
+      - "tests/contracts/trusted_postgres_context_contracts.json"
+      - "tests/test_trusted_postgres_context_catalog.py"
+      - ".github/workflows/trusted-postgres-context-conformance.yml"
+      - "docs/backend/identity/HUD-BE-04.48-*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trusted-postgres-context-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trusted-postgres-context:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hudoorak_trusted_context_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudoorak_trusted_context_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HUDOORAK_TRUSTED_CONTEXT_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hudoorak_trusted_context_test
+      HUDOORAK_TRUSTED_CONTEXT_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_context_ci_only_password@127.0.0.1:5432/hudoorak_trusted_context_test
+      HUDOORAK_TRUSTED_CONTEXT_TEST_APP_PASSWORD: hudoorak_context_ci_only_password
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install PostgreSQL test dependencies
+        run: >-
+          python -m pip install
+          "SQLAlchemy>=2.0,<3"
+          "psycopg[binary]>=3.2,<4"
+
+      - name: Provision isolated roles and direct hudoorak_app login
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          from psycopg import sql
+
+          admin_url = os.environ["HUDOORAK_TRUSTED_CONTEXT_TEST_ADMIN_DATABASE_URL"]
+          app_password = os.environ["HUDOORAK_TRUSTED_CONTEXT_TEST_APP_PASSWORD"]
+          libpq_url = admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+          roles = (
+              "hudoorak_app",
+              "hudoorak_identity_owner",
+              "hudoorak_tenant_owner",
+              "hudoorak_context_owner",
+              "hudoorak_bootstrap_fn_owner",
+              "hudoorak_context_fn_owner",
+              "hudoorak_data_owner",
+          )
+          with psycopg.connect(libpq_url, autocommit=True) as connection:
+              identity = connection.execute(
+                  "SELECT current_user, current_database()"
+              ).fetchone()
+              if identity != ("postgres", "hudoorak_trusted_context_test"):
+                  raise SystemExit("Refusing role provisioning outside disposable CI database.")
+
+              for role in roles:
+                  connection.execute(
+                      sql.SQL("CREATE ROLE {}").format(sql.Identifier(role))
+                      + sql.SQL(" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                                "NOREPLICATION NOBYPASSRLS")
+                  )
+
+              connection.execute(
+                  sql.SQL(
+                      "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                      "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
+                  ).format(sql.Identifier("hudoorak_app"), sql.Literal(app_password))
+              )
+              connection.execute(
+                  "GRANT CONNECT ON DATABASE hudoorak_trusted_context_test TO hudoorak_app"
+              )
+          PY
+
+      - name: Validate trusted-context contract catalogue
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_trusted_postgres_context_catalog.py" -t . -v
+
+      - name: Run adversarial tests through direct hudoorak_app LOGIN
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_trusted_postgres_context.py" -t . -v
