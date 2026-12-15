@@ -65,3 +65,16 @@ Never place a password directly in a committed file or command history. Clear th
 ## 6. Next integration gate
 
 Only after these low-level mechanics tests pass should the project implement and test the actual SQLAlchemy UnitOfWork context binder and trusted Membership bootstrap/resolver. Those tests must use the production adapter, a direct app login, and a disposable database. API integration remains blocked until the Session/Membership/Authorization use cases and their approved HTTP contracts exist. No RLS or GRANT change is authorized by this test slice.
+
+
+## 7. Initial CI execution evidence
+
+The dedicated workflow passed on PostgreSQL 18.7 using a direct, non-privileged hudoorak_app LOGIN:
+- push run #5 passed;
+- pull-request run #6 passed;
+- all six mechanics integration tests passed with no skips;
+- the test role was confirmed non-superuser, non-createdb, non-createrole, non-replication and NOBYPASSRLS;
+- transaction commit, rollback, savepoint rollback and concurrent pool separation checks passed;
+- the arbitrary custom-GUC test passed as a documented residual-risk demonstration, not as tenant isolation.
+
+The corresponding workflow is Tenant Context PostgreSQL Mechanics. This proves the tested PostgreSQL 18.7/SQLAlchemy mechanics in CI only. The local Windows run remains pending. It does not prove a Hudoorak application UnitOfWork, Membership resolver, API authorization or RLS isolation.
