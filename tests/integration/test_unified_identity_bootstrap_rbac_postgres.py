@@ -2028,10 +2028,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 WHERE (n.nspname,c.relname) IN (
                     ('identity','users'),('identity','memberships'),('identity','sessions'),
                     ('tenant','organizations'),('tenant','branches'),
-                    ('private_auth','request_contexts'),('app_data','attendance_records')
+                    ('private_auth','request_contexts'),('app_data','attendance_records'),
+                    ('security_trial','role_assignments')
                 )
             """).fetchall()
-            self.assertEqual(len(rows),7)
+            self.assertEqual(len(rows),8)
             self.assertTrue(all(row[2] and row[3] for row in rows))
 
 
@@ -2102,6 +2103,33 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 FROM pg_roles WHERE rolname='hudoorak_bootstrap_fn_owner'
             """).fetchone()
             self.assertEqual(tuple(role),(False,False,False,False,False,False))
+
+            rls_helper=admin.execute("""
+                SELECT p.prosecdef,pg_get_userbyid(p.proowner),p.proconfig,
+                       has_function_privilege(
+                           'hudoorak_app',
+                           'private_auth.role_assignment_target_in_current_branch(uuid,uuid)',
+                           'EXECUTE'
+                       ),
+                       EXISTS (
+                           SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+                           WHERE a.grantee=0 AND a.privilege_type='EXECUTE'
+                       )
+                FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='private_auth'
+                  AND p.proname='role_assignment_target_in_current_branch'
+            """).fetchone()
+            self.assertIsNotNone(rls_helper)
+            self.assertTrue(rls_helper[0])
+            self.assertEqual(rls_helper[1],"hudoorak_context_fn_owner")
+            self.assertIn("search_path=pg_catalog, pg_temp",rls_helper[2])
+            self.assertTrue(rls_helper[3])
+            self.assertFalse(rls_helper[4])
+            context_role=admin.execute("""
+                SELECT rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls
+                FROM pg_roles WHERE rolname='hudoorak_context_fn_owner'
+            """).fetchone()
+            self.assertEqual(tuple(context_role),(False,False,False,False,False,False))
 
     def test_second_active_membership_resolves_only_its_own_branch(self) -> None:
         with self.app_engine.begin() as connection:
