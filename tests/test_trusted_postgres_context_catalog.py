@@ -20,12 +20,12 @@ class TrustedPostgreSQLContextCatalogTests(unittest.TestCase):
         cls.integration = INTEGRATION.read_text(encoding="utf-8")
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_contract_catalog_has_sixteen_unique_stable_ids(self) -> None:
+    def test_contract_catalog_has_twenty_three_unique_stable_ids(self) -> None:
         contracts = self.catalog["contracts"]
         ids = [item["id"] for item in contracts]
-        self.assertEqual(len(ids), 16)
+        self.assertEqual(len(ids), 23)
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual(ids, [f"TCAP-PG-{index:03d}" for index in range(1, 17)])
+        self.assertEqual(ids, [f"TCAP-PG-{index:03d}" for index in range(1, 24)])
 
     def test_each_contract_maps_to_an_existing_integration_test(self) -> None:
         for item in self.catalog["contracts"]:
@@ -59,6 +59,13 @@ class TrustedPostgreSQLContextCatalogTests(unittest.TestCase):
         self.assertIn("pg_catalog.pg_current_xact_id()", self.fixture)
         self.assertIn("pg_catalog.pg_current_xact_id_if_assigned()", self.fixture)
         self.assertIn("'app.request_context_id'", self.fixture)
+        self.assertIn("pg_advisory_xact_lock", self.fixture)
+        lock_order = [
+            self.fixture.index("hudoorak:identity:user:"),
+            self.fixture.index("hudoorak:identity:membership:"),
+            self.fixture.index("hudoorak:identity:session:"),
+        ]
+        self.assertEqual(lock_order, sorted(lock_order))
 
     def test_rls_uses_trusted_helper_not_caller_tenant_gucs(self) -> None:
         self.assertIn("private_auth.current_request_context()", self.fixture)
