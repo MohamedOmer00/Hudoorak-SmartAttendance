@@ -1,8 +1,8 @@
 {
   "catalog_id": "HUD-SEC-02-TESTS",
-  "version": "0.1",
+  "version": "0.2",
   "status": "SPECIFICATION_ONLY_FUNCTIONAL_TESTS_NOT_EXECUTED",
-  "functional_cases_total": 50,
+  "functional_cases_total": 60,
   "execution_boundary": "These are required future test contracts only. They are not evidence of runtime authorization, database enforcement or security approval.",
   "layers": [
     "policy_unit",
@@ -684,6 +684,145 @@
       "gate_dependencies": [
         "HUD-BE-04.34",
         "HUD-BE-04.40"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C051",
+      "title": "Multiple active roles are allowed only for an exact approved set",
+      "layer": "policy_unit",
+      "given": "A Membership already has one active role assignment and an actor requests a second role.",
+      "when": "The resulting complete role-ID set is evaluated against the active versioned combination allowlist.",
+      "then": "The second assignment is allowed only when the exact resulting set is approved; otherwise it stays ineffective and the request is denied.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C052",
+      "title": "Permissions are unioned only within the one selected Membership",
+      "layer": "policy_unit",
+      "given": "One selected Membership has two active role assignments in an approved exact set; another Membership has a separate role assignment.",
+      "when": "The AuthorizationPort evaluates a protected request.",
+      "then": "Only permissions from roles attached to the selected Membership are unioned; the other Membership contributes nothing.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C053",
+      "title": "Pairwise approval does not imply larger role combinations",
+      "layer": "policy_unit",
+      "given": "A policy version approves an exact Doctor plus Supervisor role set.",
+      "when": "A third role is added to the same Membership.",
+      "then": "The resulting three-role set is denied unless that complete exact set has its own approved allowlist entry.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C054",
+      "title": "Multi-role composition requires two distinct approvers",
+      "layer": "api_integration",
+      "given": "A User has one active role and a request is made to add a second role.",
+      "when": "The multi-role assignment approval workflow runs.",
+      "then": "It requires distinct authorized Institution Administrator initiator and approver; neither is the target User; no assignment is effective before both approvals.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C055",
+      "title": "Hard-incompatible Student and staff role composition is denied",
+      "layer": "policy_unit",
+      "given": "A Membership has or is proposed to receive a Student role and a staff/administrator role.",
+      "when": "The resulting role set is evaluated.",
+      "then": "The set is denied under the pilot hard-incompatibility rule even if another role pair is approved.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C056",
+      "title": "Platform principal cannot be composed with tenant Membership roles",
+      "layer": "policy_unit",
+      "given": "An account has a tenant Membership and a separate Platform principal.",
+      "when": "A request tries to attach Platform role permissions to the tenant Membership or combine the principals.",
+      "then": "The operation is denied; Platform and tenant authorization remain separate.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C057",
+      "title": "Removing one role preserves only independently sourced permissions",
+      "layer": "policy_unit",
+      "given": "Two roles in an approved exact set contribute overlapping and distinct permissions.",
+      "when": "One RoleAssignment is revoked and the new exact set remains approved or falls back to an approved single-role set.",
+      "then": "Only permissions still supplied by an active remaining assignment stay effective; the revoked role's distinct permissions are removed and provenance is retained.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C058",
+      "title": "Concurrent role additions cannot create an unapproved resultant set",
+      "layer": "postgres_integration",
+      "given": "Two authorized administrators concurrently add different roles to the same Membership.",
+      "when": "Both transactions lock/revalidate the Membership and current RoleAssignments then attempt to commit.",
+      "then": "The database/application transaction serializes or rejects one change so no unapproved intermediate or final role set becomes effective; assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.45"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C059",
+      "title": "Duplicate role assignment on one Membership is rejected",
+      "layer": "postgres_integration",
+      "given": "A Membership already has an active assignment for a specific role template version.",
+      "when": "A second active assignment for the same Membership and role template version is inserted concurrently.",
+      "then": "A unique invariant rejects the duplicate; fixture provisioning uses a separate admin connection and app assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.42"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C060",
+      "title": "Role provenance is preserved through assignment, union and revocation",
+      "layer": "api_integration",
+      "given": "A Membership has multiple active role assignments in an approved combination.",
+      "when": "The system calculates effective permissions and later revokes one role.",
+      "then": "Each allow decision identifies its contributing RoleAssignment IDs; revocation removes the revoked role contribution and writes actor, approver, reason, policy version and audit evidence.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "AUD-ERD-01"
       ],
       "status": "SPECIFIED_NOT_EXECUTED"
     }
