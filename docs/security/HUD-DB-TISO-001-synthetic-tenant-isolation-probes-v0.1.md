@@ -118,3 +118,16 @@ Do not propose the final RLS migration until:
 6. the test suite is rerun on the exact migration head and CI evidence is attached.
 
 **Current conclusion: tenant isolation is not established. Keep RG-04 BLOCKED and leave all database privileges and policies unchanged.**
+
+
+## 9. GitHub Actions verification — 2026-12-15
+
+The current test branch head was checked by the Backend Attendance Tests workflow:
+- Push run #129: completed successfully.
+- Pull-request run #130: completed successfully.
+- Both runs executed the full test discovery suite: 102 tests total.
+- The tenant probe baseline, synthetic fixture topology and direct `hudoorak_app` login checks passed.
+- Four known-gap assertions were reported as expected failures: no-context default deny, Organization boundary, Branch/audit/hold boundary, and Student/Branch organization consistency.
+- Alembic upgrade and ORM metadata check completed successfully in both workflow runs.
+
+This is successful execution of the diagnostic test suite, **not** proof that tenant isolation passes. Four expected failures are explicit remaining security gaps. No RLS or GRANT change was applied by these runs; CI used its disposable `hudoorak_test` service database only.
