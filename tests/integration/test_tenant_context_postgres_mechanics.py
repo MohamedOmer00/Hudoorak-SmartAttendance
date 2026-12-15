@@ -68,13 +68,13 @@ class PostgreSQLTenantContextMechanicsTests(unittest.TestCase):
                     """
                     SELECT current_user AS login_name,
                            current_database() AS database_name,
-                           role.rolsuper,
-                           role.rolcreatedb,
-                           role.rolcreaterole,
-                           role.rolreplication,
-                           role.rolbypassrls
-                    FROM pg_roles AS role
-                    WHERE role.rolname = current_user
+                           r.rolsuper,
+                           r.rolcreatedb,
+                           r.rolcreaterole,
+                           r.rolreplication,
+                           r.rolbypassrls
+                    FROM pg_roles AS r
+                    WHERE r.rolname = current_user
                     """
                 )
             ).mappings().one()
