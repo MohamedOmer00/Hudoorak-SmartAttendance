@@ -66,7 +66,7 @@ The suite includes the existing RoleAssignment PostgreSQL persistence tests plus
 - direct application denial for identity reads and private capability inserts;
 - FORCE RLS catalog state on canonical source tables and tenant data.
 
-The first CI run must be inspected for the exact integration/static test counts and any skipped tests. A green job with skipped PostgreSQL tests is not acceptance.
+**Verified CI evidence:** GitHub Actions run `49618250778` on commit `39ee6cdb68c24bf808f2c01a7df43d046721197b` completed successfully against PostgreSQL 18.7. The static catalogue suite passed **5/5** and the direct `hudoorak_app` PostgreSQL integration suite passed **53/53**; total **58/58**, with **zero skipped** and **zero failed** tests. The workflow teardown completed. This confirms the current disposable integration slice only; it does not close the remaining limitations or Gate B.
 
 ## 6. CI and safety boundary
 
@@ -82,6 +82,7 @@ A passing first run is necessary but not sufficient for Gate B. Review and exten
 - rollback and savepoint capability invalidation;
 - backend PID reuse and XID wraparound assumptions;
 - cleanup/retention for expired capability rows;
+- complete RLS enforcement at the RoleAssignment table boundary; the current integrated write is validated by the same trusted transaction and existing database triggers/FKs, but the RoleAssignment table itself does not yet have tenant-scoped RLS;
 - secret rotation and Session revocation races against in-flight protected work (the disposable test now verifies the shared Session lock and post-revocation denial; production command integration remains open);
 - User suspension and credential-version reset races across every application state-changing path;
 - savepoint rollback, whole-transaction rollback and cross-backend capability replay;
