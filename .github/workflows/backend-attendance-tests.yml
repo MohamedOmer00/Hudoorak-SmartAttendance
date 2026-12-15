@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - feature/hudoorak-audit-hold-scope
   pull_request:
     branches:
       - main
+      - feature/hudoorak-identity-test-scaffolding
 
 jobs:
   attendance-tests:
