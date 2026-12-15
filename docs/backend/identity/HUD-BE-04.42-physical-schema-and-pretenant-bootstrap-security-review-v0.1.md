@@ -166,6 +166,7 @@ The recommended design is a small, private, schema-qualified function interface,
 |---|---|---|
 | Resolve authenticated Session | Raw 32-byte Session secret | Function computes `pg_catalog.sha256(p_session_secret)` internally; returns Session/User IDs, account/session state, credential version, context kind/version, optional selected Membership reference and assurance context |
 | List own Memberships | Raw 32-byte Session secret | Function computes the digest internally and returns only Membership rows owned by that Session's authenticated User |
+| Validate Session CSRF | Raw 32-byte Session secret + raw CSRF token | Compute both verifiers internally, validate the active Session and token, return only a boolean/typed outcome |
 | Select Membership context | Raw 32-byte Session secret, raw CSRF token, requested Membership ID, expected context version | Function computes verifiers internally, validates session/CSRF, and returns the new selected Membership reference and incremented context version or a precondition/denial outcome |
 
 The Membership ID is an opaque selection request, never proof of access. The function must hash the raw Session secret internally with PostgreSQL 18's built-in `pg_catalog.sha256(bytea)`, resolve the User from that lookup, then query the Membership by both `membership_id` and authenticated `user_id`. It must verify:
@@ -207,6 +208,10 @@ Any implementation must have all of the following:
 - Fixed `search_path` that excludes untrusted/writable schemas; recommended form is `pg_catalog, pg_temp`, with every application object schema-qualified.
 - No dynamic SQL, no caller-controlled table/schema names, no `EXECUTE` built from request input.
 - Strict input validation: exactly 32-byte raw Session secret and CSRF token, non-null valid IDs and non-negative Context Version. The function computes stored SHA-256 verifiers internally; it must not accept a stored digest as a substitute for the raw secret.
+- Use PostgreSQL 18 built-in `pg_catalog.sha256(bytea)` to derive the Session and CSRF verifiers inside the private function; no `pgcrypto` extension is needed solely for this lookup.
+- Raw Session/CSRF secrets must be passed only as parameterized bind values and redacted from SQLAlchemy echo/loggers, OpenTelemetry/APM, error reporting, PostgreSQL statement/error logs and audit metadata; test that parameter values are not emitted.
+- For TCP connections, require app-to-PostgreSQL TLS with certificate/hostname validation; a same-host Unix socket is acceptable only with restrictive socket/filesystem permissions.
+- PostgreSQL parameter logs must not emit raw bind values; set and test `log_parameter_max_length = 0` and `log_parameter_max_length_on_error = 0`. Application/trace redaction remains independently required.
 - Only typed, minimal return columns; never return the presented Session secret, stored Session/CSRF digest, CSRF token, password hash, contact value, MFA secret or unneeded profile fields.
 - Generic invalid-session handling for unknown/expired/revoked sessions; no cross-User or cross-Membership existence disclosure.
 - Explicit transaction control remains with the application UnitOfWork; the function must not commit or open another connection.
@@ -322,8 +327,10 @@ These are additional review obligations; no test is claimed as executed.
 
 | BOOT-T27 | A stored Session digest copied from a database snapshot is rejected as a function input; only the raw 32-byte secret is accepted and hashed inside the private function |
 | BOOT-T28 | Session/CSRF raw bind parameters are absent from SQLAlchemy, APM, PostgreSQL and audit logs |
+| BOOT-T29 | Private bootstrap TCP connection uses PostgreSQL TLS with certificate validation, or a properly restricted same-host Unix socket |
+| BOOT-T30 | PostgreSQL `log_parameter_max_length` and `log_parameter_max_length_on_error` are zero; bind secrets are not emitted on statement/error logs |
 
-The original USM-T01..T46 remain design obligations. BOOT-T01..T28 are supplemental and not yet run.
+The original USM-T01..T46 remain design obligations. BOOT-T01..T30 are supplemental and not yet run.
 
 ## 9. Decision dependencies still open
 
