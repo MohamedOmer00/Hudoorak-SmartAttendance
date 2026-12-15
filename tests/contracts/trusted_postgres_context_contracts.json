@@ -10,7 +10,7 @@
   "contracts": [
     {
       "id": "TCAP-PG-001",
-      "test_method": "direct_app_login_is_nonprivileged",
+      "test_method": "direct_application_login_is_nonprivileged",
       "assertion": "Direct app login has no elevated role attributes.",
       "status": "IMPLEMENTED_CI_PENDING"
     },
