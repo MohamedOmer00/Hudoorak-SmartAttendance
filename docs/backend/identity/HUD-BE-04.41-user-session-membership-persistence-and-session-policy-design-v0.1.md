@@ -547,8 +547,10 @@ The following proposal-local acceptance cases are required before persistent ada
 | USM-T42 | A User has Student and Employee records in one Organization | Both remain separate domain records linked to the same global User |
 | USM-T43 | Platform principal is resolved | It carries no Organization/Branch/Membership identifiers and requires a separate approved grant |
 | USM-T44 | API resolver or database adapter is unavailable | Protected operation fails closed; no fake or client-supplied fallback is used |
+| USM-T45 | Pre-tenant Session/User/Membership bootstrap runs as direct hudoorak_app LOGIN | The approved narrow access boundary returns only required authoritative fields; no table-owner/superuser path is used |
+| USM-T46 | A request attempts to authenticate using a client-set GUC or broad identity-table read | The resolver does not treat the GUC as identity proof; broad identity-data access is denied or separately security-approved |
 
-These 44 cases are design obligations only. They have not been executed and do not replace canonical SRS acceptance IDs or the existing 44 TCTX contracts.
+These 46 cases are design obligations only. They have not been executed and do not replace canonical SRS acceptance IDs or the existing 44 TCTX contracts.
 
 ## 11. Decision and approval register
 
@@ -562,6 +564,7 @@ These 44 cases are design obligations only. They have not been executed and do n
 | Session idle/absolute profile and 60-minute secret renewal | AUTH-OPEN-01 open | Security + Product owner acceptance and pilot usability review |
 | Immediate revocation and maximum stale-access window | AUTH-OPEN-01 open | Security decision plus concurrency/integration evidence |
 | Cookie name, flags, CSRF bootstrap, Origin and proxy trust | AUTH-OPEN-14 open | Security + Deployment approval |
+| Pre-tenant bootstrap access path and least-privilege proof | Newly identified critical blocker | Security + Database review; direct hudoorak_app PostgreSQL tests |
 | MFA/session assurance fields and step-up rules | AUTH-OPEN-02/03 open | Security decision; no NIST AAL is claimed |
 | Password hash parameters and credential storage | AUTH-OPEN-06 open | Security benchmark on target pilot host |
 | Contact normalization and uniqueness | AUTH-OPEN-07 open | Product/Security/Privacy acceptance |
@@ -574,7 +577,7 @@ These 44 cases are design obligations only. They have not been executed and do n
 
 **Gate A — design approval:** approve the table responsibilities, relationships, scope invariants, Session lifecycle semantics and remaining authority owners.
 
-**Gate B — physical schema review:** review all keys, constraints, indexes, deletion behavior, legacy integer FKs, migration order and downgrade/forward-recovery approach on a disposable PostgreSQL 18 database.
+**Gate B — physical schema and bootstrap security review:** review all keys, constraints, indexes, deletion behavior, legacy integer FKs, pre-tenant bootstrap privilege boundary, migration order and downgrade/forward-recovery approach on a disposable PostgreSQL 18 database.
 
 **Gate C — ORM and adapter implementation:** only after Gate A/B and relevant AUTH-OPEN decisions, implement SQLAlchemy models and repositories. Use the same active UnitOfWork for Session authentication, Membership revalidation, subject construction and tenant-context binding.
 
