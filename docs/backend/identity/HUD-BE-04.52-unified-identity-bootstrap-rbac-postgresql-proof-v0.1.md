@@ -71,9 +71,12 @@ The suite includes the existing RoleAssignment PostgreSQL persistence tests plus
 - direct application denial for identity reads and private capability inserts;
 - FORCE RLS catalog state on canonical source tables, tenant data and the RoleAssignment table itself;
 - RoleAssignment no-context read/write denial and cross-Branch target Membership denial;
-- RoleAssignment policy-helper SECURITY DEFINER owner, fixed search_path, exact app EXECUTE grant and PUBLIC EXECUTE revocation.
+- RoleAssignment policy-helper SECURITY DEFINER owner, fixed search_path, exact app EXECUTE grant and PUBLIC EXECUTE revocation;
+- SQLAlchemy pool-size-one reuse after commit, including a deliberately session-scoped stale capability GUC: the same backend PID is reused, the next transaction receives a different XID, and protected Attendance / RoleAssignment rows remain invisible;
+- SQLAlchemy pool-size-one reuse after rollback: the uncommitted capability row is absent after rollback, replaying its GUC cannot restore access, and a new Bootstrap succeeds;
+- real PgBouncer **1.26.1** in **transaction pooling** mode with `default_pool_size = 1` and two distinct client sockets: the same PostgreSQL backend PID is reassigned between clients, a deliberately preserved session-scoped GUC remains present, but the new XID prevents the former capability from authorizing the second client; a valid second Bootstrap obtains a distinct token and resolves only its own Branch.
 
-**Verified CI evidence:** GitHub Actions PR run `49627311482`, job `152838553208`, on commit `406ae68fd8f12f9fc1cfdd586c10ca65a306d362` completed successfully against PostgreSQL 18.7. The static catalogue suite passed **5/5** and the direct `hudoorak_app` PostgreSQL integration suite passed **55/55**; total **60/60**, with **zero skipped** and **zero failed** tests. The logs verify the RoleAssignment table has both RLS enabled and FORCE RLS, the policy helper has the expected SECURITY DEFINER owner and fixed search_path, PUBLIC EXECUTE is revoked, and the direct app login has only the intended helper EXECUTE grant. The two adversarial RoleAssignment RLS tests passed. Workflow cleanup completed. This confirms the disposable RLS proof only; it does not close Gate B or authorize production changes.
+**Verified CI evidence:** GitHub Actions PR run `49638917292`, job `152880115396`, on commit `0d93306e6bacf5e0c2bafaa86292badbeb544eea` completed successfully against PostgreSQL 18.7 with the disposable PgBouncer 1.26.1 transaction pooler. The static catalogue suite passed **6/6** and the direct `hudoorak_app` PostgreSQL integration suite passed **58/58**; total **64/64**, with **zero skipped** and **zero failed** tests. The exact logs show all three new SQLAlchemy/PgBouncer pool tests passed. The PgBouncer start and cleanup steps also completed successfully. This proves the tested disposable pool configurations only; it does not close Gate B or authorize production changes.
 
 ## 6. CI and safety boundary
 
@@ -85,14 +88,13 @@ The workflow is allowed to create/drop only its disposable test schemas. It must
 
 A passing first run is necessary but not sufficient for Gate B. Review and extend coverage for:
 
-- connection pool and proxy backend reuse / transaction-pooling behavior;
-- rollback and savepoint capability invalidation;
-- backend PID reuse and XID wraparound assumptions;
+- broader connection pool and proxy compatibility beyond the tested SQLAlchemy pool and PgBouncer 1.26.1 configuration; production pooler version, topology, authentication, server reset settings and deployment parameters remain unverified;
+- backend PID reuse and XID wraparound assumptions under long-lived production operation, including any identity reuse and transaction-ID epoch edge cases;
 - cleanup/retention for expired capability rows;
 - branch-scope is the only tenant context implemented by this prototype; organization-scope target Memberships are denied under the branch-only bootstrap contract and require a separate explicit design/proof before use;
 - secret rotation and Session revocation races against in-flight protected work (the disposable test now verifies the shared Session lock and post-revocation denial; production command integration remains open);
 - User suspension and credential-version reset races across every application state-changing path;
-- savepoint rollback, whole-transaction rollback and cross-backend capability replay;
+- savepoint rollback, whole-transaction rollback and cross-backend capability replay (the new pool tests additionally prove SQLAlchemy rollback invalidation and stale GUC denial after both pooled backend reuse and PgBouncer transaction reassignment);
 - bootstrap SECURITY DEFINER owner, hardened search_path, PUBLIC EXECUTE revocation and direct-app EXECUTE grant checks;
 - atomic rollback of the RoleAssignment row and its event when the request transaction is rolled back;
 - full common lock ordering across every state-changing service path;
@@ -106,4 +108,4 @@ Do not claim these items closed unless specific adversarial PostgreSQL tests and
 
 No production ORM, Alembic, DDL, grants, RLS, SECURITY DEFINER functions, API authorization wiring, runtime service changes, or effective RBAC permissions are authorized by this prototype. Gate B remains OPEN until the integrated adversarial proof is complete and the required Security, Database, Institution Operations, Legal, Privacy and Audit approvals are recorded.
 
-**Disposition:** run the unified disposable CI proof, inspect all logs and failures, then repair the prototype until every required test passes. Do not merge this child PR independently of PR #26 and its parent chain.
+**Disposition:** the first SQLAlchemy pool-reuse and PgBouncer transaction-pooling adversarial slice is verified in the disposable CI setup. Continue with backend PID reuse / XID wraparound analysis, capability cleanup/retention and broader production-pool configuration review. Keep this child PR Draft and unmerged; do not merge it independently of PR #26 and its parent chain.
