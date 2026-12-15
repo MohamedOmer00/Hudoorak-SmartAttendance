@@ -245,7 +245,7 @@ No role, privilege, RLS policy, schema, table, migration or runtime code was cha
 
 PR #9 adds `tests/test_tenant_isolation_postgres.py`, which creates synthetic tenant records and reads them through a direct `hudoorak_app` login. It does not impersonate the role with `SET ROLE`, and its target guard only permits local allowlisted disposable databases at Alembic head `20261214_perm01`.
 
-CI push run #129 and pull-request run #130 passed with 102 discovered tests and 4 expected failures. The synthetic fixture contains two Organizations, two Branches per Organization, four Students, four branch audit events and four branch retention holds. The baseline confirms all 16 tenant-owned fixture rows (2 + 4 + 4 + 4 + 4) are visible to `hudoorak_app` without context.
+CI push run #129 and pull-request run #130 passed with 102 discovered tests and 4 expected failures. The synthetic fixture contains two Organizations, two Branches per Organization, four Students, four branch audit events and four branch retention holds. The baseline confirms all 18 tenant-owned fixture rows (2 + 4 + 4 + 4 + 4) are visible to `hudoorak_app` without context.
 
 Four expected failures expose unresolved boundaries:
 - fail-closed behavior when context is missing;
