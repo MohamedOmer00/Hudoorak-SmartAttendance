@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Tenant Context |
 | Version | 0.1 |
-| Status | ENGINEERING DECISION PROPOSAL; INSTITUTION / PRODUCT OWNER APPROVAL REQUIRED FOR POLICY-DEPENDENT INDEXES |
+| Status | PROJECT OWNER ACCEPTED FOR PILOT: ORGANIZATION / BRANCH COEXISTENCE AND MULTI-BRANCH MEMBERSHIPS; OTHER LIFECYCLE POLICY DECISIONS OPEN |
 | Parent | HUD-BE-04.43 — Pre-tenant Session Bootstrap Security Design |
 | Related artifacts | HUD-BE-04.10, HUD-BE-04.16, HUD-BE-04.41, HUD-BE-04.42 |
 | Target database | PostgreSQL 18.x |
@@ -34,7 +34,7 @@ For data modeling, retain the proposed two partial unique indexes, **conditional
 - coexistence of an Organization Membership and Branch Memberships;
 - multiple Branch Memberships for distinct Branches.
 
-This is the recommended flexible model, but institutional confirmation of staff assignments and delegation practices is still required before the indexes can be frozen.
+The project owner explicitly accepted this coexistence and multi-branch model for the pilot on 2026-12-15. This acceptance settles the product cardinality decision for the pilot baseline; it does not approve the remaining Membership lifecycle transitions, institutional role authority, or database implementation.
 
 ## 2. Evidence and consistency findings
 
@@ -251,19 +251,23 @@ These are new Membership-specific test obligations; none were run by this design
 | MEM-LC-13 | Audit write fails during suspension/ending | Entire Membership and Session change rolls back |
 | MEM-LC-14 | Membership history query | Returns historical and current rows, including suspended and ended rows, scoped to the owning User |
 
-## 10. Authority decisions that remain open
+## 10. Authority decisions and owner acceptance
 
-The technical recommendation does not establish institutional policy. Before the conditional indexes are approved, record explicit answers from the authorized institution/Product owner:
+The project owner accepted these two pilot product rules on 2026-12-15:
 
-1. May a User hold one Organization Membership and one or more Branch Memberships in the same Organization at the same time?
-2. May a User hold current Memberships for multiple Branches?
-3. Does the institution accept `pending` and `suspended` Membership rows as current and uniqueness-reserving until ended?
-4. Are the proposed lifecycle transitions and terminal nature of ENDED accepted?
-5. Which institutional roles may issue, activate, suspend, reactivate or end each Membership scope, and what audit reason is mandatory?
+1. A User may hold one current Organization Membership and one or more current Branch Memberships in the same Organization at the same time.
+2. A User may hold current Memberships in multiple Branches of the same Organization.
 
-Until those answers are recorded:
-- keep the partial unique indexes as conditional design candidates;
-- do not create them in DDL;
+These accepted rules mean the two separate partial unique indexes in Section 4 are the correct cardinality model for the pilot. They allow Organization/Branch coexistence and multiple Branch assignments, while preventing duplicates at the exact same scope. They do not combine permissions: every protected request still uses exactly one Session-selected Membership and exact resource-scope matching.
+
+The following decisions remain open and must be resolved before final physical schema approval:
+
+3. Whether `pending` and `suspended` rows are current and uniqueness-reserving until ended.
+4. Whether the proposed lifecycle transitions and terminal nature of ENDED are accepted.
+5. Which institutional roles may issue, activate, suspend, reactivate or end each Membership scope, and what audit reason is mandatory.
+
+Until those remaining answers are recorded:
+- retain the two partial unique indexes as the accepted pilot cardinality design, but do not create them in DDL yet;
 - do not implement Membership mutation APIs;
 - do not infer access from descriptive role labels;
 - keep protected actions fail-closed.
@@ -275,13 +279,13 @@ Until those answers are recorded:
 | First-pass physical schema review | Completed with amendments in HUD-BE-04.42 |
 | Pre-tenant bootstrap recommendation | Documented in HUD-BE-04.43; Security/Database review remains open |
 | Membership scope evaluator | Exact-scope behavior preserved from existing test contracts |
-| Membership lifecycle and index strategy | Engineering recommendation documented; authority approval open |
+| Membership coexistence and multi-branch cardinality | ACCEPTED by project owner for pilot; two separate partial unique indexes selected at design level |
 | Final physical schema approval | OPEN |
 | SQLAlchemy ORM / Alembic | NOT AUTHORIZED |
 | PostgreSQL identity integration tests | NOT STARTED |
 | Database privilege/RLS review | Later step; NOT STARTED |
 
-**Conclusion:** retain exact scope equality; recommend Organization/Branch coexistence with distinct selected Membership contexts; define “current” as `ended_at IS NULL`; treat pending and suspended rows as uniqueness-reserving; make ENDED terminal; and use the two current-row partial unique indexes only after institutional approval. This resolves the engineering interpretation without pretending that the institution has made the required operational decisions.
+**Conclusion:** retain exact scope equality; accept Organization/Branch coexistence and multiple Branch Memberships as the pilot cardinality model; preserve distinct selected Membership contexts; and use the two separate current-row partial unique indexes in the eventual schema. The owner acceptance does not settle pending/suspended uniqueness semantics, lifecycle transition authority, or permission policy. Those remain open and must be resolved before ORM/Alembic implementation.
 
 No code, database object, migration, role, grant, RLS policy or runtime behavior was changed.
 
