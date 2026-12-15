@@ -396,7 +396,7 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
         }
         self.assertEqual(actual, expected)
 
-    def test_contract_catalogue_has_fifty_unique_complete_cases(self) -> None:
+    def test_contract_catalogue_has_ninety_two_unique_complete_cases(self) -> None:
         self.assertEqual(self.contracts.get("catalog_id"), "HUD-SEC-02-TESTS")
         self.assertEqual(
             self.contracts.get("status"),
