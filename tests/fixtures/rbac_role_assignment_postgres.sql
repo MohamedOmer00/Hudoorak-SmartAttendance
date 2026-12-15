@@ -260,7 +260,7 @@ DECLARE
 BEGIN
     v_state := to_jsonb(OLD) ->> TG_ARGV[0];
     IF v_state IN ('published','retired') THEN
-        RAISE EXCEPTION 'published or retired policy data is immutable: %.%', TG_TABLE_SCHEMA, TG_TABLE_NAME
+        RAISE EXCEPTION 'published or retired policy data is immutable: %%.%%', TG_TABLE_SCHEMA, TG_TABLE_NAME
             USING ERRCODE = '55000';
     END IF;
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
@@ -463,7 +463,7 @@ BEGIN
             OR (OLD.assignment_state = 'active' AND NEW.assignment_state IN ('suspended','revoked','expired'))
             OR (OLD.assignment_state = 'suspended' AND NEW.assignment_state IN ('active','revoked','expired'))
         ) THEN
-            RAISE EXCEPTION 'forbidden RoleAssignment state transition: % -> %',
+            RAISE EXCEPTION 'forbidden RoleAssignment state transition: %% -> %%',
                 OLD.assignment_state, NEW.assignment_state
                 USING ERRCODE = '23514';
         END IF;
