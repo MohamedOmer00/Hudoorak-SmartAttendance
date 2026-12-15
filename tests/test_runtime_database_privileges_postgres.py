@@ -202,6 +202,30 @@ class RuntimeDatabasePrivilegePostgreSQLTests(unittest.TestCase):
                 )
             )
 
+    def test_rls_is_enabled_for_branch_only_audit_and_holds(self) -> None:
+        with self.engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT n.nspname AS schema_name, c.relname AS table_name,
+                           c.relrowsecurity AS rls_enabled
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE (n.nspname, c.relname) IN (
+                        ('audit', 'audit_events'),
+                        ('public', 'retention_holds')
+                    )
+                    """
+                )
+            ).all()
+            self.assertEqual(
+                {(row.schema_name, row.table_name, row.rls_enabled) for row in rows},
+                {
+                    ("audit", "audit_events", True),
+                    ("public", "retention_holds", True),
+                },
+            )
+
     def test_worker_readonly_runtime_and_migrator_have_no_table_grants(self) -> None:
         with self.engine.connect() as connection:
             for role in NO_TABLE_ACCESS_ROLES:
@@ -270,7 +294,76 @@ class RuntimeDatabasePrivilegePostgreSQLTests(unittest.TestCase):
                     },
                 )
 
+                platform_audit_id = str(uuid4())
+                organization_audit_id = str(uuid4())
+                platform_hold_id = str(uuid4())
+                organization_hold_id = str(uuid4())
+
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO audit.audit_events (
+                            audit_event_id, scope_type, organization_id, branch_id,
+                            actor_type, actor_id, action, target_type, target_id,
+                            metadata_json
+                        ) VALUES
+                            (
+                                :platform_id, 'PLATFORM', NULL, NULL,
+                                'TEST', 'privilege-test', 'test.platform',
+                                'TEST', 'platform-target', '{}'::jsonb
+                            ),
+                            (
+                                :organization_id, 'ORGANIZATION', :org_id, NULL,
+                                'TEST', 'privilege-test', 'test.organization',
+                                'TEST', 'organization-target', '{}'::jsonb
+                            )
+                        """
+                    ),
+                    {
+                        "platform_id": platform_audit_id,
+                        "organization_id": organization_audit_id,
+                        "org_id": organization_id,
+                    },
+                )
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO public.retention_holds (
+                            hold_id, scope_type, organization_id, branch_id,
+                            record_type, record_id, reason, placed_by
+                        ) VALUES
+                            (
+                                :platform_id, 'PLATFORM', NULL, NULL,
+                                'AUDIT_EVENT', 'platform-target',
+                                'Privilege test', 'privilege-test'
+                            ),
+                            (
+                                :organization_id, 'ORGANIZATION', :org_id, NULL,
+                                'AUDIT_EVENT', 'organization-target',
+                                'Privilege test', 'privilege-test'
+                            )
+                        """
+                    ),
+                    {
+                        "platform_id": platform_hold_id,
+                        "organization_id": organization_hold_id,
+                        "org_id": organization_id,
+                    },
+                )
+
                 connection.execute(text("SET LOCAL ROLE hudoorak_app"))
+
+                for table, row_id, column in (
+                    ("audit.audit_events", platform_audit_id, "audit_event_id"),
+                    ("audit.audit_events", organization_audit_id, "audit_event_id"),
+                    ("public.retention_holds", platform_hold_id, "hold_id"),
+                    ("public.retention_holds", organization_hold_id, "hold_id"),
+                ):
+                    visible_count = connection.scalar(
+                        text(f"SELECT count(*) FROM {table} WHERE {column} = :row_id"),
+                        {"row_id": row_id},
+                    )
+                    self.assertEqual(visible_count, 0)
 
                 audit_id = str(uuid4())
                 audit_scope = connection.scalar(
