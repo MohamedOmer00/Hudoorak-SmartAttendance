@@ -126,6 +126,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 cursor.execute(ddl)
 
         cls._seed_catalogue_and_policy()
+        cls._seed_unified_bootstrap_rows()
         cls._assert_direct_application_login()
 
     @classmethod
