@@ -22,6 +22,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL")
 APP_URL = os.getenv("HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL")
+POOLER_URL = os.getenv("HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ALLOWED_DATABASES = {"hudoorak_unified_authz_test"}
 EXPECTED_APP_LOGIN = "hudoorak_app"
@@ -107,6 +108,18 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             max_overflow=0,
             connect_args={"connect_timeout": 5},
         )
+        cls.pooler_engine = None
+        if POOLER_URL:
+            _check_url(POOLER_URL, EXPECTED_APP_LOGIN)
+            if make_url(POOLER_URL).port != 6432:
+                raise RuntimeError("The disposable PgBouncer URL must use loopback port 6432.")
+            cls.pooler_engine = create_engine(
+                POOLER_URL,
+                pool_pre_ping=True,
+                pool_size=2,
+                max_overflow=0,
+                connect_args={"connect_timeout": 5, "prepare_threshold": None},
+            )
 
         ddl = FIXTURE_SQL.read_text(encoding="utf-8")
         with cls.admin_engine.begin() as connection:
@@ -132,6 +145,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         if hasattr(cls, "admin_engine"):
+            if getattr(cls, "pooler_engine", None) is not None:
+                cls.pooler_engine.dispose()
+            cls.app_engine.dispose()
             with cls.admin_engine.begin() as connection:
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS app_data CASCADE")
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS private_auth CASCADE")
@@ -147,7 +163,6 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 ).scalar_one()
                 if remaining:
                     raise AssertionError("The disposable identity/RBAC schemas were not removed.")
-            cls.app_engine.dispose()
             cls.admin_engine.dispose()
 
     @classmethod
@@ -2062,6 +2077,221 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     self.assertNotEqual(first_pid,second_pid)
                     second.execute(text("SELECT set_config('app.request_context_id',:token,true)"),{"token":token})
                     self.assertEqual(self._visible_attendance(second),[])
+
+    def test_sqlalchemy_single_connection_pool_reuse_rejects_stale_committed_context(self) -> None:
+        pooled_engine = create_engine(
+            APP_URL,
+            pool_pre_ping=True,
+            pool_size=1,
+            max_overflow=0,
+            pool_reset_on_return="rollback",
+            connect_args={"connect_timeout": 5},
+        )
+        token = None
+        backend_pid = None
+        first_xid = None
+        try:
+            with pooled_engine.connect() as first:
+                with first.begin():
+                    backend_pid = first.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                    self.assertEqual(len(self._bootstrap(first, bytes.fromhex("a1" * 32))), 1)
+                    token = first.execute(
+                        text("SELECT current_setting('app.request_context_id', true)")
+                    ).scalar_one()
+                    first_xid = first.execute(text("SELECT pg_current_xact_id()::text")).scalar_one()
+                    self.assertEqual(self._visible_attendance(first), ["unified-branch-one"])
+
+            # Simulate a client that accidentally makes the capability GUC
+            # session-scoped. pool_reset_on_return=rollback does not undo a
+            # committed SET-like value; the next checkout gets the same backend.
+            with pooled_engine.connect() as setter:
+                with setter.begin():
+                    self.assertEqual(
+                        setter.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                        backend_pid,
+                    )
+                    setter.execute(
+                        text("SELECT set_config('app.request_context_id', :token, false)"),
+                        {"token": token},
+                    )
+
+            with pooled_engine.connect() as reused:
+                with reused.begin():
+                    self.assertEqual(
+                        reused.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                        backend_pid,
+                    )
+                    self.assertEqual(
+                        reused.execute(
+                            text("SELECT current_setting('app.request_context_id', true)")
+                        ).scalar_one(),
+                        token,
+                    )
+                    new_xid = reused.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+                    self.assertNotEqual(first_xid, new_xid)
+                    self.assertEqual(self._visible_attendance(reused), [])
+                    self.assertEqual(
+                        reused.execute(
+                            text("SELECT count(*) FROM security_trial.role_assignments")
+                        ).scalar_one(),
+                        0,
+                    )
+                    reused.execute(
+                        text("SELECT set_config('app.request_context_id', '', false)")
+                    )
+
+            with pooled_engine.connect() as fresh:
+                with fresh.begin():
+                    self.assertEqual(
+                        fresh.execute(
+                            text("SELECT NULLIF(current_setting('app.request_context_id', true), '')")
+                        ).scalar_one(),
+                        None,
+                    )
+                    self.assertEqual(len(self._bootstrap(fresh, bytes.fromhex("a1" * 32))), 1)
+                    fresh_token = fresh.execute(
+                        text("SELECT current_setting('app.request_context_id', true)")
+                    ).scalar_one()
+                    self.assertNotEqual(token, fresh_token)
+                    self.assertEqual(self._visible_attendance(fresh), ["unified-branch-one"])
+        finally:
+            pooled_engine.dispose()
+
+    def test_sqlalchemy_single_connection_pool_rollback_discards_uncommitted_capability(self) -> None:
+        pooled_engine = create_engine(
+            APP_URL,
+            pool_pre_ping=True,
+            pool_size=1,
+            max_overflow=0,
+            pool_reset_on_return="rollback",
+            connect_args={"connect_timeout": 5},
+        )
+        token = None
+        backend_pid = None
+        try:
+            with pooled_engine.connect() as first:
+                transaction = first.begin()
+                backend_pid = first.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                self.assertEqual(len(self._bootstrap(first, bytes.fromhex("a1" * 32))), 1)
+                token = first.execute(
+                    text("SELECT current_setting('app.request_context_id', true)")
+                ).scalar_one()
+                transaction.rollback()
+
+            with pooled_engine.connect() as reused:
+                with reused.begin():
+                    self.assertEqual(
+                        reused.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                        backend_pid,
+                    )
+                    self.assertIsNone(
+                        reused.execute(
+                            text("SELECT NULLIF(current_setting('app.request_context_id', true), '')")
+                        ).scalar_one()
+                    )
+                    reused.execute(
+                        text("SELECT set_config('app.request_context_id', :token, true)"),
+                        {"token": token},
+                    )
+                    reused.execute(text("SELECT pg_current_xact_id()"))
+                    self.assertEqual(self._visible_attendance(reused), [])
+
+            with self.admin_engine.begin() as admin:
+                persisted = admin.execute(
+                    text(
+                        "SELECT count(*) FROM private_auth.request_contexts "
+                        "WHERE capability_id::text=:capability"
+                    ),
+                    {"capability": token},
+                ).scalar_one()
+                self.assertEqual(persisted, 0)
+
+            with pooled_engine.connect() as fresh:
+                with fresh.begin():
+                    self.assertEqual(len(self._bootstrap(fresh, bytes.fromhex("a1" * 32))), 1)
+                    self.assertEqual(self._visible_attendance(fresh), ["unified-branch-one"])
+        finally:
+            pooled_engine.dispose()
+
+    def test_pgbouncer_transaction_pooling_reuses_backend_without_reusing_request_context(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+        token_a = None
+        backend_pid = None
+        try:
+            # Two distinct client sockets remain open. PgBouncer is configured
+            # with one server connection in transaction mode, forcing the
+            # PostgreSQL backend to be handed from client A to client B.
+            with self.pooler_engine.connect() as client_a, self.pooler_engine.connect() as client_b:
+                with client_a.begin():
+                    self.assertEqual(
+                        client_a.execute(text("SELECT session_user")).scalar_one(),
+                        EXPECTED_APP_LOGIN,
+                    )
+                    backend_pid = client_a.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
+                    xid_a = client_a.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+                    self.assertEqual(len(self._bootstrap(client_a, bytes.fromhex("a1" * 32))), 1)
+                    token_a = client_a.execute(
+                        text("SELECT current_setting('app.request_context_id', true)")
+                    ).scalar_one()
+                    self.assertEqual(self._visible_attendance(client_a), ["unified-branch-one"])
+
+                # Leave a deliberately session-scoped stale value on the
+                # pooled PostgreSQL backend. PgBouncer transaction mode does
+                # not run session reset queries between transactions.
+                with client_a.begin():
+                    self.assertEqual(
+                        client_a.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                        backend_pid,
+                    )
+                    client_a.execute(
+                        text("SELECT set_config('app.request_context_id', :token, false)"),
+                        {"token": token_a},
+                    )
+
+                with client_b.begin():
+                    self.assertEqual(
+                        client_b.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                        backend_pid,
+                    )
+                    self.assertEqual(
+                        client_b.execute(
+                            text("SELECT current_setting('app.request_context_id', true)")
+                        ).scalar_one(),
+                        token_a,
+                    )
+                    xid_b = client_b.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+                    self.assertNotEqual(xid_a, xid_b)
+                    self.assertEqual(self._visible_attendance(client_b), [])
+
+                    self.assertEqual(
+                        len(self._bootstrap(client_b, bytes.fromhex("b2" * 32))),
+                        1,
+                    )
+                    token_b = client_b.execute(
+                        text("SELECT current_setting('app.request_context_id', true)")
+                    ).scalar_one()
+                    self.assertNotEqual(token_a, token_b)
+                    self.assertEqual(
+                        self._visible_attendance(client_b),
+                        ["unified-branch-two"],
+                    )
+        finally:
+            # Clear the deliberately persisted custom GUC for any later test
+            # using the same disposable PgBouncer server pool.
+            with self.pooler_engine.connect() as cleanup:
+                with cleanup.begin():
+                    cleanup.execute(
+                        text("SELECT set_config('app.request_context_id', '', false)")
+                    )
 
     def test_user_credential_version_change_invalidates_existing_session(self) -> None:
         with self.admin_engine.begin() as connection:
