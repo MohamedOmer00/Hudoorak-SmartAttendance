@@ -34,6 +34,7 @@ on:
       - "docs/backend/identity/**/*.md"
       - "tests/contracts/**"
       - "tests/test_tenant_context_contract_catalog.py"
+      - "tests/test_pretenant_bootstrap_gate_matrix.py"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
       - "docs/security/**"
