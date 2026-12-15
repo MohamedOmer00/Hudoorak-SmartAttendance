@@ -16,7 +16,10 @@
       "when": "An application-path test opens its connection.",
       "then": "current_user is hudoorak_app and no privileged role attributes are present.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-002",
@@ -26,7 +29,10 @@
       "when": "It attempts CREATE in rbac_trial.",
       "then": "The database denies schema CREATE; only the test admin provisions schema and fixtures.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-003",
@@ -36,7 +42,10 @@
       "when": "The insert is attempted through hudoorak_app.",
       "then": "The composite FK rejects the assignment.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-004",
@@ -46,7 +55,10 @@
       "when": "The assignment is attempted.",
       "then": "The database rejects it before activation.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-005",
@@ -56,7 +68,10 @@
       "when": "A second current assignment of the same template is inserted.",
       "then": "The partial unique index rejects the duplicate.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-006",
@@ -66,7 +81,10 @@
       "when": "A third current assignment is inserted.",
       "then": "A Membership lock and database guard reject the third assignment.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-007",
@@ -76,7 +94,10 @@
       "when": "The transaction commits.",
       "then": "The exact one-role set is accepted.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-008",
@@ -86,7 +107,10 @@
       "when": "Both RoleAssignments become active in one transaction.",
       "then": "The exact two-role set is accepted in the disposable fixture only.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-009",
@@ -96,7 +120,10 @@
       "when": "The second role is activated.",
       "then": "The deferred exact-set guard rejects commit.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-010",
@@ -106,7 +133,10 @@
       "when": "The second role is activated.",
       "then": "The complete set fails exact-set matching and the transaction rolls back.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-011",
@@ -116,7 +146,10 @@
       "when": "The complete role set is activated.",
       "then": "The deferred guard rejects the set despite its combination row.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-012",
@@ -126,7 +159,10 @@
       "when": "The caller uses target as requester/approver or uses the same user for requester and approver.",
       "then": "The CHECK/trigger rejects the assignment.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-013",
@@ -136,7 +172,10 @@
       "when": "The caller requests a transition.",
       "then": "Allowed transitions succeed; pending/active/suspended to terminal revoked/expired are accepted; forbidden transitions fail.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-014",
@@ -146,7 +185,10 @@
       "when": "The caller attempts to reactivate it.",
       "then": "The state transition is rejected; a new Assignment ID is required.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-015",
@@ -156,7 +198,10 @@
       "when": "Membership is suspended with actor and reason.",
       "then": "All active assignments become suspended in the same transaction.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-016",
@@ -166,7 +211,10 @@
       "when": "Membership returns to active.",
       "then": "The RoleAssignments remain suspended and require fresh approval/revalidation.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-017",
@@ -176,7 +224,10 @@
       "when": "Membership transitions to ended with reason and actor.",
       "then": "All current assignments become revoked terminally and audit/evidence is recorded.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-018",
@@ -186,7 +237,10 @@
       "when": "The event trigger is forced to fail.",
       "then": "The state mutation rolls back and no success is visible.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-019",
@@ -195,8 +249,11 @@
       "given": "A RoleAssignment event has been committed.",
       "when": "The app attempts UPDATE or DELETE on the event.",
       "then": "The event journal rejects mutation.",
-      "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "execution_identity": "admin_fixture_or_app_path",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-020",
@@ -205,8 +262,11 @@
       "given": "A permission or RoleTemplate is published.",
       "when": "The app tries to edit or delete the published version.",
       "then": "Mutation is rejected.",
-      "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "execution_identity": "admin_fixture_or_app_path",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-021",
@@ -215,8 +275,11 @@
       "given": "A RoleCombination has been published.",
       "when": "The app tries to alter its exact members or approvals.",
       "then": "Mutation is rejected.",
-      "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "execution_identity": "admin_fixture_or_app_path",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-022",
@@ -226,7 +289,10 @@
       "when": "The app tries to edit the policy version.",
       "then": "Mutation is rejected.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-023",
@@ -236,7 +302,10 @@
       "when": "The app or admin attempts to publish the policy.",
       "then": "Publication is rejected until at least one exact combination is published.",
       "execution_identity": "admin_fixture_or_app_path",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-024",
@@ -246,7 +315,10 @@
       "when": "It carries permissions scoped SELF or ASSIGNED_RESOURCE.",
       "then": "Membership-scope compatibility still rejects it.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-025",
@@ -256,7 +328,10 @@
       "when": "The effective permission query is constrained to one selected Membership.",
       "then": "Only assignments on the selected Membership contribute; no cross-membership union occurs.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-026",
@@ -266,7 +341,10 @@
       "when": "The effective permission source query runs.",
       "then": "Both contributing assignment IDs are represented in the result.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-027",
@@ -276,7 +354,10 @@
       "when": "Both transactions lock User/Membership and proceed concurrently.",
       "then": "At most one valid single role commits; the incompatible pair is rejected.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-028",
@@ -285,8 +366,11 @@
       "given": "The PostgreSQL conformance suite completes.",
       "when": "Teardown runs using the admin connection.",
       "then": "The isolated rbac_trial schema and synthetic fixtures are dropped; no application schema changes remain.",
-      "execution_identity": "separate_admin_fixture_setup",
-      "status": "SPECIFIED_PENDING_CI"
+      "execution_identity": "admin_fixture_or_app_path",
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-029",
@@ -296,7 +380,10 @@
       "when": "It attempts to create a table in rbac_trial.",
       "then": "PostgreSQL rejects the DDL; schema creation remains a separate admin fixture responsibility.",
       "execution_identity": "hudoorak_app_direct_login",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-030",
@@ -306,7 +393,10 @@
       "when": "The privileged test fixture attempts to update a member row or approval record.",
       "then": "The immutability triggers reject both mutations; published combination meaning remains fixed.",
       "execution_identity": "separate_admin_fixture_setup",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-031",
@@ -316,7 +406,10 @@
       "when": "The fixture attempts to publish the policy version.",
       "then": "The publication guard rejects the transaction.",
       "execution_identity": "separate_admin_fixture_setup",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     },
     {
       "id": "RBAC-PG-032",
@@ -326,7 +419,10 @@
       "when": "The privileged test fixture attempts to update or delete an event row.",
       "then": "The append-only trigger rejects both operations.",
       "execution_identity": "separate_admin_fixture_setup",
-      "status": "SPECIFIED_PENDING_CI"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
+      "workflow_run_id": 49573017875,
+      "job_id": 152643436936,
+      "executed_at": "2026-12-15"
     }
   ]
 }
