@@ -656,7 +656,7 @@ For the first tenant release, the persisted Session context kind is limited to `
 
 HUD-BE-04.42 recommends a tightly scoped private bootstrap-function boundary for resolving Session/User/Membership before tenant RLS context exists. The recommended `SECURITY DEFINER` functions, dedicated NOLOGIN owner, limited column grants, safe search_path, PUBLIC EXECUTE revocation, direct-app tests and session-only dependency split remain subject to Security/Database acceptance. No broad SELECT grant to `hudoorak_app` is implied.
 
-The existing `selectMyMembershipContext` operation must be amended (same existing IF/operationId) to carry and return Context Version/ETag for compare-and-set. Ordinary context selection must not rotate the Session secret or CSRF token; otherwise competing tabs using the same old cookie can fail authentication before the version check and cannot reliably receive the specified 409 conflict. Privilege elevation remains a separate reauthentication/step-up event.
+The existing `selectMyMembershipContext` operation must be amended (same existing IF/operationId) to carry and return Context Version/ETag for compare-and-set. Use a strong `If-Match` ETag; a stale precondition returns 412 Precondition Failed and a missing required precondition returns 428 Precondition Required. Reserve 409 Conflict for separate domain conflicts. Ordinary context selection must not rotate the Session secret or CSRF token; otherwise competing tabs using the same old cookie can fail authentication before the version check and cannot reliably receive the stale-precondition response. Privilege elevation remains a separate reauthentication/step-up event.
 
 ### 17.5 No implementation authorization
 
