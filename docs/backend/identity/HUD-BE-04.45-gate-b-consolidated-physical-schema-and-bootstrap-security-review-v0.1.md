@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-04 / RG-04 / Identity Persistence |
 | Version | 0.1 |
 | Status | CONSOLIDATED ENGINEERING REVIEW; GATE B REMAINS OPEN |
-| Reviewed artifacts | HUD-BE-04.41, 04.42, 04.43, 04.44; tenant-context contracts and PostgreSQL mechanics |
+| Reviewed artifacts | HUD-BE-04.41 through 04.46; tenant-context contracts and PostgreSQL mechanics |
 | Target database | PostgreSQL 18.x |
 | Scope | Identity physical schema readiness, pre-tenant bootstrap boundary, Membership lifecycle integration, dependencies and test gates |
 | Explicit exclusions | No ORM, Alembic, SQL function, DDL, database, role, GRANT/REVOKE, RLS, API route, production credential, or runtime change |
@@ -35,7 +35,7 @@ Reviewed:
 4. HUD-BE-04.44 v0.2 — Membership scope, lifecycle and uniqueness decisions.
 5. HUD-BE-04.46 v0.1 — Membership lifecycle authority matrix and pilot policy.
 6. Existing tenant-context contracts, SQLAlchemy UnitOfWork tests, and PostgreSQL transaction-local context mechanics.
-6. Existing Organization/Branch model and migration relationship evidence recorded in HUD-BE-04.42.
+7. Existing Organization/Branch model and migration relationship evidence recorded in HUD-BE-04.42.
 
 Evidence limits:
 - The design documents and test contracts were inspected; no new local test suite was run for this review.
