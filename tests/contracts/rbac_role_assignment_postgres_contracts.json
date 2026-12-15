@@ -17,8 +17,8 @@
       "then": "current_user is hudoorak_app and no privileged role attributes are present.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -30,8 +30,8 @@
       "then": "The database denies schema CREATE; only the test admin provisions schema and fixtures.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -43,8 +43,8 @@
       "then": "The composite FK rejects the assignment.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -56,8 +56,8 @@
       "then": "The database rejects it before activation.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -69,8 +69,8 @@
       "then": "The partial unique index rejects the duplicate.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -82,8 +82,8 @@
       "then": "A Membership lock and database guard reject the third assignment.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -95,8 +95,8 @@
       "then": "The exact one-role set is accepted.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -108,8 +108,8 @@
       "then": "The exact two-role set is accepted in the disposable fixture only.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -121,8 +121,8 @@
       "then": "The deferred exact-set guard rejects commit.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -134,8 +134,8 @@
       "then": "The complete set fails exact-set matching and the transaction rolls back.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -147,8 +147,8 @@
       "then": "The deferred guard rejects the set despite its combination row.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -160,8 +160,8 @@
       "then": "The CHECK/trigger rejects the assignment.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -173,8 +173,8 @@
       "then": "Allowed transitions succeed; pending/active/suspended to terminal revoked/expired are accepted; forbidden transitions fail.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -186,8 +186,8 @@
       "then": "The state transition is rejected; a new Assignment ID is required.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -199,8 +199,8 @@
       "then": "All active assignments become suspended in the same transaction.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -212,8 +212,8 @@
       "then": "The RoleAssignments remain suspended and require fresh approval/revalidation.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -225,8 +225,8 @@
       "then": "All current assignments become revoked terminally and audit/evidence is recorded.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -238,8 +238,8 @@
       "then": "The state mutation rolls back and no success is visible.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -251,8 +251,8 @@
       "then": "The event journal rejects mutation.",
       "execution_identity": "admin_fixture_or_app_path",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -264,8 +264,8 @@
       "then": "Mutation is rejected.",
       "execution_identity": "admin_fixture_or_app_path",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -277,8 +277,8 @@
       "then": "Mutation is rejected.",
       "execution_identity": "admin_fixture_or_app_path",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -290,8 +290,8 @@
       "then": "Mutation is rejected.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -303,8 +303,8 @@
       "then": "Publication is rejected until at least one exact combination is published.",
       "execution_identity": "admin_fixture_or_app_path",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -316,8 +316,8 @@
       "then": "Membership-scope compatibility still rejects it.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -329,8 +329,8 @@
       "then": "Only assignments on the selected Membership contribute; no cross-membership union occurs.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -342,8 +342,8 @@
       "then": "Both contributing assignment IDs are represented in the result.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -355,8 +355,8 @@
       "then": "At most one valid single role commits; the incompatible pair is rejected.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -368,8 +368,8 @@
       "then": "The isolated rbac_trial schema and synthetic fixtures are dropped; no application schema changes remain.",
       "execution_identity": "admin_fixture_or_app_path",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -381,8 +381,8 @@
       "then": "PostgreSQL rejects the DDL; schema creation remains a separate admin fixture responsibility.",
       "execution_identity": "hudoorak_app_direct_login",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -394,8 +394,8 @@
       "then": "The immutability triggers reject both mutations; published combination meaning remains fixed.",
       "execution_identity": "separate_admin_fixture_setup",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -407,8 +407,8 @@
       "then": "The publication guard rejects the transaction.",
       "execution_identity": "separate_admin_fixture_setup",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     },
     {
@@ -420,9 +420,19 @@
       "then": "The append-only trigger rejects both operations.",
       "execution_identity": "separate_admin_fixture_setup",
       "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
-      "workflow_run_id": 49573017875,
-      "job_id": 152643436936,
+      "workflow_run_id": 49573428577,
+      "job_id": 152644907591,
       "executed_at": "2026-12-15"
     }
-  ]
+  ],
+  "latest_validation": {
+    "workflow_run_id": 49573428577,
+    "job_id": 152644907591,
+    "execution_date": "2026-12-15",
+    "workflow_conclusion": "success",
+    "postgres_tests_passed": 25,
+    "static_catalogue_tests_passed": 12,
+    "database": "PostgreSQL 18.7 disposable GitHub Actions service",
+    "application_identity": "direct hudoorak_app LOGIN; no SET ROLE"
+  }
 }
