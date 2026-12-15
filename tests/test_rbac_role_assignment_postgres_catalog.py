@@ -145,8 +145,8 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
                 self.assertGreater(case["job_id"], 0)
                 self.assertEqual(case["executed_at"], "2026-12-15")
         evidence = self.catalogue["latest_validation"]
-        self.assertEqual(evidence["workflow_run_id"], 49573428577)
-        self.assertEqual(evidence["job_id"], 152644907591)
+        self.assertEqual(evidence["workflow_run_id"], 49573925459)
+        self.assertEqual(evidence["job_id"], 152646653660)
         self.assertEqual(evidence["workflow_conclusion"], "success")
         self.assertEqual(evidence["postgres_tests_passed"], 25)
         self.assertEqual(evidence["static_catalogue_tests_passed"], 12)
