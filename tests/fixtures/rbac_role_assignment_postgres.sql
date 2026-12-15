@@ -242,6 +242,7 @@ CREATE INDEX ix_trial_role_assignment_template_state
 ON rbac_trial.role_assignments (role_template_id,assignment_state);
 
 CREATE TABLE rbac_trial.role_assignment_events (
+    event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
     event_id UUID PRIMARY KEY,
     assignment_id UUID NOT NULL REFERENCES rbac_trial.role_assignments(assignment_id) ON DELETE RESTRICT,
     from_state TEXT NULL,
@@ -252,7 +253,7 @@ CREATE TABLE rbac_trial.role_assignment_events (
 );
 
 CREATE INDEX ix_trial_assignment_events_assignment_time
-ON rbac_trial.role_assignment_events (assignment_id,occurred_at);
+ON rbac_trial.role_assignment_events (assignment_id,event_seq);
 
 CREATE OR REPLACE FUNCTION rbac_trial.reject_published_mutation()
 RETURNS TRIGGER
