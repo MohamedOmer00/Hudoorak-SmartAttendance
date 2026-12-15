@@ -5,8 +5,8 @@
 | Project | Hudoorak — SmartAttendance |
 | Phase | HUD-03 — User Flows and Experience Design |
 | Work item | HUD-03.18 |
-| Version | 1.0 |
-| Status | ACCEPTED — role, permission and delegation screen-design baseline |
+| Version | 1.1 |
+| Status | ACCEPTED — original visual baseline; multi-role interaction requirements added, visual Figma update pending |
 | Date | 2026-12-11 |
 | Figma file | https://www.figma.com/design/EHrrWJU5FVvyfRFmquG9F7 |
 | Figma page | Components & Screens |
@@ -335,3 +335,64 @@ The following remain engineering/policy work before implementation:
 - Elevated-role assignment/approval process.
 - Audit event schema for authorization changes.
 - Backend effective-permission evaluator and its security tests.
+
+
+## 11. Multi-role Membership assignment interaction requirements — 2026-12-15
+
+The Project Owner accepted the multi-role-per-Membership model. The detailed permission and combination policy is maintained in HUD-SEC-02 v0.3. These requirements update the intended ROLE-02/ROLE-03 behavior; they do **not** claim the existing Figma frames have already been redrawn or that APIs/runtime authorization exist.
+
+### 11.1 ROLE-03 must become a RoleAssignment manager
+
+The membership access view must no longer assume a single role selector. It must show a list of independent RoleAssignments attached to the selected Membership, including:
+- role name and immutable template version;
+- assignment state: pending, active, suspended, revoked or expired;
+- granting actor and independent approver where required;
+- reason/source reference and effective/revocation times;
+- current combination-policy version and compatibility result.
+
+Each role is a separate assignment record. Do not store a comma-separated role list on Membership and do not present the combination as a new role title.
+
+### 11.2 Adding a role
+
+The add-role flow must:
+1. Load the current Membership and all active RoleAssignments from the server.
+2. Show only role templates compatible with the exact Membership scope and target eligibility.
+3. Ask the backend to evaluate the complete resulting role set against the active, versioned combination allowlist.
+4. Show the effective permission preview with source role/assignment for each permission; preserve scope and resource predicates.
+5. Require two distinct authorized Institution Administrators for a multi-role addition; neither may be the target User.
+6. Show the required Institution Operations/Security policy approval state. A candidate or unpublished combination must be disabled, not offered as an active grant.
+7. Return success only after assignment and audit commit.
+
+Current status: no multi-role set is approved. Doctor + Supervisor is a review candidate only. Branch Administrator + Supervisor is prohibited; Branch Administrator + Doctor is deferred; Student+staff on one Membership is prohibited for the pilot; Platform stays separate. The UI must not permit any of these combinations as an effective assignment until the relevant policy is explicitly published.
+
+### 11.3 Permission preview and revocation
+
+The preview must calculate the union of permissions from active assignments on this exact selected Membership only. It must display the contributing assignment(s) for each capability. It must never include permissions from another Membership or from a Platform principal.
+
+When one role is removed/revoked:
+- its unique permission contributions disappear on the next authorization evaluation;
+- an overlapping permission remains only if another active role in the same still-approved set independently supplies it;
+- the UI shows the remaining source assignment;
+- stale success state or cached access must not be shown.
+
+Mandatory scope, resource relationship, eligibility, self-approval, conflict-of-interest, audit and step-up restrictions cannot be overridden by a role combination.
+
+### 11.4 RoleAssignment lifecycle display
+
+The UI must distinguish role-assignment state from Membership state:
+
+| RoleAssignment state | UI behavior |
+|---|---|
+| pending | Awaiting approval; no effective access |
+| active | Effective only within selected Membership and approved policy |
+| suspended | No effective access; review/re-activation action subject to policy |
+| revoked | Terminal history entry; new assignment required for a later grant |
+| expired | Terminal history entry; new assignment required for a later grant |
+
+Membership suspension suspends active role assignments atomically. Membership ending revokes all assignments terminally. Membership reactivation does not automatically restore prior assignments.
+
+### 11.5 Current API and visual-design gap
+
+The current Identity OpenAPI draft has `IF-RBAC-003 / assignRoleToMembership` for role assignment, but still leaves `x-authz` and `x-required-permission` as TBD. It does not yet establish a complete canonical contract for RoleAssignment revoke/suspend/reactivate/history operations. Do not invent new IF IDs in the frontend; the API design must resolve whether those are added under IF-RBAC-003 or receive new approved interface identifiers.
+
+The current Figma ROLE-03 frame is an initial static assignment design, not a validated multi-role interaction design. Figma visual changes, keyboard/accessibility review and responsive variants remain pending. Until those are completed, this specification is the behavior target only; no production frontend or visual update is claimed.
