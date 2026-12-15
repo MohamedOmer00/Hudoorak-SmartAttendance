@@ -22,7 +22,7 @@ Adopt the following as the logical persistence boundary for the identity foundat
 2. **Membership is scoped access relationship, not a role.** It belongs to exactly one User and one Organization, and is either Organization-scoped or exactly one Branch-scoped.
 3. **Session is server-side and revocable.** The browser presents only a random opaque secret; the database stores only a verifier/digest. A Session is bound to one User and at most one selected tenant Membership at a time.
 4. **The selected Membership is authoritative only after server-side revalidation.** No browser-supplied User, Organization, Branch, role, permission or context version is trusted as authority.
-5. **Context Version is a monotonic compare-and-set version.** Each successful context change increments it exactly once; stale concurrent requests fail with HTTP 409.
+5. **Context Version is a monotonic compare-and-set version.** Each successful context change increments it exactly once; stale concurrent requests fail with HTTP 412 Precondition Failed.
 6. **A tenant Membership cannot represent Platform scope.** Platform authorization requires a separate Platform principal/grant resolution path. A null Membership is not proof of Platform authority.
 7. **New identity-owned primary keys use native PostgreSQL UUIDv4.** Existing Organization, Branch and Student integer primary keys remain unchanged.
 8. **No effective RBAC model is frozen here.** Membership existence alone grants no permissions; AUTH-OPEN-12 remains open.
@@ -83,20 +83,18 @@ All new tables below belong in the `identity` schema. The exact schema owner and
 | Column | Proposed PostgreSQL type | Rules |
 |---|---|---|
 | `user_id` | UUID | Primary key; UUIDv4 generated server-side |
-| `account_state` | VARCHAR(16) | CHECK: PENDING, ACTIVE, SUSPENDED, DISABLED |
+| `account_state` | VARCHAR(24) | Candidate lowercase values `pending`, `active`, `suspended`, `disabled`; final lifecycle vocabulary remains open |
 | `credential_version` | BIGINT | NOT NULL, default 1, must be positive |
 | `created_at` | TIMESTAMPTZ | NOT NULL, server/database time |
 | `updated_at` | TIMESTAMPTZ | NOT NULL, server/database time |
-| `suspended_at` | TIMESTAMPTZ NULL | Set only by approved account-state transition |
-| `disabled_at` | TIMESTAMPTZ NULL | Set only by approved account-state transition |
 
 **Rules**
 
 - No Organization ID, Branch ID, Student number, Employee number, role or permission is stored on User.
 - No raw password, session secret, recovery secret or MFA secret is stored on this table.
 - `credential_version` is a security epoch. Password change/recovery or another approved global credential reset increments it atomically. A Session whose snapshot differs is invalid.
-- `account_state` is global. SUSPENDED or DISABLED blocks new authentication and invalidates all existing Sessions.
-- The final transition matrix, reactivation authority and account-deletion/retention policy still require Product, Security and Privacy review.
+- `account_state` is global. A non-active state blocks new authentication and invalidates all existing Sessions; the final state catalogue and reactivation rules remain open.
+- The final transition matrix, reactivation authority and account-deletion/retention policy still require Product, Security and Privacy review. State-change timestamps and actor/history belong in the approved audit trail rather than redundant User state columns in the first physical version.
 - User hard-delete is not an ordinary account lifecycle action; preserve audit and domain history according to the approved retention schedule.
 
 Password credential material belongs in a separate authentication-credential relation when AUTH-OPEN-06 is approved. Argon2id is the accepted algorithm family, but parameter values, benchmark results, rehash policy and storage format are not frozen by this document.
@@ -107,10 +105,9 @@ Password credential material belongs in a separate authentication-credential rel
 |---|---|---|
 | `contact_id` | UUID | Primary key; UUIDv4 |
 | `user_id` | UUID | NOT NULL FK to users |
-| `channel` | VARCHAR(8) | PHONE or EMAIL |
-| `display_value` | TEXT | User-facing value; sensitive |
-| `canonical_value` | TEXT | Canonical lookup value; sensitive |
-| `verification_state` | VARCHAR(12) | PENDING, VERIFIED, REJECTED |
+| `channel` | VARCHAR(8) | Candidate lowercase values `phone` or `email`, matching the earlier physical ERD |
+| `display_value` | VARCHAR(320) | User-facing value; sensitive |
+| `canonical_value` | VARCHAR(320) | Canonical lookup value; sensitive; bounded length for a safe unique B-tree key |
 | `verified_at` | TIMESTAMPTZ NULL | Set only after successful proof |
 | `is_primary` | BOOLEAN | At most one primary verified contact per channel and User |
 | `created_at` | TIMESTAMPTZ | NOT NULL |
@@ -118,13 +115,15 @@ Password credential material belongs in a separate authentication-credential rel
 
 **Rules**
 
-- Only VERIFIED and non-retired values may be used for sign-in or recovery.
+- Only contacts with `verified_at IS NOT NULL` and `retired_at IS NULL` may be used for sign-in or recovery. Verification state is derived from these timestamps; do not store a redundant `verification_state` column.
 - A canonical verified phone/email must have one global owner. Institution-specific duplicates are not allowed for the same global contact.
 - Do not merge Users because contact strings match; only verified ownership plus the approved linking process can establish a relationship.
-- Pending values may collide. The verification transaction must claim the canonical value under a database uniqueness constraint so concurrent verifications cannot produce two owners.
+- Unverified contacts (`verified_at IS NULL`) may collide. Verification finalization must claim the canonical value under a database uniqueness constraint so concurrent verifications cannot produce two owners. Failed challenge attempts belong to the separately gated challenge subsystem, not a competing contact-state column.
+- A primary contact must be verified and not retired (`is_primary = FALSE OR (verified_at IS NOT NULL AND retired_at IS NULL)`).
 - At most one primary verified phone and one primary verified email per User.
+- Contact state is derived from `verified_at` and `retired_at`; a second `verification_state` column is intentionally excluded to prevent contradictory states.
 - Raw contact values must not appear in audit metadata or operational logs.
-- Normalization, case handling, contact release, recycled phone numbers and collision recovery remain AUTH-OPEN-07 and AUTH-OPEN-15. The partial unique indexes below are therefore conditional design intent, not approved DDL.
+- E.164 phone canonicalization, case-insensitive Hudoorak email identity, global uniqueness of verified non-retired contacts and reservation across User account states were previously owner-approved sub-decisions recorded in HUD-BE-04.10. AUTH-OPEN-07 remains open for ownership proof, release/recovery, historical collisions and operational verification controls. The partial index predicates are design recommendations, not approved DDL.
 
 Conditional indexes for review:
 
@@ -132,14 +131,28 @@ Conditional indexes for review:
 -- Design sketch only; do not execute.
 CREATE UNIQUE INDEX uq_user_contacts_verified_value
 ON identity.user_contacts (channel, canonical_value)
-WHERE verification_state = 'VERIFIED' AND retired_at IS NULL;
+WHERE verified_at IS NOT NULL AND retired_at IS NULL;
 
 CREATE UNIQUE INDEX uq_user_contacts_primary_channel
 ON identity.user_contacts (user_id, channel)
 WHERE is_primary = TRUE
-  AND verification_state = 'VERIFIED'
+  AND verified_at IS NOT NULL
   AND retired_at IS NULL;
 ```
+
+
+Candidate checks for `identity.user_contacts` (design sketch only):
+
+```sql
+CHECK (channel IN ('phone', 'email'));
+CHECK (length(canonical_value) BETWEEN 1 AND 320);
+CHECK (
+  NOT is_primary
+  OR (verified_at IS NOT NULL AND retired_at IS NULL)
+);
+```
+
+The canonicalization service must ensure that `canonical_value` is a normalized E.164 number for phone or the approved canonical email value for email. The database CHECKs validate shape/length and do not replace application normalization or ownership proof.
 
 ### 4.3 `identity.memberships` — institutional relationship and scope
 
@@ -148,9 +161,9 @@ WHERE is_primary = TRUE
 | `membership_id` | UUID | Primary key; UUIDv4 |
 | `user_id` | UUID | NOT NULL FK to users |
 | `organization_id` | INTEGER | NOT NULL FK to existing Organization |
-| `scope_type` | VARCHAR(16) | ORGANIZATION or BRANCH |
+| `scope_type` | VARCHAR(16) | `ORGANIZATION` or `BRANCH`; persisted uppercase to align with domain `ScopeKind` |
 | `branch_id` | INTEGER NULL | NULL only for ORGANIZATION scope |
-| `membership_state` | VARCHAR(12) | PENDING, ACTIVE, SUSPENDED, ENDED |
+| `membership_state` | VARCHAR(12) | Candidate lowercase values `pending`, `active`, `suspended`, `ended`; final lifecycle vocabulary remains open |
 | `created_at` | TIMESTAMPTZ | NOT NULL |
 | `updated_at` | TIMESTAMPTZ | NOT NULL |
 | `ended_at` | TIMESTAMPTZ NULL | Required only for ENDED state |
@@ -161,7 +174,7 @@ WHERE is_primary = TRUE
 2. BRANCH scope requires `branch_id IS NOT NULL`.
 3. `(organization_id, branch_id)` must reference the existing Branch composite key `(organization_id, id)`; a Branch from another Organization is impossible.
 4. Membership is owned by exactly one User and cannot be transferred by changing `user_id`.
-5. ENDED requires `ended_at IS NOT NULL`; non-ended states require `ended_at IS NULL`.
+5. Candidate lifecycle consistency check: `membership_state = 'ended'` iff `ended_at IS NOT NULL`; do not apply until the final lifecycle vocabulary is approved.
 6. PENDING and SUSPENDED memberships do not authorize protected tenant actions.
 7. A suspended-but-not-ended relationship remains current for uniqueness purposes.
 8. A change from Branch scope to Organization scope is a separate relationship; it is never an in-place scope widening.
@@ -172,15 +185,17 @@ To support the Session composite foreign key, add a candidate uniqueness constra
 
 **Conditional current-row uniqueness**
 
-The previously reviewed HUD-BE-04.16 proposal recommends:
+The engineering default selected for the pilot physical model is to permit explicit coexistence:
 - at most one current Organization Membership per User/Organization;
 - at most one current Branch Membership per User/Organization/Branch;
-- a User may have multiple Branch memberships and an Organization Membership in the same Organization only if the institution approves coexistence.
+- a User may have one Organization Membership and multiple Branch Memberships in the same Organization.
+
+Every request still selects exactly one Membership and permissions are never unioned across them. Coexistence increases relationship flexibility without expanding any single request's scope. Institutional operations must confirm whether this reflects actual appointments; until then, provisioning policy remains conservative and no operational Membership grant is implied.
 
 Candidate indexes:
 
 ```sql
--- Design sketch only; coexistence policy must be approved first.
+-- Design sketch only; engineering default permits coexistence, subject to institutional validation before DDL.
 CREATE UNIQUE INDEX uq_memberships_current_organization
 ON identity.memberships (user_id, organization_id)
 WHERE scope_type = 'ORGANIZATION' AND ended_at IS NULL;
@@ -190,7 +205,7 @@ ON identity.memberships (user_id, organization_id, branch_id)
 WHERE scope_type = 'BRANCH' AND ended_at IS NULL;
 ```
 
-Do not freeze or create these indexes until the institution confirms its staff appointment/delegation model and the membership lifecycle semantics.
+The index predicates are now the selected engineering design default. DDL remains blocked until the institution confirms the coexistence model and the Membership lifecycle vocabulary/transition rules. The database constraints define currentness by `ended_at IS NULL`, independently of whether a current Membership is pending, active or suspended.
 
 ### 4.4 `identity.sessions` — revocable server-side browser sessions
 
@@ -201,10 +216,11 @@ Do not freeze or create these indexes until the institution confirms its staff a
 | `session_secret_digest` | BYTEA | NOT NULL, unique, exactly 32 bytes for SHA-256 of a 256-bit random secret |
 | `csrf_token_digest` | BYTEA | NOT NULL, exactly 32 bytes for the session-bound CSRF token verifier |
 | `credential_version` | BIGINT | User credential_version snapshot at issue time |
-| `selected_context_kind` | VARCHAR(24) | NONE, TENANT_MEMBERSHIP, PLATFORM |
+| `selected_context_kind` | VARCHAR(24) | `NONE` or `TENANT_MEMBERSHIP` for the first tenant release; `PLATFORM` is excluded until a separate Platform principal/grant design is approved |
 | `selected_membership_id` | UUID NULL | Set only for TENANT_MEMBERSHIP |
 | `context_version` | BIGINT | NOT NULL, default 0, non-negative and monotonic |
 | `session_policy_version` | VARCHAR(32) | Identifies the server-side timeout/security policy applied at issue |
+| `assurance_context` | VARCHAR(64) | Opaque server-issued authentication context; vocabulary and step-up semantics remain AUTH-OPEN-02/03, and no NIST AAL is implied |
 | `issued_at` | TIMESTAMPTZ | NOT NULL, server/database time |
 | `last_activity_at` | TIMESTAMPTZ | NOT NULL; qualifying activity only |
 | `idle_expires_at` | TIMESTAMPTZ | NOT NULL; server enforced |
@@ -214,8 +230,9 @@ Do not freeze or create these indexes until the institution confirms its staff a
 | `secret_version` | BIGINT | NOT NULL, default 1, incremented on secret rotation |
 | `revoked_at` | TIMESTAMPTZ NULL | NULL means not explicitly revoked |
 | `revocation_reason` | VARCHAR(32) NULL | Controlled non-secret reason code |
-| `created_at` | TIMESTAMPTZ | NOT NULL |
 | `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+`issued_at` is the canonical Session creation timestamp; do not also store a duplicate `created_at` column.
 
 **Critical relational constraint**
 
@@ -232,17 +249,37 @@ A CHECK constraint must enforce the context shape:
 
 - NONE → `selected_membership_id IS NULL`;
 - TENANT_MEMBERSHIP → `selected_membership_id IS NOT NULL`;
-- PLATFORM → `selected_membership_id IS NULL`.
+- `PLATFORM` is not an allowed value in the first-release Session context check. It is deferred until its separate grant model is approved.
 
-PLATFORM in this field only identifies the requested principal path. It does not establish platform authority. The platform request dependency must resolve a separately approved Platform access grant/principal and construct a Platform subject with no Organization or Branch identifiers. This document does not define Platform grants because AUTH-OPEN-12 remains open. The tenant Membership resolver must reject PLATFORM context rather than interpreting a missing Membership as permission.
+
+Candidate Session context CHECK (design sketch only):
+
+```sql
+CHECK (selected_context_kind IN ('NONE', 'TENANT_MEMBERSHIP')),
+CHECK (
+  (selected_context_kind = 'NONE' AND selected_membership_id IS NULL)
+  OR
+  (selected_context_kind = 'TENANT_MEMBERSHIP' AND selected_membership_id IS NOT NULL)
+);
+```
+
+This deliberately excludes PLATFORM from the first-release Session schema. Do not represent Platform as a null Membership fallback.
+
+The first physical release must not persist `PLATFORM` as a selectable Session context. It supports only `NONE` and `TENANT_MEMBERSHIP`. Platform scope remains explicit in the domain model but is deferred from Session persistence until a separate Platform principal/grant model and resolver are approved under AUTH-OPEN-12. A null `selected_membership_id` never implies Platform authority.
 
 Additional checks:
 
 - `context_version >= 0`;
 - `secret_version > 0`;
+- `octet_length(session_secret_digest) = 32` and `octet_length(csrf_token_digest) = 32` for the proposed SHA-256 verifiers;
+- `revoked_at IS NULL` iff `revocation_reason IS NULL` (the final reason-code catalogue remains open);
+- `revoked_at IS NULL OR revoked_at >= issued_at`;
 - `credential_version > 0`;
 - `issued_at < absolute_expires_at`;
+- `issued_at <= last_activity_at < idle_expires_at`;
 - `idle_expires_at <= absolute_expires_at`;
+- `last_secret_rotated_at >= issued_at`;
+- `last_reauthenticated_at IS NULL OR last_reauthenticated_at >= issued_at`;
 - a revoked Session has `revoked_at` and an approved reason code;
 - a digest is unique and cannot be reused by another Session.
 
@@ -286,7 +323,7 @@ Platform administrators are not represented as an Organization-wide Membership w
 - A Platform subject is a separate principal kind.
 - Platform scope has no Organization ID, Branch ID or tenant Membership ID.
 - A tenant Membership cannot be promoted to Platform scope.
-- A Session with `selected_context_kind = PLATFORM` must pass a separate Platform grant/policy resolver.
+- The first-release Session schema does not persist `PLATFORM` as a context kind. If a future design adds a Platform session context, it must pass a separate Platform grant/policy resolver.
 - The Platform grant model, permission catalogue, approval path and access audit rules remain AUTH-OPEN-12 design work.
 - Until that design is approved, Platform-protected operations remain unavailable/fail closed.
 
@@ -355,14 +392,15 @@ NIST SP 800-63B-4 requires periodic reauthentication and server termination at a
 
 Rotate the session secret after:
 - successful primary authentication and required MFA completion;
-- successful membership-context selection;
-- privilege elevation or step-up where policy requires it;
+- privilege elevation or step-up after the required reauthentication proof;
 - authenticated password change;
 - another approved reauthentication boundary.
 
+A routine Membership context switch is not, by itself, a session-secret rotation event in this reviewed design. If selecting a context requires privilege elevation, perform the separately approved step-up flow and rotate there.
+
 The old digest becomes invalid atomically when the new digest is committed. The CSRF verifier rotates at the same time. Secret rotation must not extend the current absolute expiry except after successful reauthentication.
 
-The 60-minute periodic renewal and the browser acknowledgement/retry behavior need Security and implementation review. If a response containing a new cookie is lost after commit, the old secret is already invalid; the safe recovery is a fresh sign-in rather than a grace window that permits replay. The exact UX and cross-tab handling must be tested before rollout.
+The 60-minute periodic renewal and the browser acknowledgement/retry behavior need Security and implementation review. It must be single-flight across tabs (or use another explicitly reviewed concurrency protocol) so concurrent requests do not race a token rotation. If a response containing a new cookie is lost after commit, the old secret is already invalid; the safe recovery is a fresh sign-in rather than a grace window that permits replay. The exact UX and cross-tab handling must be tested before rollout.
 
 ### 6.3 Revocation matrix
 
@@ -412,10 +450,79 @@ Required boundary:
 
 This is a material dependency, not a minor implementation detail. Persistent adapters and future RLS policy design remain blocked until Security/Database review approves this pre-tenant bootstrap boundary and proves that it does not create a broad identity-data read path.
 
+### 7.0.1 Required split between authenticated-session and tenant dependencies
+
+The current PR #14 FastAPI boundary deliberately rejects an authenticated Session with no selected Membership. That is correct for a tenant-protected operation, but it cannot also be the dependency for the existing `listMyMemberships` and `selectMyMembershipContext` operations: a new or returning User must be able to view and choose a Membership before any tenant context exists.
+
+The production composition therefore requires three distinct dependency boundaries:
+
+1. **Authenticated-session context:** validates User + Session and permits only self-scoped operations that do not require a selected Membership. It supports at least `listMyMemberships`, `selectMyMembershipContext`, session inventory/revocation and approved self-service profile/security operations.
+2. **Tenant authorization subject:** builds the existing single-Membership `AuthorizationSubject` only after a Session has a selected, active, User-owned Membership. Tenant business operations use this dependency and fail closed when no valid Membership is selected.
+3. **Platform principal:** a separate future dependency, unavailable until AUTH-OPEN-12 and the Platform grant model are approved. It must never be synthesized from an absent tenant Membership.
+
+The session-only context is not a weak fallback and does not authorize institution/branch data. It is a distinct authenticated principal with narrower self-service capabilities. The API implementation and test suite must prove both sides: no selected Membership can still list/select only the caller's own Memberships, while a tenant-protected route remains denied.
+
+### 7.0.2 Proposed pre-tenant bootstrap mechanism
+
+**Recommended engineering direction for Security/Database review:** expose a very small set of schema-qualified PostgreSQL `SECURITY DEFINER` functions in a private schema such as `auth_private`, instead of granting `hudoorak_app` broad SELECT access to identity tables.
+
+Candidate function responsibilities:
+
+- `resolve_session_context(p_session_secret BYTEA)`: accept the raw 32-byte session secret from the HttpOnly cookie and compute `pg_catalog.sha256(p_session_secret)` inside the function before looking up the stored digest. Return only Session/User security state, context version and an optional selected Membership's minimum scope/status fields. Never return the raw token, stored digest, contact value, password, MFA secret or broad profile data.
+- `list_own_memberships(p_session_secret BYTEA)`: derive the digest inside the function from the raw 32-byte session secret and return only the authenticated User's own selectable Membership summaries. The caller cannot supply a User ID as authority.
+- `verify_session_csrf(p_session_secret BYTEA, p_csrf_token BYTEA)`: compute both SHA-256 verifiers inside the function, validate the live Session and return only a boolean/typed validation outcome; never return either stored digest. Context-selection itself validates CSRF within `select_own_membership_context` in the same transaction.
+- `select_own_membership_context(p_session_secret BYTEA, p_csrf_token BYTEA, p_membership_id UUID, p_expected_context_version BIGINT)`: hash the raw session secret internally, validate the session-bound CSRF token without returning its stored digest, treat the requested Membership ID only as a selector, revalidate ownership/lifecycle/Organization/Branch consistency, and compare-and-set the context version.
+
+Security requirements for any such function:
+
+- A dedicated `NOLOGIN` owner role, not table owner, not superuser, and without `BYPASSRLS`, `CREATEDB`, `CREATEROLE` or replication attributes. The application role must not be a member of it and must not be able to `SET ROLE` to it.
+- The owner receives only column-level privileges needed by the reviewed functions. It owns no business tables and has no broad schema ownership.
+- A dedicated RLS policy may permit this non-login function owner to read the required bootstrap rows; it must not create a direct application-role SELECT policy. This capability is safe only insofar as the function code is narrow, fixed and reviewed.
+- Functions use a fixed safe `search_path` (for example `pg_catalog, pg_temp`), schema-qualify every non-catalog object, use no dynamic SQL, and never accept a caller-supplied User/Organization/Branch ID as authority.
+- Revoke function EXECUTE from PUBLIC and grant it only to `hudoorak_app` in the same migration transaction that creates the functions. The app receives schema USAGE only as needed and no base-table SELECT on the protected bootstrap columns.
+- All calls run through the already active request UnitOfWork connection/transaction; no second Engine connection and no owner/migrator connection is used by request code.
+- The raw session-secret input must be exactly 32 bytes. The function computes the SHA-256 digest internally using PostgreSQL 18's built-in `pg_catalog.sha256(bytea)`, then validates expiry, revocation, User eligibility and credential version. A stored digest must never be accepted as the function input, because that would turn a database verifier into a reusable function-call credential.
+- The function returns a generic not-authenticated result for unknown, revoked or expired secrets. It does not reveal another User or Membership's existence.
+- Raw session/CSRF secret bind parameters must be redacted from SQLAlchemy logs, tracing, APM, PostgreSQL statement/error logs and audit metadata; configure/test database parameter logging so those values are not emitted.
+- When the application connects to PostgreSQL over TCP, the app→database channel must use TLS with certificate/hostname validation; a same-host Unix-domain socket is acceptable only with restrictive filesystem/socket permissions. Never send raw Session/CSRF values over an untrusted network.
+- Configure PostgreSQL parameter logging to avoid bind-value disclosure (`log_parameter_max_length = 0` and `log_parameter_max_length_on_error = 0`), and verify effective settings in deployment tests. Application/trace/APM redaction remains independently required.
+- The function output is minimal and typed; no JSON blob of unrestricted identity rows is returned.
+
+This is a recommended narrow access boundary, not an approved `SECURITY DEFINER` implementation. PostgreSQL's official guidance warns that SECURITY DEFINER functions execute with the owner's privileges, must exclude untrusted schemas from `search_path`, and should have PUBLIC EXECUTE revoked before selective grants. Those conditions are mandatory review inputs, not a substitute for function-level threat analysis.
+
+### 7.0.3 Lock order and concurrency contract
+
+For security-state mutations that touch multiple identity rows, use one documented lock order: **User → Membership → Session**. An initial secret lookup may first identify candidate internal Session/User keys, but the implementation must lock in this order and then revalidate the raw secret's internally computed digest, ownership, status and context version under the locks before changing data.
+
+The membership-selection command must use a database compare-and-set against `context_version`. The first request with the current version may change the selected Membership and increment the version by one. A competing request carrying a stale version must receive HTTP 412 Precondition Failed, not become an unauthenticated 401 merely because the first request changed context. The same Session credential remains valid across ordinary context selection.
+
+Therefore:
+- a routine context switch changes only selected Membership and `context_version`;
+- it does not rotate the Session secret or CSRF token;
+- selecting the already-selected Membership with the current version is an idempotent no-op and does not increment the version;
+- privilege elevation, if required, is a separate reauthentication/step-up event and may rotate the Session secret under the approved AUTH-OPEN-02/03/12 policy;
+- session revocation or Membership suspension must serialize with protected requests according to the approved stale-access guarantee; the precise in-flight request guarantee remains AUTH-OPEN-01.
+
+### 7.0.4 Existing API contract gap — context version is not yet carried
+
+The current `hudoorak-identity-v1.openapi.yaml` definition of `selectMyMembershipContext` (IF-AUTH-003) accepts only `membership_id` and returns only `active_membership`. It does not currently carry an expected context version or return the new version/ETag.
+
+Before implementation, amend this **existing** operation (do not create a new IF ID or operationId) to:
+- return a strong `ETag` for the current selected-context representation, incorporating the server-issued Context Version;
+- require `If-Match` with that strong ETag for a context change;
+- return the new Context Version in the response body and a new `ETag` after success;
+- return 412 Precondition Failed when the If-Match validator is stale (the existing 409 response may remain for separate domain conflicts);
+- return 428 Precondition Required when the required `If-Match` header is missing;
+- ensure the Membership list/bootstrap response exposes the current version and current selected Membership reference without making the client authoritative.
+
+The current OpenAPI YAML declares neither 412 nor 428 for this operation; add both response declarations to the existing operation as part of the reviewed contract amendment, without changing the canonical operation/IF inventory.
+
+This is an OpenAPI contract amendment that must pass the strict 34-operation contract validator. It is not implemented in this PR.
+
 ### 7.1 Normal protected tenant request
 
 1. Extract the opaque credential from the approved HTTP cookie.
-2. Hash/verify it and load the Session from the active UnitOfWork.
+2. Pass the decoded 32-byte raw secret only as a parameter to the private bootstrap function; the function computes the stored digest internally and resolves the Session from the active UnitOfWork.
 3. Load the referenced User from the same transaction.
 4. Reject revoked/expired Session, mismatched credential_version or ineligible User.
 5. Require `selected_context_kind = TENANT_MEMBERSHIP`.
@@ -434,17 +541,18 @@ The existing operation `selectMyMembershipContext` remains the interface; this d
 Proposed transaction:
 
 1. Validate cookie session and CSRF token.
-2. Lock the Session row (`SELECT … FOR UPDATE`) within the active UnitOfWork.
-3. Compare the caller's expected context version with the persisted `context_version`. The expected value is only an optimistic concurrency precondition, never authorization data.
-4. Reload the requested Membership by `membership_id` + authenticated `user_id`; validate state and tenant relationships.
-5. Reject if context version is stale; return 409 without changing state.
-6. Update `selected_context_kind`, `selected_membership_id`, increment `context_version` exactly once, rotate session-secret digest and CSRF digest, and update rotation timestamps.
-7. Write the required audit record and commit atomically.
-8. Return the new cookie and CSRF value only after successful commit.
+2. Perform an initial digest lookup only to identify candidate internal Session/User keys; do not trust its result until revalidated.
+3. Acquire row locks in the defined order: User, requested Membership, then Session. Revalidate the digest, User state, selected context and requested Membership after the locks are held.
+4. Compare the caller's expected context version with the persisted `context_version`. The expected value is only an optimistic concurrency precondition, never authorization data.
+5. Validate that the requested Membership belongs to the authenticated User, is selectable under the approved lifecycle, and has a consistent Organization/Branch relationship.
+6. Reject if context version is stale; return 412 Precondition Failed without changing state.
+7. Update `selected_context_kind` and `selected_membership_id`, then increment `context_version` exactly once. A normal context switch does **not** rotate the session secret or CSRF token; they remain bound to the authenticated Session, not to the selected Membership.
+8. Write the required audit record and commit atomically.
+9. Return the new context version/ETag only after successful commit; no new cookie or CSRF token is issued for a routine switch.
 
-Preferred HTTP concurrency representation is an `If-Match` precondition carrying the last server-issued context version. The existing OpenAPI contract must be inspected and amended if it does not already define this precondition; this proposal does not silently change its schema. The client value is never trusted to identify a User, Membership or tenant.
+Preferred HTTP concurrency representation is a strong `If-Match` validator carrying an ETag derived from the last server-issued context version. The existing OpenAPI contract must be inspected and amended if it does not already define this precondition; this proposal does not silently change its schema. The client value is never trusted to identify a User, Membership or tenant.
 
-The exact successful-response/failed-response behavior after cookie rotation, including multiple open tabs, must be covered by browser tests before production activation.
+The successful response must return the new Context Version/ETag. A stale tab must receive 412 Precondition Failed while retaining the same authenticated Session cookie; browser tests must cover concurrent selection, rollback and tab refresh before production activation.
 
 ### 7.3 Membership state change
 
@@ -529,7 +637,7 @@ The following proposal-local acceptance cases are required before persistent ada
 | USM-T22 | Cookie-authenticated mutation omits or replays CSRF token | Request is rejected |
 | USM-T23 | Browser sends forged identity/tenant headers | Headers are ignored as authority |
 | USM-T24 | Membership selection uses current context_version | Version increments once and context is bound in the same transaction |
-| USM-T25 | Two tabs send the same expected version concurrently | Exactly one context update succeeds; the other receives 409 |
+| USM-T25 | Two tabs send the same expected version concurrently | Exactly one different-context update succeeds; the other receives 412 Precondition Failed |
 | USM-T26 | Context-selection transaction rolls back | Prior context/version/digest remain consistent; no half-rotated state |
 | USM-T27 | User logs out | Server-side Session is revoked; cookie deletion alone is insufficient |
 | USM-T28 | User revokes another User's session | No effect and no session-existence disclosure |
@@ -562,7 +670,7 @@ These 46 cases are design obligations only. They have not been executed and do n
 | UUIDv4 for new identity IDs | Previously owner-approved direction | Preserve; public references for legacy rows remain AUTH-OPEN-13 |
 | Logical User / Session / Membership responsibilities and relationships | ACCEPTED DESIGN BASELINE by owner on 2026-12-15 | Preserve; do not reinterpret as DDL approval |
 | Proposed physical columns, PostgreSQL types, indexes and constraints | Engineering proposal only | Backend/Database review at Gate B |
-| Organization/Branch membership coexistence and multiple-branch uniqueness | Open in HUD-BE-04.16 | Institution operations + Product decision |
+| Organization/Branch membership coexistence and multiple-branch uniqueness | Engineering default selected: coexistence permitted with one selected context and no permission union; institution sign-off still required before DDL | Institution operations + Product decision |
 | Membership state transitions, suspension/ending/reactivation and removal authority | OPEN — explicitly excluded from logical-baseline acceptance | Institution + Product decision; IF-MEM-002 remains unapproved |
 | Session idle/absolute profile and 60-minute secret renewal | AUTH-OPEN-01 OPEN — explicitly excluded from logical-baseline acceptance | Security + Product owner acceptance and pilot usability review |
 | Immediate revocation and maximum stale-access window | AUTH-OPEN-01 open | Security decision plus concurrency/integration evidence |
