@@ -250,3 +250,21 @@ Local PostgreSQL 18.7 verification on `hudoorak_migration_test` reproduced the C
 - Security/infrastructure: shared DB credential compromise threat model and whether transaction-local GUC + RLS is sufficient.
 
 The proposal adds TCTX-01..TCTX-25 test obligations. These are engineering proposal IDs, not canonical SRS AC/IF IDs. They do not close any AUTH-OPEN decision and do not authorize implementation or policy changes. PR #9's four expected failures remain open. RG-04 and RG-07 remain BLOCKED.
+
+
+
+## 17. Tenant Context review findings and TCTX contract catalog
+
+HUD-BE-04.35 identified material gaps to resolve before implementation:
+1. Authorization subject must bind one selected Membership; the current User-only port/fake cannot prove no permission union.
+2. Scope checks must be exact by default; current Branch-to-Organization metadata assertion is too broad.
+3. SessionStorePort needs atomic active-Membership selection with context version/compare-and-set.
+4. A narrow authenticated-user Membership bootstrap query must be specified before tenant context is established.
+5. Membership, grant, resource scope and protected mutation require a single approved transaction/concurrency boundary.
+6. Resource scope requires explicit PLATFORM/ORGANIZATION/BRANCH kind.
+7. UnitOfWork requires an explicit same-connection tenant context capability and pool-reset proof.
+8. Session-wide context-switch effects across browser tabs need stale-version conflict behavior.
+9. GUC + RLS cannot be represented as protection against arbitrary SQL under the shared app credential.
+10. OpenAPI membership selector and Gate Attendance branch principal must preserve the revised scope/context version contract.
+
+HUD-BE-04.36 defines TCTX-001..044. The catalog-integrity validator only validates that test definitions are complete and correctly categorized; it is not evidence that the actual functional controls pass. All functional cases remain unexecuted. AUTH-OPEN-01/12/14/16 and institutional Membership lifecycle decisions remain open. RG-04/RG-07 remain BLOCKED.
