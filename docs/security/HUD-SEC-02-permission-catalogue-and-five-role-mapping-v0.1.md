@@ -310,6 +310,28 @@ Cannot:
 
 The separate Platform role is limited to platform organization registry, subscription, configuration and health functions. The Platform Administrator does not receive tenant Membership lifecycle, academic, attendance, student, biometric or tenant-audit access. The separate platform event-read permission remains unassigned pending audit/privacy approval.
 
+### 6.7 Cross-role capability matrix
+
+Legend: **ALLOW** means a candidate capability is included in the proposed template; **LIMIT** means it is narrowly restricted by the stated resource relationship; **DENY** means no capability is mapped; **RESERVED** means policy/security approval is still required and no role receives it. This is still a draft matrix, not effective authorization.
+
+| Capability domain | Institution Administrator | Branch Administrator | Doctor | Supervisor | Student | Platform Administrator |
+|---|---|---|---|---|---|---|
+| Own profile, sessions and security | ALLOW — own account | ALLOW — own account | ALLOW — own account | ALLOW — own account | ALLOW — own account | ALLOW — own account |
+| Own Membership list/context selection | ALLOW — own Memberships | ALLOW — own Memberships | ALLOW — own Memberships | ALLOW — own Memberships | ALLOW — own Memberships | Separate platform session; not tenant Membership |
+| Membership directory/lifecycle | ALLOW — own Organization and its Branch Membership registry | LIMIT — exact Branch, eligible non-privileged staff only | DENY | DENY | LIMIT — own status only | DENY — no tenant Membership control |
+| Student admission review | ALLOW — own Organization | DENY | DENY | DENY | DENY — may submit own request only | DENY |
+| Organization/Branch registry | ALLOW — own Organization and child Branch registry | DENY | DENY | DENY | DENY | LIMIT — platform institution registry only |
+| Branch operational settings, rooms and schedules | LIMIT — organization schedule/structure; no Branch data inheritance | ALLOW — exact Branch | LIMIT — assigned lecture schedule only | DENY | LIMIT — own timetable only | DENY |
+| Assigned lecture and academic attendance | LIMIT — organization aggregate reporting only | DENY — no lecture roster by role alone | ALLOW — assigned lectures only | DENY | LIMIT — own records only | DENY |
+| Gate monitoring/manual verification | DENY — not in base template | DENY — config only, no manual gate record | DENY | ALLOW — exact Branch; evidence + reason + audit | LIMIT — own gate/attendance record only | DENY |
+| Attendance points/device credentials | DENY — no base assignment | ALLOW — exact Branch | DENY | LIMIT — read device status only | DENY | DENY |
+| Attendance reports/exports | ALLOW — organization aggregates; restricted export step-up | ALLOW — branch summaries; restricted export step-up | LIMIT — assigned lecture report | LIMIT — operational gate views only | LIMIT — own attendance only | DENY — no tenant reporting |
+| Audit events/legal holds | RESERVED — no default grant | RESERVED — no default grant | DENY | DENY | DENY | RESERVED — platform events only after audit/legal review |
+| Role catalogue/assignment | ALLOW — read; standard assignment; privileged two-person workflow | DENY | DENY | DENY | DENY | Separate platform role governance only |
+| Permission delegation | DENY — disabled in pilot | DENY | DENY | DENY | DENY | DENY — no tenant delegation path |
+
+The matrix clarifies the critical split: **Branch Administrator configures the Branch; Supervisor operates/monitors the gate; Doctor manages assigned lectures; Student sees only self; Institution Administrator manages the Organization and Membership registry; Platform Administrator remains on the separate platform boundary.**
+
 ## 7. Role assignment and lifecycle governance
 
 ### 7.1 Standard roles
