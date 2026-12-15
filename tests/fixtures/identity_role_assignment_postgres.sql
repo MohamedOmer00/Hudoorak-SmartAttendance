@@ -566,6 +566,13 @@ BEGIN
             USING ERRCODE = '23503';
     END IF;
 
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            'hudoorak:identity:membership:' || v_membership_id::TEXT,
+            20261215
+        )
+    );
+
     SELECT membership_state,scope_type
     INTO v_membership_state,v_membership_scope
     FROM identity.memberships
