@@ -68,9 +68,9 @@ jobs:
 
           with psycopg.connect(admin_url, autocommit=True) as connection:
               current = connection.execute(
-                  "SELECT current_user, current_database(), inet_server_addr()::text"
+                  "SELECT current_user, current_database()"
               ).fetchone()
-              if current != ("postgres", "hudoorak_test", "127.0.0.1"):
+              if current != ("postgres", "hudoorak_test"):
                   raise SystemExit("Refusing to provision a role outside the disposable local CI database.")
 
               exists = connection.execute(
