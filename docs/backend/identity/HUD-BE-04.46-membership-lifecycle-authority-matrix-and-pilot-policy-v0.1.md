@@ -4,10 +4,10 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Identity Authorization |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | ENGINEERING BASELINE PROPOSED FOR PILOT; INSTITUTIONAL AUTHORITY CONFIRMATION REQUIRED BEFORE ENABLING GRANTS |
 | Parent review | HUD-BE-04.45 — Gate B Consolidated Physical Schema and Bootstrap Security Review |
-| Related accepted design | HUD-03.1, HUD-03.7, HUD-03.17, HUD-03.18, HUD-BE-04.34 through 04.44 |
+| Related accepted design | HUD-03.1, HUD-03.7, HUD-03.17, HUD-03.18, HUD-BE-04.34 through 04.44; HUD-SEC-02 v0.1 (draft permission catalogue reference) |
 | Scope | Who may issue, activate, suspend, reactivate and end Organization/Branch Memberships |
 | Explicit exclusions | No final permission IDs/catalogue, role grants, API/route/OpenAPI changes, ORM, migration, DDL, database, GRANT/REVOKE, RLS, Figma edit or runtime authorization change |
 
@@ -400,3 +400,22 @@ Recommended next order:
 ## 15. Explicit non-actions
 
 This document does not activate any permission. It does not create API operations, modify OpenAPI, alter Figma, create database objects, change local or remote databases, add ORM/migrations, change roles/passwords/grants/RLS, or merge a pull request.
+
+
+## 14. Permission catalogue linkage — 2026-12-15
+
+The lifecycle authority matrix in this document defines **who may perform Membership lifecycle actions**. It does not itself define the full action-level permission catalogue or the remaining role capabilities.
+
+The detailed action-level catalogue and five-role mapping are now specified in:
+- `docs/security/HUD-SEC-02-permission-catalogue-and-five-role-mapping-v0.1.md`
+- `docs/security/hudoorak-permission-catalogue-v0.1.json`
+
+HUD-SEC-02 preserves the boundaries established here:
+- Institution Administrator administers the Organization-owned Membership registry and its child Branch Membership records only through an Organization-scoped membership command.
+- Branch Administrator administers eligible non-privileged staff Memberships in the exact Branch and does not decide Student admission or assign roles.
+- Doctor, Supervisor and Student have no Membership lifecycle administration capability.
+- Platform Administrator remains on a separate Platform principal path.
+- Membership lifecycle and role assignment remain separate; activation does not grant a role.
+- All state changes remain subject to exact selected Membership, reason, audit, transactional Session revocation and institutional approval.
+
+The proposed one-active-role-template-per-Membership rule, no role stacking, no direct grants and no delegation are additional pilot policy proposals in HUD-SEC-02; they are not retroactive changes to the Membership lifecycle semantics. AUTH-OPEN-12 and Gate B approval remain open. No permission was enabled by this update.
