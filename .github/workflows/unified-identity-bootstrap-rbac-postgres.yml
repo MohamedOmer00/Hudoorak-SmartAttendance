@@ -50,6 +50,7 @@ jobs:
     env:
       HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hudoorak_unified_authz_test
       HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:5432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:6432/hudoorak_unified_authz_test
       HUDOORAK_UNIFIED_TEST_APP_PASSWORD: hudoorak_unified_ci_only_password
     steps:
       - name: Checkout repository
@@ -116,6 +117,53 @@ jobs:
               )
           PY
 
+      - name: Start isolated PgBouncer transaction pooler
+        run: |
+          set -euo pipefail
+          postgres_container="$(docker ps --filter 'ancestor=postgres:18.7' --format '{{.ID}}' | head -n 1)"
+          if [ -z "$postgres_container" ]; then
+            echo "PostgreSQL 18.7 service container was not found."
+            exit 1
+          fi
+          postgres_network="$(docker inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{printf "%s" $name}}{{end}}' "$postgres_container")"
+          if [ -z "$postgres_network" ]; then
+            echo "Unable to resolve the disposable PostgreSQL service network."
+            exit 1
+          fi
+
+          docker run --detach --name hudoorak-pgbouncer \
+            --network "$postgres_network" \
+            --publish 6432:5432 \
+            --env DATABASE_URL="postgres://hudoorak_app:${HUDOORAK_UNIFIED_TEST_APP_PASSWORD}@postgres:5432/hudoorak_unified_authz_test" \
+            --env AUTH_TYPE=md5 \
+            --env POOL_MODE=transaction \
+            --env DEFAULT_POOL_SIZE=1 \
+            --env MAX_CLIENT_CONN=20 \
+            edoburu/pgbouncer:1.24.1-p1
+
+          ready=0
+          for attempt in $(seq 1 30); do
+            if python - <<'PY' 2>/dev/null
+          import os
+          import psycopg
+
+          url = os.environ["HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL"]
+          url = url.replace("postgresql+psycopg://", "postgresql://", 1)
+          with psycopg.connect(url, connect_timeout=2) as connection:
+              assert connection.execute("SELECT 1").fetchone() == (1,)
+          PY
+            then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs hudoorak-pgbouncer || true
+            exit 1
+          fi
+          docker logs hudoorak-pgbouncer
+
       - name: Validate unified Identity / Bootstrap / RLS / RoleAssignment catalogue
         run: >-
           python -m unittest discover -s tests
@@ -125,3 +173,10 @@ jobs:
         run: >-
           python -m unittest discover -s tests
           -p "test_unified_identity_bootstrap_rbac_postgres.py" -t . -v
+
+      - name: Stop disposable PgBouncer
+        if: always()
+        run: |
+          docker logs hudoorak-pgbouncer || true
+          docker rm --force hudoorak-pgbouncer || true
+
