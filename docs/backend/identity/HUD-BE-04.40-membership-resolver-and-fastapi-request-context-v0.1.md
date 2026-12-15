@@ -110,7 +110,20 @@ The proposed identity/tenant design HUD-BE-04.34 remains a reviewed proposal, no
 - No RLS, GRANT/REVOKE, DB role, ORM table, migration, production endpoint or live route is added.
 - PostgreSQL custom GUC values remain caller-settable by the shared application DB credential; this work does not change or overstate that threat boundary.
 
-## 6. Gate assessment
+
+## 7. CI verification on PR head
+
+Verified against branch head `452e8e14da88f0c812cb80624a4b281fb6e0a406`:
+
+| Workflow | Run | Result | Evidence |
+|---|---:|---|---|
+| Identity Contract and Foundation Tests | PR run #93 | PASS | 52 tests; compile and contract checks passed |
+| Identity Request Context API Tests | PR run #8 | PASS | 52 identity tests, 13 FastAPI request-context tests, 8 catalog tests |
+| Tenant Context PostgreSQL Mechanics | PR run #35 | PASS | 52 identity tests, 8 catalog tests, 6 PostgreSQL context mechanics tests, 9 SQLAlchemy UnitOfWork tests |
+
+All three pull-request workflows completed successfully on the same head SHA. The FastAPI tests use deterministic fakes; PostgreSQL tests exercise only the pre-existing UnitOfWork/context mechanics and do not provide a real persistent Session or Membership resolver.
+
+## 8. Gate assessment
 
 | Capability | This increment |
 |---|---|
