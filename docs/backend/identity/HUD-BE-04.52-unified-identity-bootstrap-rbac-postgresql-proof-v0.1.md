@@ -84,6 +84,9 @@ A passing first run is necessary but not sufficient for Gate B. Review and exten
 - cleanup/retention for expired capability rows;
 - secret rotation and Session revocation races against in-flight protected work;
 - User suspension and credential-version reset races;
+- savepoint rollback, whole-transaction rollback and cross-backend capability replay;
+- bootstrap SECURITY DEFINER owner, hardened search_path, PUBLIC EXECUTE revocation and direct-app EXECUTE grant checks;
+- atomic rollback of the RoleAssignment row and its event when the request transaction is rolled back;
 - full common lock ordering across every state-changing service path;
 - SECURITY DEFINER ownership, search_path, PUBLIC revokes, exact EXECUTE grants and all RLS policies;
 - policy evaluation for RoleAssignment writes and whether the same selected context must be enforced by RLS at the RoleAssignment table boundary.
