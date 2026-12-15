@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Hudoorak Identity and RoleAssignment PostgreSQL integration contracts",
   "version": "0.1",
-  "status": "IMPLEMENTED_CI_PENDING",
+  "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI",
   "database": "PostgreSQL 18.7 disposable CI database",
   "application_login": "hudoorak_app",
   "canonical_parent_schemas": [
@@ -20,193 +20,195 @@
       "id": "IRAS-PG-001",
       "test_method": "test_all_application_assertions_are_direct_hudoorak_app_login",
       "assertion": "all application assertions are direct hudoorak app login",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-002",
       "test_method": "test_one_approved_role_assignment_activates",
       "assertion": "one approved role assignment activates",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-003",
       "test_method": "test_exact_doctor_supervisor_combination_activates_only_for_approved_organization",
       "assertion": "exact doctor supervisor combination activates only for approved organization",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-004",
       "test_method": "test_combination_without_organization_approval_is_denied",
       "assertion": "combination without organization approval is denied",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-005",
       "test_method": "test_unlisted_branch_admin_doctor_set_is_denied",
       "assertion": "unlisted branch admin doctor set is denied",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-006",
       "test_method": "test_hard_incompatibility_overrides_accidentally_published_combination",
       "assertion": "hard incompatibility overrides accidentally published combination",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-007",
       "test_method": "test_third_current_assignment_is_rejected",
       "assertion": "third current assignment is rejected",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-008",
       "test_method": "test_duplicate_current_assignment_for_same_role_is_rejected",
       "assertion": "duplicate current assignment for same role is rejected",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-009",
       "test_method": "test_composite_user_membership_fk_rejects_foreign_membership",
       "assertion": "composite user membership fk rejects foreign membership",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-010",
       "test_method": "test_role_template_membership_scope_compatibility_is_enforced",
       "assertion": "role template membership scope compatibility is enforced",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-011",
       "test_method": "test_multi_role_assignment_requires_distinct_non_target_approvers",
       "assertion": "multi role assignment requires distinct non target approvers",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-012",
       "test_method": "test_role_assignment_state_machine_and_terminal_state",
       "assertion": "role assignment state machine and terminal state",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-013",
       "test_method": "test_membership_suspension_suspends_assignments_and_reactivation_does_not_revive",
       "assertion": "membership suspension suspends assignments and reactivation does not revive",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-014",
       "test_method": "test_membership_ending_revokes_pending_active_and_suspended_assignments",
       "assertion": "membership ending revokes pending active and suspended assignments",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-015",
       "test_method": "test_assignment_event_failure_rolls_back_state_change",
       "assertion": "assignment event failure rolls back state change",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-016",
       "test_method": "test_role_assignment_event_journal_preserves_state_provenance",
       "assertion": "role assignment event journal preserves state provenance",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-017",
       "test_method": "test_union_and_provenance_are_limited_to_one_selected_membership",
       "assertion": "union and provenance are limited to one selected membership",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-018",
       "test_method": "test_published_role_template_and_policy_are_immutable",
       "assertion": "published role template and policy are immutable",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-019",
       "test_method": "test_direct_app_cannot_publish_a_draft_combination_or_edit_policy",
       "assertion": "direct app cannot publish a draft combination or edit policy",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-020",
       "test_method": "test_direct_app_cannot_create_objects_in_prototype_schema",
       "assertion": "direct app cannot create objects in prototype schema",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-021",
       "test_method": "test_published_combination_members_and_approvals_are_immutable",
       "assertion": "published combination members and approvals are immutable",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-022",
       "test_method": "test_policy_version_cannot_publish_without_a_published_combination",
       "assertion": "policy version cannot publish without a published combination",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-023",
       "test_method": "test_role_assignment_event_journal_rejects_update_and_delete",
       "assertion": "role assignment event journal rejects update and delete",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-024",
       "test_method": "test_expired_role_assignment_is_terminal",
       "assertion": "expired role assignment is terminal",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-025",
       "test_method": "test_concurrent_unapproved_role_additions_cannot_commit_an_unapproved_pair",
       "assertion": "concurrent unapproved role additions cannot commit an unapproved pair",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-026",
       "test_method": "test_role_assignment_fks_point_to_canonical_identity_schema_not_shadow_tables",
       "assertion": "role assignment fks point to canonical identity schema not shadow tables",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-027",
       "test_method": "test_direct_application_login_cannot_read_canonical_identity_tables",
       "assertion": "direct application login cannot read canonical identity tables",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-028",
       "test_method": "test_direct_application_login_cannot_mutate_identity_ownership_or_user_state",
       "assertion": "direct application login cannot mutate identity ownership or user state",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-029",
       "test_method": "test_membership_transition_command_is_the_only_application_state_change_path",
       "assertion": "membership transition command is the only application state change path",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-030",
       "test_method": "test_session_composite_fk_and_context_shape_share_canonical_membership",
       "assertion": "session composite fk and context shape share canonical membership",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-031",
       "test_method": "test_function_owner_is_nonlogin_and_definer_entrypoints_are_hardened",
       "assertion": "function owner is nonlogin and definer entrypoints are hardened",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     },
     {
       "id": "IRAS-PG-032",
       "test_method": "test_application_cannot_set_role_to_identity_function_owner",
       "assertion": "application cannot set role to identity function owner",
-      "status": "IMPLEMENTED_CI_PENDING"
+      "status": "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
     }
-  ]
+  ],
+  "workflow_run": 49590176132,
+  "workflow_job": 152705140393
 }
