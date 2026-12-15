@@ -992,3 +992,49 @@ Source-review findings:
 6. The security inventory's completeness is limited by the executing login's catalog visibility. Incomplete visibility must be reported; do not grant SUPERUSER/BYPASSRLS to make the script appear complete.
 
 **Source review result: PASS for read-only structure and PostgreSQL 18 guards. Execution status: NOT RUN.** A source review does not prove the SQL executes successfully against the current database. The owner must run each script against the authorized disposable `hudoorak_migration_test` database and preserve its complete output. The production-like `hudoorak_dev` database and any live institutional database remain out of scope.
+
+## 62. Executed PostgreSQL 18 preflight evidence and tenant-isolation review — 2026-12-15
+
+This addendum supersedes the earlier “NOT RUN” execution statements in Sections 60–61 for the two named preflight scripts. The project owner executed both complete scripts against the disposable hudoorak_migration_test database on PostgreSQL 18.7. The separate hudoorak_dev database was not used.
+
+### 62.1 Student / Organization / Branch integrity preflight
+
+Script: scripts/preflight/rg04_student_tenant_integrity_preflight.sql
+
+- Execution completed with psql exit code **0**.
+- The script reported PostgreSQL 18.7, REPEATABLE READ isolation and transaction_read_only = on, then finished with ROLLBACK.
+- The inspected database contains **zero Student rows**. Accordingly, the reported zero counts for students without an Organization, unassigned/branch-assigned Students, invalid Student/Branch Organization relationships, invalid/null candidate keys and duplicate candidate keys/codes are structurally useful but **vacuous for row-level data validation**.
+- The catalog output showed the inspected Student constraints as validated, including the Student primary/unique constraints, Organization and Branch foreign keys, and Student status check. This confirms catalog presence/validation flags at that revision; it does not prove behavior against representative rows or every intended cross-tenant relationship.
+- No student data was inserted, updated, deleted or exported.
+
+**Result:** PASS for complete read-only script execution and schema/constraint inventory; NOT PROVEN for real-row integrity because the table is empty.
+
+### 62.2 PostgreSQL security / ACL / RLS preflight
+
+Script: scripts/preflight/pg18_security_acl_rls_preflight.sql
+
+- Execution completed with psql exit code **0** in a REPEATABLE READ READ ONLY transaction; the script ended with ROLLBACK.
+- The audit ran as PostgreSQL login postgres. Its audit_login_has_usage and audit_login_has_create columns therefore describe the privileged audit login, **not** hudoorak_app. In particular, audit_login_has_create = true must not be interpreted as application schema CREATE.
+- Direct ACL output showed hudoorak_app had USAGE but no CREATE on the inspected public and audit schemas. PUBLIC had USAGE, not CREATE, on public.
+- hudoorak_app, hudoorak_worker, hudoorak_migrator, hudoorak_owner, hudoorak_runtime and hudoorak_readonly were not SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS. The postgres audit login is the expected privileged administrative account and must never be used by the application.
+- Memberships matched the intended split: app/worker inherit the NOLOGIN runtime group; migrator can SET ROLE to owner without inheriting owner rights automatically.
+- The inventory found **two RLS policies only**: audit.audit_events and public.retention_holds, both for hudoorak_app, with USING and WITH CHECK limited to scope_type = 'BRANCH'. RLS was enabled but not forced on these tables. The application role is not their owner and has no BYPASSRLS, so the app is subject to those policies; trusted owner/migration roles remain privileged.
+- This BRANCH-only predicate excludes PLATFORM/ORGANIZATION rows for the app role. It does **not** filter a Branch row by the authenticated Organization, selected Branch, User or Membership. It is not organization/branch tenant isolation.
+- The catalog showed no default-privilege rows, no SECURITY DEFINER functions and no role/database-specific search_path overrides at the inspected revision.
+- The wider application data surface still includes tenant-bearing tables with application SELECT grants but without corresponding tenant RLS policies in this inventory. Their effective isolation is therefore not established by this database audit.
+
+**Result:** PASS for read-only security catalog inventory and script execution. No database privileges, roles, policies, schema, tables or data were changed.
+
+### 62.3 Correct interpretation and remaining tenant-isolation gate
+
+The preflight results do not justify changing grants or policies now. The next engineering task is to design and test a server-established tenant context and table-by-table policy matrix before proposing any database change.
+
+The current evidence establishes:
+1. the application login is a restricted non-owner, non-BYPASSRLS role;
+2. the application has no schema CREATE privilege in the inspected schemas;
+3. the scoped audit/retention policies prevent the application role from writing/reading non-BRANCH scope rows under the tested boundary;
+4. there is not yet evidence that Organization A cannot read or write Organization B, or that Branch A cannot read or write a sibling Branch.
+
+The follow-up review in HUD-BE-04.18 Section 17 proposes the missing tenant-isolation test obligations. Those tests are proposals only; no TISO identifier is passed or credited. The Student preflight must be repeated with approved synthetic fixtures before claiming row-level integrity. The complete tenant-context/RLS suite must run as hudoorak_app, not as postgres or a table owner.
+
+**No database permissions, RLS policies, migrations, runtime code or production data were changed. RG-04 remains BLOCKED — NOT PASSED.**
