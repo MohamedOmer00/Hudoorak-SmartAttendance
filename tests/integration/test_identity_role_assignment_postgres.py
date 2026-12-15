@@ -1,8 +1,9 @@
 """PostgreSQL 18 conformance tests for the proposed RoleAssignment model.
 
 All application assertions use a direct hudoorak_app LOGIN. A separate admin
-connection creates/drops a disposable security_trial schema and synthetic parent
-User/Membership rows. This is not a production identity integration test.
+connection creates/drops a disposable identity + tenant + security_trial schema.
+RoleAssignment foreign keys target identity.users and identity.memberships.
+This remains a PostgreSQL conformance prototype, not production DDL or grants.
 """
 from __future__ import annotations
 
@@ -129,6 +130,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         if hasattr(cls, "admin_engine"):
             with cls.admin_engine.begin() as connection:
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS security_trial CASCADE")
+                connection.exec_driver_sql("DROP SCHEMA IF EXISTS identity CASCADE")
+                connection.exec_driver_sql("DROP SCHEMA IF EXISTS tenant CASCADE")
                 remaining = connection.execute(
                     text(
                         "SELECT count(*) FROM pg_namespace "
