@@ -591,7 +591,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             ).all()
             self.assertEqual(len(rows),2)
             self.assertTrue(all(row[0]=="active" for row in rows))
-            self.assertEqual({doctor_id,supervisor_id},{r[0] for r in connection.execute(
+            self.assertEqual({doctor_id,supervisor_id},{str(r[0]) for r in connection.execute(
                 text("SELECT assignment_id FROM rbac_trial.role_assignments WHERE membership_id=:m"),
                 {"m":self.membership_id},
             ).all()})
@@ -958,7 +958,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"a":assignment_id},
             ).all()
             self.assertEqual([row[1] for row in events],["pending","active"])
-            self.assertEqual(events[-1][2],SEED_USERS["approver"])
+            self.assertEqual(str(events[-1][2]),SEED_USERS["approver"])
             self.assertEqual(events[-1][3],"TEST_APPROVED")
             connection.rollback()
 
@@ -1017,7 +1017,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertIn("doctor.assigned_lectures.read",first_map)
             self.assertIn("gate.events.read.branch",first_map)
             self.assertEqual({doctor_id,supervisor_id},{
-                row[0] for row in connection.execute(
+                str(row[0]) for row in connection.execute(
                     text("SELECT assignment_id FROM rbac_trial.role_assignments WHERE membership_id=:m"),
                     {"m":self.membership_id},
                 ).all()
@@ -1112,7 +1112,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"m":self.membership_id},
             ).scalars().all()
             self.assertEqual(len(active),1)
-            self.assertIn(active[0],[ROLE["doctor"],ROLE["branch_admin"]])
+            self.assertIn(str(active[0]),[ROLE["doctor"],ROLE["branch_admin"]])
             connection.rollback()
 
 
