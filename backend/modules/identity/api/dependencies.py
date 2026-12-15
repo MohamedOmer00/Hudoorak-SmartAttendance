@@ -98,8 +98,14 @@ def get_identity_unit_of_work(
 ) -> Generator[UnitOfWorkPort, None, None]:
     """Authenticate, revalidate Membership and bind context inside one UnitOfWork."""
     runtime = _runtime_from_request(request)
-    credential = runtime.credential_extractor.extract(request)
-    if credential is None:
+    try:
+        credential = runtime.credential_extractor.extract(request)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTHENTICATION_REQUIRED"},
+        ) from exc
+    if not isinstance(credential, SessionCredential):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "AUTHENTICATION_REQUIRED"},
