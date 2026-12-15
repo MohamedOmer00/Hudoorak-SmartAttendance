@@ -193,3 +193,15 @@ Do not call the design phase complete until:
 The corrected design and test contract may proceed as documentation and test-scaffolding work. No production identity adapter, Gate Attendance authorizer wiring, RLS/GRANT change, ORM model, migration or pilot activation is authorized.
 
 **RG-04 remains BLOCKED. RG-07 remains BLOCKED.**
+
+
+## 9. CI verification — 2026-12-15
+
+Identity Contract and Foundation workflow run #42 completed successfully on commit `ba3672cb865cfad54d45cc762fc51645f356600e`. Verified steps:
+- project-specific OpenAPI invariant checker: passed (34 unique operations, 22 logical interface identifiers, annotations and CSRF/idempotency checks);
+- OpenAPI 3.1 validation: passed;
+- identity architecture compilation/boundary check: passed;
+- existing identity foundation tests: 38 passed;
+- new tenant-context test-catalog validator: 8 passed.
+
+This verifies the review/catalog files and the test-catalog structure. It does **not** execute any of the 44 functional TCTX cases against a production runtime or PostgreSQL tenant policy. A later workflow run #43 was triggered by a workflow branch-filter update on the latest PR head and was still in progress at the time of this record; run #42 is the completed test evidence for the test code.
