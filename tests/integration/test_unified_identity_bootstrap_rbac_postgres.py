@@ -1790,6 +1790,73 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertIn("revocation_reason",session_columns)
             self.assertNotIn("session_state",session_columns)
 
+    def test_roleassignment_rls_fails_closed_without_trusted_context(self) -> None:
+        with self.app_engine.connect() as connection:
+            visible = connection.execute(
+                text("SELECT count(*) FROM security_trial.role_assignments WHERE membership_id=:m"),
+                {"m": self.membership_id},
+            ).scalar_one()
+            self.assertEqual(visible, 0)
+            connection.rollback()
+
+        with self.assertRaises(DBAPIError):
+            with self.app_engine.begin() as connection:
+                connection.execute(text("""
+                    INSERT INTO security_trial.role_assignments
+                        (assignment_id,user_id,membership_id,role_template_id,policy_version_id,
+                         assignment_state,requested_by_user_id,last_changed_by_user_id,
+                         reason_code,request_correlation_id)
+                    VALUES (:a,:u,:m,:role,:policy,'pending',:actor,:actor,
+                            'NO_TRUSTED_CONTEXT',:correlation)
+                """), {
+                    "a": new_id(), "u": self.user_id, "m": self.membership_id,
+                    "role": ROLE["doctor"], "policy": POLICY_VERSION,
+                    "actor": SEED_USERS["grantor"], "correlation": new_id(),
+                })
+
+    def test_roleassignment_rls_denies_cross_branch_target_membership(self) -> None:
+        foreign_membership = new_id()
+        foreign_branch = uuid.uuid4().int % 10000000 + 90000000
+        with self.admin_engine.begin() as connection:
+            connection.execute(text("""
+                INSERT INTO tenant.branches (id,organization_id,status)
+                VALUES (:branch,1001,'active')
+            """), {"branch": foreign_branch})
+            connection.execute(text("""
+                INSERT INTO identity.memberships
+                    (membership_id,user_id,organization_id,branch_id,scope_type,membership_state)
+                VALUES (:membership,:user_id,1001,:branch,'branch','active')
+            """), {
+                "membership": foreign_membership,
+                "user_id": self.user_id,
+                "branch": foreign_branch,
+            })
+        self.extra_membership_ids.append(foreign_membership)
+
+        with self.app_engine.begin() as connection:
+            self.assertEqual(len(self._bootstrap(connection, bytes.fromhex("a1" * 32))), 1)
+            visible = connection.execute(text("""
+                SELECT count(*) FROM security_trial.role_assignments
+                WHERE membership_id=:membership
+            """), {"membership": foreign_membership}).scalar_one()
+            self.assertEqual(visible, 0)
+
+        with self.assertRaises(DBAPIError):
+            with self.app_engine.begin() as connection:
+                self._bootstrap(connection, bytes.fromhex("a1" * 32))
+                connection.execute(text("""
+                    INSERT INTO security_trial.role_assignments
+                        (assignment_id,user_id,membership_id,role_template_id,policy_version_id,
+                         assignment_state,requested_by_user_id,last_changed_by_user_id,
+                         reason_code,request_correlation_id)
+                    VALUES (:a,:u,:m,:role,:policy,'pending',:actor,:actor,
+                            'CROSS_BRANCH_DENIED',:correlation)
+                """), {
+                    "a": new_id(), "u": self.user_id, "m": foreign_membership,
+                    "role": ROLE["doctor"], "policy": POLICY_VERSION,
+                    "actor": SEED_USERS["grantor"], "correlation": new_id(),
+                })
+
     def test_bootstrap_then_rls_read_then_roleassignment_write_in_one_transaction(self) -> None:
         with self.app_engine.begin() as connection:
             resolved = self._bootstrap(connection, bytes.fromhex("a1"*32))
