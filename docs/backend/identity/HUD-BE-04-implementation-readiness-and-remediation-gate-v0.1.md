@@ -1098,3 +1098,18 @@ HUD-BE-04.34 was updated to v0.2 with the review amendments. HUD-BE-04.36 define
 The required future sequence is: approve/close the interface contracts, run reference-model tests, implement one application use case, then API integration, and only later transaction/pool/RLS PostgreSQL tests. No production identity adapter, API schema, ORM, migration, GRANT/REVOKE, RLS policy or local database change was made.
 
 RG-04 and RG-07 remain BLOCKED. PR #9's four expected failures remain open.
+
+
+
+## 67. Test-only Tenant Context Contracts & Fakes — 2026-12-15
+
+Implemented the first five HUD-BE-04.35 remediation items in framework-free identity contracts and deterministic test fakes:
+1. AuthorizationPort now accepts AuthorizationSubject containing the authenticated User, current Session and exactly one active Membership. FakeAuthorization grants are keyed by Membership ID, preventing permission union across a User's other Memberships.
+2. FakeMembershipContext.assert_scope requires exact scope equality; Branch-to-Organization and Organization-to-Branch implicit expansion are denied.
+3. SessionDescriptor now has a non-negative context_version. SessionStorePort exposes compare_and_set_membership_context; the fake enforces owner scope, active Session, stale-version Conflict and exactly one version increment.
+4. ScopeKind distinguishes PLATFORM, ORGANIZATION and BRANCH. ResourceScope validates identifier shape; PLATFORM must be explicit and cannot carry tenant IDs.
+5. UnitOfWorkPort exposes bind_tenant_context(AuthorizationSubject). The fake requires an active UoW, prevents replacement/widening, and clears its context at exit.
+
+Added HUD-BE-04.37. This is a contract/fake layer only: no runtime adapter, API route/schema, ORM, migration, SQL, GRANT, RLS or local database change. PostgreSQL same-connection semantics and connection-pool safety remain unproven.
+
+The initial implementation commit exposed three legacy test calls still passing UserPrincipal to FakeAuthorization; these failed in CI and were replaced with Membership-bound test subjects. The subsequent workflow on the updated code passed; latest branch-head verification is tracked in PR #11. RG-04/RG-07 remain BLOCKED.
