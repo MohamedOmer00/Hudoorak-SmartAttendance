@@ -1113,3 +1113,9 @@ Implemented the first five HUD-BE-04.35 remediation items in framework-free iden
 Added HUD-BE-04.37. This is a contract/fake layer only: no runtime adapter, API route/schema, ORM, migration, SQL, GRANT, RLS or local database change. PostgreSQL same-connection semantics and connection-pool safety remain unproven.
 
 The initial implementation commit exposed three legacy test calls still passing UserPrincipal to FakeAuthorization; these failed in CI and were replaced with Membership-bound test subjects. The subsequent workflow on the updated code passed; latest branch-head verification is tracked in PR #11. RG-04/RG-07 remain BLOCKED.
+
+
+
+### HUD-BE-04.37 consistency refinement
+
+The authorization subject is additionally bound to the Session's selected Membership ID and context version through `SessionPrincipal`. Construction fails if the subject's Membership differs from the Membership recorded on that Session. This closes the contract-level gap where a caller could otherwise pair an owned but unselected Membership with a valid Session. The latest CI run for this refinement is pending; earlier code-only commit 475c51bf7fdc31efb5ba26c9a1421af20d3c50e4 passed both push and PR workflows (47 identity foundation tests were reached only after the documentation-only head; see current PR checks for final latest-head evidence).
