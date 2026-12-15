@@ -1982,9 +1982,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             first_pid=first.execute(text("SELECT pg_backend_pid()")).scalar_one()
             transaction.rollback()
             with self.app_engine.connect() as second:
-                second_pid=second.execute(text("SELECT pg_backend_pid()")).scalar_one()
-                self.assertNotEqual(first_pid,second_pid)
                 with second.begin():
+                    second_pid=second.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                    self.assertNotEqual(first_pid,second_pid)
                     second.execute(text("SELECT set_config('app.request_context_id',:token,true)"),{"token":token})
                     self.assertEqual(self._visible_attendance(second),[])
 
