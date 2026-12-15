@@ -9,7 +9,7 @@
 | Parent Gate | HUD-BE-04.47 — Gate B final engineering review |
 | Related policy | HUD-SEC-02 v0.3; owner-approved multi-role Membership model |
 | Target database | PostgreSQL 18.x |
-| Prototype | Separate disposable schema; direct hudoorak_app login for every app assertion; GitHub Actions run 49573428577 passed |
+| Prototype | Separate disposable schema; direct hudoorak_app login for every app assertion; GitHub Actions run 49573925459 passed |
 | Explicit exclusions | No production identity schema, ORM, Alembic migration, real DB grants/RLS, SECURITY DEFINER, API binding or effective permission activation |
 
 ## 1. Purpose and decision
@@ -235,8 +235,8 @@ The suite uses PostgreSQL 18.7 in a disposable CI database named `hudoorak_rbac_
 
 GitHub Actions workflow **RBAC RoleAssignment PostgreSQL Conformance** passed:
 
-- Workflow run: `49573428577`.
-- Job: `152644907591` — `rbac-role-assignment-postgres`.
+- Workflow run: `49573925459`.
+- Job: `152646653660` — `rbac-role-assignment-postgres`.
 - Static contract/fixture checks: **12 passed**.
 - PostgreSQL integration tests: **25 passed**.
 - Total: **37 passing checks/tests**.
