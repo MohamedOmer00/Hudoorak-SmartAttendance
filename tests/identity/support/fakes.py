@@ -25,6 +25,7 @@ from backend.modules.identity.domain.errors import (
 from backend.modules.identity.domain.value_objects import (
     OpaqueReference,
     ActiveMembershipContext,
+    AuthorizationSubject,
     AuditEvent,
     AuthorizationDecision,
     ChallengeReference,
@@ -110,35 +111,27 @@ class FakeMembershipContext:
     ) -> None:
         if context.status != "active":
             raise Forbidden("Membership is not active.")
-        if context.scope.organization_id != resource_scope.organization_id:
-            raise NotFoundOrOutOfScope("Resource is outside the organization scope.")
-        if (
-            resource_scope.branch_id is not None
-            and context.scope.branch_id != resource_scope.branch_id
-        ):
-            raise NotFoundOrOutOfScope("Resource is outside the branch scope.")
+        if context.scope != resource_scope:
+            raise NotFoundOrOutOfScope("Resource scope does not exactly match the selected Membership.")
 
 
 class FakeAuthorization:
-    """Explicit permission-and-scope allow-list fake; missing policy fails closed."""
+    """Deterministic allow-list keyed only by the selected Membership ID."""
 
     def __init__(self) -> None:
         self._permissions: dict[str, frozenset[str]] | None = None
         self._delegable: dict[str, frozenset[str]] | None = None
-        self._scope_grants: dict[str, frozenset[tuple[str, str | None]]] | None = None
-        self._delegation_scope_grants: dict[
-            str, frozenset[tuple[str, str | None]]
-        ] | None = None
+        self._scope_grants: dict[str, frozenset[ResourceScope]] | None = None
+        self._delegation_scope_grants: dict[str, frozenset[ResourceScope]] | None = None
 
     def configure(
         self,
         permissions: Mapping[str, frozenset[str]],
         delegable: Mapping[str, frozenset[str]] | None = None,
-        scopes: Mapping[str, frozenset[tuple[str, str | None]]] | None = None,
-        delegation_scopes: Mapping[
-            str, frozenset[tuple[str, str | None]]
-        ] | None = None,
+        scopes: Mapping[str, frozenset[ResourceScope]] | None = None,
+        delegation_scopes: Mapping[str, frozenset[ResourceScope]] | None = None,
     ) -> None:
+        """Keys are Membership IDs, never User IDs or role labels."""
         self._permissions = dict(permissions)
         self._delegable = dict(delegable) if delegable is not None else None
         self._scope_grants = dict(scopes) if scopes is not None else None
@@ -147,42 +140,55 @@ class FakeAuthorization:
         )
 
     @staticmethod
-    def _scope_key(scope: ResourceScope) -> tuple[str, str | None]:
-        return (
-            scope.organization_id.value,
-            scope.branch_id.value if scope.branch_id is not None else None,
-        )
+    def _membership_key(subject: AuthorizationSubject) -> str:
+        if subject.membership.status != "active":
+            raise Forbidden("Selected Membership is not active.")
+        if subject.user.user_id != subject.session.user_id:
+            raise Forbidden("Session does not belong to the authenticated User.")
+        if subject.user.user_id != subject.membership.user_id:
+            raise Forbidden("Selected Membership does not belong to the authenticated User.")
+        return subject.membership.membership_id.value
 
     def require(
-        self, principal: UserPrincipal, permission_key: str, scope: ResourceScope
+        self, subject: AuthorizationSubject, permission_key: str, scope: ResourceScope
     ) -> AuthorizationDecision:
         if self._permissions is None or self._scope_grants is None:
             raise PolicyUnavailable(
                 "Permission or resource-scope policy is not configured in this test."
             )
-        user_id = principal.user_id.value
-        allowed_permission = permission_key in self._permissions.get(user_id, frozenset())
-        allowed_scope = self._scope_key(scope) in self._scope_grants.get(user_id, frozenset())
+        membership_id = self._membership_key(subject)
+        allowed_permission = permission_key in self._permissions.get(
+            membership_id, frozenset()
+        )
+        allowed_scope = (
+            subject.membership.scope == scope
+            and scope in self._scope_grants.get(membership_id, frozenset())
+        )
         if not allowed_permission or not allowed_scope:
-            raise Forbidden("Permission or resource scope is not granted in the test policy.")
-        return AuthorizationDecision(True, "TEST_POLICY_ALLOW")
+            raise Forbidden(
+                "Permission or exact resource scope is not granted to the selected Membership."
+            )
+        return AuthorizationDecision(True, "TEST_MEMBERSHIP_POLICY_ALLOW")
 
     def can_delegate(
         self,
-        grantor: UserPrincipal,
+        grantor: AuthorizationSubject,
         permission_set: frozenset[str],
         scope: ResourceScope,
     ) -> AuthorizationDecision:
         if self._delegable is None or self._delegation_scope_grants is None:
             raise PolicyUnavailable("Delegation policy is not configured in this test.")
-        user_id = grantor.user_id.value
-        ceiling = self._delegable.get(user_id, frozenset())
-        allowed_scope = self._scope_key(scope) in self._delegation_scope_grants.get(
-            user_id, frozenset()
+        membership_id = self._membership_key(grantor)
+        ceiling = self._delegable.get(membership_id, frozenset())
+        allowed_scope = (
+            grantor.membership.scope == scope
+            and scope in self._delegation_scope_grants.get(membership_id, frozenset())
         )
         if not permission_set.issubset(ceiling) or not allowed_scope:
-            raise Forbidden("Delegation exceeds the configured permission or scope ceiling.")
-        return AuthorizationDecision(True, "TEST_DELEGATION_WITHIN_CEILING")
+            raise Forbidden(
+                "Delegation exceeds the selected Membership permission or scope ceiling."
+            )
+        return AuthorizationDecision(True, "TEST_MEMBERSHIP_DELEGATION_WITHIN_CEILING")
 
 
 class FakePasswordHasher:
@@ -340,6 +346,31 @@ class FakeSessionStore:
         if record is None or not record["active"]:
             return None
         return record["descriptor"]  # type: ignore[return-value]
+
+    def compare_and_set_membership_context(
+        self,
+        user_id: str,
+        session_id: str,
+        membership_id: str | None,
+        expected_context_version: int,
+    ) -> SessionDescriptor:
+        record = self._sessions.get(session_id)
+        if record is None:
+            raise NotFoundOrOutOfScope("Session is not visible.")
+        descriptor = record["descriptor"]
+        if descriptor.user_id.value != user_id:
+            raise NotFoundOrOutOfScope("Session is not visible.")
+        if not record["active"]:
+            raise Unauthenticated("Session is no longer active.")
+        if descriptor.context_version != expected_context_version:
+            raise Conflict("Session membership context version is stale.")
+        updated = replace(
+            descriptor,
+            active_membership_id=_make_ref(membership_id) if membership_id else None,
+            context_version=descriptor.context_version + 1,
+        )
+        record["descriptor"] = updated
+        return updated
 
     def list_active(self, user_id: str) -> tuple[SessionSummary, ...]:
         rows: list[SessionSummary] = []
@@ -572,6 +603,7 @@ class FakeUnitOfWork:
         self._snapshot: dict[str, object] | None = None
         self._committed = False
         self._entered = False
+        self._tenant_subject: AuthorizationSubject | None = None
 
     def __enter__(self) -> FakeUnitOfWork:
         if self._entered:
@@ -579,6 +611,15 @@ class FakeUnitOfWork:
         self._entered = True
         self._snapshot = deepcopy(self.state)
         return self
+
+    def bind_tenant_context(self, subject: AuthorizationSubject) -> None:
+        if not self._entered:
+            raise RuntimeError("Tenant context can only be bound inside an active Unit of Work.")
+        if self._tenant_subject is not None:
+            raise Conflict("Tenant context is immutable once bound to a Unit of Work.")
+        if subject.membership.status != "active":
+            raise Forbidden("Only an active selected Membership can bind tenant context.")
+        self._tenant_subject = subject
 
     def commit(self) -> None:
         if not self._entered:
