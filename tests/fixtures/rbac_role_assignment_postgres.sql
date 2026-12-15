@@ -300,7 +300,8 @@ BEGIN
         RAISE EXCEPTION 'members of a published/retired combination are immutable'
             USING ERRCODE = '55000';
     END IF;
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
 END;
 $$;
 
@@ -324,7 +325,8 @@ BEGIN
         RAISE EXCEPTION 'approvals for a published/retired combination are immutable'
             USING ERRCODE = '55000';
     END IF;
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
 END;
 $$;
 
