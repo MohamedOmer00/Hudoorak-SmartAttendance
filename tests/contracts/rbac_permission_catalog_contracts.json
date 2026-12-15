@@ -1,0 +1,1270 @@
+{
+  "catalog_id": "HUD-SEC-02-TESTS",
+  "version": "0.2",
+  "status": "SPECIFICATION_ONLY_FUNCTIONAL_TESTS_NOT_EXECUTED",
+  "functional_cases_total": 92,
+  "execution_boundary": "These are required future test contracts only. They are not evidence of runtime authorization, database enforcement or security approval.",
+  "layers": [
+    "policy_unit",
+    "api_integration",
+    "postgres_integration",
+    "concurrency",
+    "frontend_e2e",
+    "architecture"
+  ],
+  "execution_identities": [
+    "deterministic_test_fake",
+    "authenticated_app_session",
+    "hudoorak_app_direct_login",
+    "browser_playwright",
+    "static_check"
+  ],
+  "cases": [
+    {
+      "id": "RBAC-C001",
+      "title": "Unknown permission fails closed",
+      "layer": "policy_unit",
+      "given": "A role template or request names an unknown, Draft, retired or unavailable key.",
+      "when": "The policy evaluator checks the requested capability.",
+      "then": "The operation is denied; no fallback permission is inferred.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C002",
+      "title": "Role display label is not authority",
+      "layer": "policy_unit",
+      "given": "A User submits a request with a display label such as Institution Administrator but has no approved assignment.",
+      "when": "The request attempts an organization-protected operation.",
+      "then": "The request is denied regardless of UI label or request payload.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C003",
+      "title": "Membership existence alone grants nothing",
+      "layer": "policy_unit",
+      "given": "A User owns an active Membership but no active approved role assignment.",
+      "when": "The User requests a protected operation.",
+      "then": "The request is denied.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C004",
+      "title": "No permission union across Memberships",
+      "layer": "policy_unit",
+      "given": "A User has multiple active Memberships with different role templates; only one is selected in Session.",
+      "when": "The User requests an action allowed only by an unselected Membership.",
+      "then": "The action is denied; only the selected Membership assignment is considered.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "TCTX-017"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C005",
+      "title": "Exact Branch scope permits same Branch",
+      "layer": "policy_unit",
+      "given": "A Branch Administrator has an active selected Membership for Organization A / Branch A1 and an approved branch permission.",
+      "when": "The request targets Branch A1 in Organization A.",
+      "then": "The request may proceed only if all resource predicates pass.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C006",
+      "title": "Branch scope cannot widen to Organization",
+      "layer": "policy_unit",
+      "given": "A Branch Administrator holds only Branch A1 Membership.",
+      "when": "The request targets an Organization-scoped settings or Membership collection resource.",
+      "then": "The request is denied.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C007",
+      "title": "Organization Membership does not grant Branch operations",
+      "layer": "policy_unit",
+      "given": "An Institution Administrator holds an Organization Membership but no selected Branch Membership.",
+      "when": "The request targets Branch gate, device, room or attendance operational data.",
+      "then": "The request is denied; the narrow Membership-registry exception is not generalized.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C008",
+      "title": "Organization admin may manage child Branch Membership registry",
+      "layer": "policy_unit",
+      "given": "An Institution Administrator has an active Organization Membership; a target Branch belongs to that same Organization.",
+      "when": "The actor issues an explicitly Organization-scoped Membership-registry command for a Branch Membership.",
+      "then": "The operation is allowed only for Membership administration and cannot read or mutate Branch business records.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C009",
+      "title": "Branch Administrator cannot cross to sibling or foreign Branch",
+      "layer": "policy_unit",
+      "given": "A Branch Administrator is selected in Branch A1.",
+      "when": "The request targets sibling Branch A2 or a Branch in Organization B.",
+      "then": "The request is denied without disclosing protected target details.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "TCTX-012",
+        "TCTX-013"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C010",
+      "title": "Branch Administrator cannot approve Student admission",
+      "layer": "policy_unit",
+      "given": "A Branch Administrator has all approved Branch permissions.",
+      "when": "The actor submits a Student registration decision.",
+      "then": "The request is denied; only the Institution reviewer path may decide it.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C011",
+      "title": "Branch Administrator cannot assign roles",
+      "layer": "policy_unit",
+      "given": "A Branch Administrator has an active Branch Membership.",
+      "when": "The actor submits a role assignment or role-promotion request.",
+      "then": "The request is denied in the pilot policy.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.18",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C012",
+      "title": "Doctor may access an assigned lecture",
+      "layer": "policy_unit",
+      "given": "A Doctor has a current assignment to Lecture L in the selected Branch.",
+      "when": "The Doctor reads or operates Lecture L within the approved action set.",
+      "then": "The action is allowed only for Lecture L and the current assignment.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C013",
+      "title": "Doctor cannot access unassigned lecture",
+      "layer": "policy_unit",
+      "given": "A Doctor has no active assignment to Lecture X.",
+      "when": "The Doctor reads or operates Lecture X.",
+      "then": "The request is denied even when the lecture is in the same Branch.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C014",
+      "title": "Doctor cannot use gate permissions",
+      "layer": "policy_unit",
+      "given": "A Doctor has the approved Doctor template.",
+      "when": "The Doctor attempts to read gate events, perform manual verification or manage devices.",
+      "then": "The request is denied.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C015",
+      "title": "Lecture closure does not create checkout",
+      "layer": "api_integration",
+      "given": "A Doctor is assigned to an open lecture and the lecture attendance workflow is valid.",
+      "when": "The Doctor closes the lecture.",
+      "then": "The lecture closes; no student gate exit or per-lecture checkout event is created.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-FR-ATT-LECTURE",
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C016",
+      "title": "Supervisor reads exact Branch gate dashboard",
+      "layer": "policy_unit",
+      "given": "A Supervisor has an active Membership for Branch A1 and the standard Supervisor template.",
+      "when": "The Supervisor reads the gate dashboard for A1.",
+      "then": "Only A1 operational data is returned.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C017",
+      "title": "Manual verification requires evidence and reason",
+      "layer": "api_integration",
+      "given": "A Supervisor is authorized for Branch A1 and the student record can be verified.",
+      "when": "The actor submits a manual gate attendance event with university card or student number, reason and identity match.",
+      "then": "The event may be recorded with actor, time, branch and audit; missing evidence or reason denies.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C018",
+      "title": "Supervisor cannot provision device credentials",
+      "layer": "policy_unit",
+      "given": "A Supervisor holds the standard Supervisor template.",
+      "when": "The actor creates, rotates or revokes a device credential.",
+      "then": "The request is denied; device administration belongs to Branch Administrator.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C019",
+      "title": "Supervisor cannot administer Memberships",
+      "layer": "policy_unit",
+      "given": "A Supervisor holds the standard Supervisor template.",
+      "when": "The actor issues, suspends, reactivates or ends a Membership.",
+      "then": "The request is denied.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C020",
+      "title": "Student reads own authorized records",
+      "layer": "policy_unit",
+      "given": "A Student has a verified User-to-Student link and active Membership.",
+      "when": "The Student reads own schedule, attendance or requests.",
+      "then": "Only their own linked Student records are returned.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C021",
+      "title": "Student cannot read another Student",
+      "layer": "api_integration",
+      "given": "A Student is authenticated and another Student belongs to the same Branch.",
+      "when": "The actor substitutes the other Student ID or attendance ID.",
+      "then": "The API denies or returns a non-enumerating not-found response; no data leaks.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-03.7"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C022",
+      "title": "Student cannot approve own registration",
+      "layer": "policy_unit",
+      "given": "A Student has a pending registration request.",
+      "when": "The actor attempts to decide or activate the request.",
+      "then": "The request is denied; requester and reviewer must be distinct.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "IF-IDENTITY-003"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C023",
+      "title": "Biometric consent does not expose biometric payload",
+      "layer": "api_integration",
+      "given": "A Student has an own linked Student record and consent permission.",
+      "when": "The Student reads or withdraws consent.",
+      "then": "Only consent state/receipt is exposed; raw image, embedding and liveness payload remain inaccessible.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-03.21"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C024",
+      "title": "Platform Administrator may read platform registry",
+      "layer": "policy_unit",
+      "given": "A valid separate Platform principal has an approved platform permission.",
+      "when": "The principal reads platform organization metadata.",
+      "then": "Only allow-listed platform metadata is returned.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.17"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C025",
+      "title": "Platform Administrator cannot read tenant Student records",
+      "layer": "policy_unit",
+      "given": "A Platform Administrator is authenticated through the separate Platform path.",
+      "when": "The actor requests Student attendance or biometric data for an institution.",
+      "then": "The request is denied absent a future separately approved support feature.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.17",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C026",
+      "title": "Tenant Membership cannot create Platform authority",
+      "layer": "policy_unit",
+      "given": "A User has one or more Organization/Branch Memberships.",
+      "when": "The User supplies a platform scope or platform role label.",
+      "then": "The request is denied; platform principal resolution is separate.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C027",
+      "title": "Only one active role template per Membership",
+      "layer": "policy_unit",
+      "given": "A Membership already has one active role-template assignment.",
+      "when": "A second active template assignment is attempted.",
+      "then": "The operation is rejected; no role stacking or permission union occurs.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C028",
+      "title": "Student role requires verified Student link",
+      "layer": "api_integration",
+      "given": "A target Membership is active but the User has no verified active StudentIdentityLink.",
+      "when": "An administrator attempts to assign Student template.",
+      "then": "The assignment is denied and no effective permission is created.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-BE-04.41"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C029",
+      "title": "Staff template requires active Employee eligibility",
+      "layer": "api_integration",
+      "given": "A target Membership is active but Employee eligibility is absent, suspended or ended.",
+      "when": "An administrator attempts to assign Doctor, Supervisor or Branch Administrator.",
+      "then": "The assignment is denied.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C030",
+      "title": "Invitation acceptance alone grants no role",
+      "layer": "api_integration",
+      "given": "A staff invitee accepts a valid single-use invitation and proves contact ownership.",
+      "when": "The invitation is accepted.",
+      "then": "The User/Membership onboarding state advances, but no role template or permission becomes effective automatically.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "IF-IDENTITY-005"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C031",
+      "title": "Standard role assignment uses approved immutable template",
+      "layer": "api_integration",
+      "given": "An Institution Administrator is authorized and the target Membership/Student/Employee link is eligible.",
+      "when": "The actor assigns a standard template version.",
+      "then": "Only an approved immutable version is attached; scope and eligibility are checked and audited.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "IF-RBAC-003"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C032",
+      "title": "Privileged role needs two distinct Institution Administrators",
+      "layer": "api_integration",
+      "given": "An Institution Administrator role assignment is pending.",
+      "when": "Two distinct authorized Institution Administrators act as initiator and approver; neither is the target.",
+      "then": "The assignment becomes effective only after both approvals and all target/last-admin checks.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "IF-RBAC-003",
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C033",
+      "title": "Self-elevation is denied",
+      "layer": "api_integration",
+      "given": "A User has a standard role or one privileged role.",
+      "when": "The User attempts to assign or approve a privileged role for themselves.",
+      "then": "The request is denied and audited as a security-relevant attempt.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C034",
+      "title": "Last active Institution Administrator is protected",
+      "layer": "postgres_integration",
+      "given": "An Organization has exactly one verified active Institution Administrator with an effective approved privileged assignment.",
+      "when": "The app attempts to suspend/end/revoke that administrator.",
+      "then": "The database/application transaction rejects the operation; direct app assertions use hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C035",
+      "title": "Membership suspension atomically revokes selected Sessions",
+      "layer": "postgres_integration",
+      "given": "A Membership has active Sessions bound to it.",
+      "when": "A privileged actor suspends the Membership.",
+      "then": "State, all Session revocations and mandatory audit commit atomically or all roll back.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C036",
+      "title": "Reactivation does not revive old Sessions",
+      "layer": "postgres_integration",
+      "given": "A suspended Membership has Sessions previously revoked by suspension.",
+      "when": "The Membership is reactivated.",
+      "then": "The Membership may become eligible again, but previous Session credentials remain revoked.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C037",
+      "title": "Ended Membership is terminal",
+      "layer": "postgres_integration",
+      "given": "A Membership is in ended state with ended_at set.",
+      "when": "A request attempts to reactivate or change its state back to active.",
+      "then": "The transition is rejected; rejoining requires a new Membership ID.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C038",
+      "title": "Membership and assignment scope cannot be widened",
+      "layer": "postgres_integration",
+      "given": "A Membership/RoleAssignment references Organization A and Branch A1.",
+      "when": "A request attempts to mutate it to Branch A2, Organization scope or another tenant.",
+      "then": "The database constraints and application policy reject the scope change.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.42",
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C039",
+      "title": "Delegation is disabled in pilot",
+      "layer": "policy_unit",
+      "given": "A valid role holder requests or approves a delegation.",
+      "when": "The request is evaluated under pilot policy.",
+      "then": "No permission may be delegated or become effective.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-03.18"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C040",
+      "title": "Tenant cannot edit built-in role template",
+      "layer": "api_integration",
+      "given": "An Institution Administrator can read the role catalogue.",
+      "when": "The actor attempts to change a built-in template or publish a custom template.",
+      "then": "The request is denied; policy templates are immutable in the pilot.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-03.18"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C041",
+      "title": "Restricted export requires approved step-up",
+      "layer": "api_integration",
+      "given": "A user has an export permission candidate but has not satisfied required fresh authentication assurance.",
+      "when": "The user exports a restricted report.",
+      "then": "Export is denied until the approved MFA/session policy is satisfied; no provisional step-up assumption grants access.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C042",
+      "title": "Audit write failure rolls back sensitive change",
+      "layer": "postgres_integration",
+      "given": "A Membership or role change requires mandatory audit.",
+      "when": "The application performs the change while audit persistence is forced to fail.",
+      "then": "The entire transaction rolls back; no success response is emitted.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUD-ERD-01"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C043",
+      "title": "Revoked role assignment is ineffective on next request",
+      "layer": "api_integration",
+      "given": "A Membership has an active role assignment that is then revoked.",
+      "when": "A subsequent protected request is evaluated.",
+      "then": "The revoked permission is denied; no stale role cache preserves it.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C044",
+      "title": "No stale cross-request permission cache",
+      "layer": "concurrency",
+      "given": "An administrator changes the policy or assignment while a User has active Sessions.",
+      "when": "A subsequent request arrives after commit.",
+      "then": "The new policy/assignment state is revalidated; no stale cached allow survives.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C045",
+      "title": "Stale Membership context version is denied",
+      "layer": "api_integration",
+      "given": "Two browser tabs hold the same prior Session context version.",
+      "when": "One tab changes selected Membership and increments context version.",
+      "then": "The stale tab cannot use the old context for protected operations.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C046",
+      "title": "Direct app login cannot read protected identity security tables",
+      "layer": "postgres_integration",
+      "given": "The disposable database has identity/security schema and restricted grants configured.",
+      "when": "The test connects directly as hudoorak_app and attempts forbidden direct SELECT.",
+      "then": "Direct reads are denied; fixture setup is performed only through a separate admin connection.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.43"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C047",
+      "title": "Direct app login cannot assume privileged function-owner role",
+      "layer": "postgres_integration",
+      "given": "A least-privilege bootstrap function owner exists as NOLOGIN and is not granted to hudoorak_app.",
+      "when": "The test uses a direct hudoorak_app login.",
+      "then": "SET ROLE/role membership and forbidden EXECUTE attempts fail; exact approved function EXECUTE is separately verified.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.43"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED",
+      "fixture_setup_identity": "separate_admin_fixture_setup"
+    },
+    {
+      "id": "RBAC-C048",
+      "title": "Concurrent privileged-role changes preserve two-person and last-admin invariants",
+      "layer": "concurrency",
+      "given": "Two administrators concurrently attempt overlapping role changes in one Organization.",
+      "when": "Both transactions attempt approval/removal under the agreed lock order.",
+      "then": "At most one valid state wins; no self-approval, duplicate active assignment or loss of last active admin occurs.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "HUD-BE-04.45"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C049",
+      "title": "Hidden navigation is not an authorization control",
+      "layer": "frontend_e2e",
+      "given": "A user does not have a permission and the navigation item is hidden.",
+      "when": "The user manually enters the route or submits the API request directly.",
+      "then": "The backend denies the operation; hiding the UI alone is not counted as security evidence.",
+      "execution_identity": "browser_playwright",
+      "gate_dependencies": [
+        "HUD-03.18"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C050",
+      "title": "Authorization subject carries selected Membership and resolved resource scope",
+      "layer": "architecture",
+      "given": "The application has authenticated User, Session, selected Membership and target resource.",
+      "when": "AuthorizationPort evaluates a protected command.",
+      "then": "The evaluator receives server-resolved subject and target; no client permission/scope headers are trusted.",
+      "execution_identity": "static_check",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "HUD-BE-04.40"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C051",
+      "title": "Multiple active roles are allowed only for an exact approved set",
+      "layer": "policy_unit",
+      "given": "A Membership already has one active role assignment and an actor requests a second role.",
+      "when": "The resulting complete role-ID set is evaluated against the active versioned combination allowlist.",
+      "then": "The second assignment is allowed only when the exact resulting set is approved; otherwise it stays ineffective and the request is denied.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C052",
+      "title": "Permissions are unioned only within the one selected Membership",
+      "layer": "policy_unit",
+      "given": "One selected Membership has two active role assignments in an approved exact set; another Membership has a separate role assignment.",
+      "when": "The AuthorizationPort evaluates a protected request.",
+      "then": "Only permissions from roles attached to the selected Membership are unioned; the other Membership contributes nothing.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C053",
+      "title": "Pairwise approval does not imply larger role combinations",
+      "layer": "policy_unit",
+      "given": "A policy version approves an exact Doctor plus Supervisor role set.",
+      "when": "A third role is added to the same Membership.",
+      "then": "The resulting three-role set is denied unless that complete exact set has its own approved allowlist entry.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C054",
+      "title": "Multi-role composition requires two distinct approvers",
+      "layer": "api_integration",
+      "given": "A User has one active role and a request is made to add a second role.",
+      "when": "The multi-role assignment approval workflow runs.",
+      "then": "It requires distinct authorized Institution Administrator initiator and approver; neither is the target User; no assignment is effective before both approvals.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C055",
+      "title": "Hard-incompatible Student and staff role composition is denied",
+      "layer": "policy_unit",
+      "given": "A Membership has or is proposed to receive a Student role and a staff/administrator role.",
+      "when": "The resulting role set is evaluated.",
+      "then": "The set is denied under the pilot hard-incompatibility rule even if another role pair is approved.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C056",
+      "title": "Platform principal cannot be composed with tenant Membership roles",
+      "layer": "policy_unit",
+      "given": "An account has a tenant Membership and a separate Platform principal.",
+      "when": "A request tries to attach Platform role permissions to the tenant Membership or combine the principals.",
+      "then": "The operation is denied; Platform and tenant authorization remain separate.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C057",
+      "title": "Removing one role preserves only independently sourced permissions",
+      "layer": "policy_unit",
+      "given": "Two roles in an approved exact set contribute overlapping and distinct permissions.",
+      "when": "One RoleAssignment is revoked and the new exact set remains approved or falls back to an approved single-role set.",
+      "then": "Only permissions still supplied by an active remaining assignment stay effective; the revoked role's distinct permissions are removed and provenance is retained.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C058",
+      "title": "Concurrent role additions cannot create an unapproved resultant set",
+      "layer": "postgres_integration",
+      "given": "Two authorized administrators concurrently add different roles to the same Membership.",
+      "when": "Both transactions lock/revalidate the Membership and current RoleAssignments then attempt to commit.",
+      "then": "The database/application transaction serializes or rejects one change so no unapproved intermediate or final role set becomes effective; assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.45"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C059",
+      "title": "Duplicate role assignment on one Membership is rejected",
+      "layer": "postgres_integration",
+      "given": "A Membership already has an active assignment for a specific role template version.",
+      "when": "A second active assignment for the same Membership and role template version is inserted concurrently.",
+      "then": "A unique invariant rejects the duplicate; fixture provisioning uses a separate admin connection and app assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.42"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C060",
+      "title": "Role provenance is preserved through assignment, union and revocation",
+      "layer": "api_integration",
+      "given": "A Membership has multiple active role assignments in an approved combination.",
+      "when": "The system calculates effective permissions and later revokes one role.",
+      "then": "Each allow decision identifies its contributing RoleAssignment IDs; revocation removes the revoked role contribution and writes actor, approver, reason, policy version and audit evidence.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "AUD-ERD-01"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C061",
+      "title": "Maximum of two active roles per Membership",
+      "layer": "policy_unit",
+      "given": "A Membership already has two effective RoleAssignments in an approved exact set.",
+      "when": "A third role assignment is proposed.",
+      "then": "The assignment is denied for the pilot; the two-role cap is enforced under a Membership row lock.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C062",
+      "title": "Only the exact approved role set is accepted",
+      "layer": "policy_unit",
+      "given": "The active combination-policy version contains a specific exact role set.",
+      "when": "A resulting active role set is evaluated.",
+      "then": "Only an exact set match is effective; unlisted combinations deny.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C063",
+      "title": "Doctor plus Supervisor candidate remains inactive before sign-off",
+      "layer": "policy_unit",
+      "given": "ROLE-COMB-001 is recorded as PROPOSED_NOT_APPROVED and approved_sets is empty.",
+      "when": "A User attempts to attach Doctor and Supervisor to one Membership.",
+      "then": "The second assignment is denied; the proposed pair does not become an effective grant.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C064",
+      "title": "Doctor and Supervisor combination requires same User and Branch Membership",
+      "layer": "policy_unit",
+      "given": "A proposed Doctor+Supervisor combination is under review.",
+      "when": "The assignments refer to different Users or different Membership/Branch identifiers.",
+      "then": "The combination is denied; both assignments must share the same User and exact active Branch Membership.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C065",
+      "title": "Branch Administrator plus Supervisor is prohibited in the pilot",
+      "layer": "policy_unit",
+      "given": "A Branch Membership has or is proposed to receive a Branch Administrator role.",
+      "when": "A Supervisor role is added to that same Membership.",
+      "then": "The combination is denied due to separation of duties between device/point administration and gate verification.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C066",
+      "title": "Branch Administrator plus Doctor remains deferred and unavailable",
+      "layer": "policy_unit",
+      "given": "The Branch Administrator+Doctor pair is listed as deferred pending conflict controls.",
+      "when": "The pair is proposed for one Branch Membership.",
+      "then": "The pair is denied until a future approved policy defines independent schedule/lecture controls.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C067",
+      "title": "Student and staff roles cannot share one Membership in the pilot",
+      "layer": "policy_unit",
+      "given": "A Membership has a Student role or a staff/administrator role.",
+      "when": "A role assignment would create a mixed Student/staff role set on the same Membership.",
+      "then": "The resulting set is denied; valid independent memberships remain separate and their permissions are never unioned.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C068",
+      "title": "Institution and Branch administrator templates cannot share one Membership",
+      "layer": "policy_unit",
+      "given": "A Membership has either an Organization-scoped Institution Administrator or Branch-scoped Branch Administrator template.",
+      "when": "The other administrator template is proposed for the same Membership.",
+      "then": "The operation is denied because the two templates require different Membership scopes.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C069",
+      "title": "Platform principal and tenant roles remain separate",
+      "layer": "policy_unit",
+      "given": "A User has a separate Platform principal and one or more tenant Memberships.",
+      "when": "The caller tries to attach Platform role permissions to a tenant Membership or combine both principals for one request.",
+      "then": "The operation is denied; the principal resolvers and permissions remain separate.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-BE-04.34",
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C070",
+      "title": "Permissions are unioned only within one selected approved Membership",
+      "layer": "policy_unit",
+      "given": "A Membership has two active assignments in an approved exact role set; another Membership also has roles.",
+      "when": "Authorization evaluates a tenant request with one selected Membership.",
+      "then": "The evaluator unions only permissions from assignments attached to that selected Membership; no other Membership contributes.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "TCTX-017"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C071",
+      "title": "Each permission retains its own resource predicate after role union",
+      "layer": "policy_unit",
+      "given": "An approved role combination contributes multiple permissions with different scope/resource predicates.",
+      "when": "A request attempts an action outside the relationship of the role that contributed the permission.",
+      "then": "The action is denied; a second role cannot broaden the first permission's resource relationship.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C072",
+      "title": "Role assignment records every source of an overlapping permission",
+      "layer": "policy_unit",
+      "given": "Two roles in an approved exact set independently contain the same permission key.",
+      "when": "The effective-permission evaluator returns a decision.",
+      "then": "The decision records both contributing RoleAssignment IDs and policy/template versions.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C073",
+      "title": "Revoking one role removes only its unique permission contribution",
+      "layer": "policy_unit",
+      "given": "Two roles in an approved exact set contribute overlapping and distinct permissions.",
+      "when": "One RoleAssignment is revoked and the resultant single-role set remains approved.",
+      "then": "Permissions unique to the revoked role are removed; overlapping permissions remain only from the still-active role and provenance is updated.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C074",
+      "title": "Concurrent role additions cannot create a transient unapproved set",
+      "layer": "postgres_integration",
+      "given": "Two administrators concurrently add roles to the same Membership.",
+      "when": "Both transactions lock the Membership first, then its assignments in stable order, validate the complete set and commit.",
+      "then": "The writes serialize or one fails; no unapproved intermediate/final role set is effective; assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.45"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C075",
+      "title": "Duplicate assignment of the same role template version is rejected",
+      "layer": "postgres_integration",
+      "given": "A Membership already has an active assignment for a role template version.",
+      "when": "A second active assignment of the same version is inserted concurrently.",
+      "then": "A unique invariant rejects the duplicate; application assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.42"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C076",
+      "title": "Pending RoleAssignment grants nothing",
+      "layer": "policy_unit",
+      "given": "A role assignment is in pending state awaiting approval.",
+      "when": "The permission evaluator processes a protected request.",
+      "then": "The pending assignment contributes no permission.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C077",
+      "title": "Suspended RoleAssignment grants nothing",
+      "layer": "policy_unit",
+      "given": "A role assignment is suspended.",
+      "when": "The permission evaluator processes a protected request.",
+      "then": "The suspended assignment contributes no permission.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C078",
+      "title": "Revoked and expired RoleAssignments are terminal",
+      "layer": "postgres_integration",
+      "given": "A role assignment is revoked or expired.",
+      "when": "An operation attempts to reactivate or change its terminal state.",
+      "then": "The transition is rejected; a new assignment ID is required for a future grant; assertions use direct hudoorak_app login.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.42"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C079",
+      "title": "Suspending Membership atomically suspends active role assignments",
+      "layer": "postgres_integration",
+      "given": "A Membership has active RoleAssignments and Sessions.",
+      "when": "An authorized actor suspends the Membership.",
+      "then": "Membership state, assignment suspension, Session revocation and mandatory audit are committed atomically or all rolled back.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C080",
+      "title": "Ending Membership terminally revokes all its role assignments",
+      "layer": "postgres_integration",
+      "given": "A Membership has pending, active or suspended RoleAssignments.",
+      "when": "The Membership transitions to ended.",
+      "then": "All assignments become revoked terminally in the same transaction; no role continues to authorize.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C081",
+      "title": "Membership reactivation does not reactivate former role assignments",
+      "layer": "postgres_integration",
+      "given": "A previously suspended Membership has suspended RoleAssignments.",
+      "when": "The Membership is reactivated.",
+      "then": "RoleAssignments remain suspended and require separate fresh approval/revalidation; old permissions do not return automatically.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.44"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C082",
+      "title": "Multi-role activation requires two distinct authorized approvers",
+      "layer": "api_integration",
+      "given": "A User has one active role and requests a second role from a candidate combination.",
+      "when": "The combination approval process runs.",
+      "then": "Two distinct authorized Institution Administrators approve; both are different from the target User and neither can approve their own initiation.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.46"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C083",
+      "title": "Doctor-Supervisor combination forbids self gate verification",
+      "layer": "api_integration",
+      "given": "A User has an approved Doctor+Supervisor combination and is the subject of a gate event.",
+      "when": "The User attempts to manually verify or resolve their own gate event.",
+      "then": "The request is denied and audited; Supervisor role does not override self-action restrictions.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C084",
+      "title": "Doctor cannot operate lecture where same User is enrolled as Student",
+      "layer": "api_integration",
+      "given": "A User has Doctor and Student relationships in institution records or separate contexts.",
+      "when": "The User attempts Doctor actions on a lecture/course where their Student record is enrolled.",
+      "then": "The request is denied to prevent self-assessment and conflicts of interest.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C085",
+      "title": "Branch Administrator cannot inherit Supervisor operations",
+      "layer": "policy_unit",
+      "given": "A User has a Branch Administrator assignment but no approved Supervisor role.",
+      "when": "The User attempts manual gate verification.",
+      "then": "The operation is denied; device/point administration does not imply operational gate verification.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C086",
+      "title": "Every RoleAssignment state change requires reason and audit evidence",
+      "layer": "api_integration",
+      "given": "An authorized administrator requests role assignment, suspension, reactivation or revocation.",
+      "when": "The transition is processed.",
+      "then": "Actor, target User, Membership, role template/version, approver, reason, effective time, policy version and correlation ID are recorded; secrets are excluded.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "AUD-ERD-01"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C087",
+      "title": "Audit failure rolls back the RoleAssignment change",
+      "layer": "postgres_integration",
+      "given": "A RoleAssignment change requires mandatory audit persistence.",
+      "when": "The audit insert is deliberately forced to fail within the same transaction.",
+      "then": "The RoleAssignment state change and related security state roll back; no success response is emitted.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "AUD-ERD-01"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C088",
+      "title": "Retired or superseded role-template versions cannot grant permissions",
+      "layer": "policy_unit",
+      "given": "A RoleAssignment references a retired or unapproved role-template version.",
+      "when": "The permission evaluator processes a protected request.",
+      "then": "The retired/unapproved template contributes no permission; migration to a current version requires explicit reviewed reassignment.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C089",
+      "title": "Role template membership-scope compatibility is enforced",
+      "layer": "api_integration",
+      "given": "A role template has a declared compatible Membership scope and the target Membership has an exact scope.",
+      "when": "An administrator attempts to attach the role to an incompatible Membership.",
+      "then": "The assignment is denied; permission-level SELF or ASSIGNED_RESOURCE scope does not override Membership scope compatibility.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.34"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C090",
+      "title": "Student role is bound to verified Student institution/branch affiliation",
+      "layer": "api_integration",
+      "given": "A Student template is proposed for an Organization or Branch Membership.",
+      "when": "The target User's verified Student record belongs to a different Organization/Branch or is inactive.",
+      "then": "The assignment is denied; self-only permission labels do not bypass tenant/resource ownership.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.41"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C091",
+      "title": "No role assignment may change Membership scope or User ownership",
+      "layer": "postgres_integration",
+      "given": "An existing RoleAssignment references one User and immutable Membership.",
+      "when": "An update attempts to change its User ID, Membership ID or scope to another tenant/Branch.",
+      "then": "The database/application boundary rejects the mutation; a new separately authorized assignment is required.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "fixture_setup_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "HUD-SEC-02",
+        "HUD-BE-04.42"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "RBAC-C092",
+      "title": "Role removal is immediately reflected on the next request",
+      "layer": "api_integration",
+      "given": "A RoleAssignment that supplied a permission has been revoked and the transaction committed.",
+      "when": "A subsequent request asks for that permission.",
+      "then": "The evaluator re-reads/revalidates current assignments; no stale cross-request allow remains.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "HUD-SEC-02"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    }
+  ]
+}

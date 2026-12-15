@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / R-07 / AUTH-OPEN-12 |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | SECURITY / PRODUCT DESIGN RECOMMENDATION — FORMAL ACCEPTANCE REQUIRED |
 | Branch | feature/hudoorak-identity-domain-model-proposal |
 | Baselines | HUD-SRS-001 v1.0; HUD-BE-03.1..03.5; HUD-BE-03.4 AuthorizationPort |
@@ -391,3 +391,20 @@ These are proposal-local test obligations, not canonical AC IDs and not executed
 **RECOMMEND MEMBERSHIP-BOUND RBAC WITH EXPLICIT RESOURCE/SCOPE CHECKS, DENY-BY-DEFAULT, NO PERMISSION UNION ACROSS UNSELECTED MEMBERSHIPS, GRANT CEILINGS AND SEPARATION OF DUTIES.**
 
 This provides a secure design direction for the existing IF-RBAC-001..004 contract without inventing permission keys or effective role mappings. AUTH-OPEN-12 remains OPEN/CRITICAL pending Security, Product and institutional approval. No role grant, delegation, permission catalogue, API change, ORM model or runtime authorizer is implemented.
+
+
+## 13. Owner decision update — multi-role Membership model (2026-12-15)
+
+The Project Owner accepted a multi-role-per-Membership authorization model after the initial conservative single-role proposal. The current detailed policy is HUD-SEC-02 v0.3 and its machine-readable companion.
+
+The approved architectural direction is:
+- up to two active RoleAssignments may be attached to one Membership during the pilot;
+- multiple-role effective permissions are unioned only within the single server-selected Membership;
+- each RoleAssignment has its own immutable template version, lifecycle state, grantor/approver, reason and audit provenance;
+- the complete active role set must exactly match an approved versioned combination policy; pairwise or transitive inference is not permitted;
+- no cross-Membership permission union, direct per-user grants, tenant-custom templates or delegation;
+- assignment changes lock the Membership and assignment rows, revalidate the exact resulting set, and commit audit atomically.
+
+The first candidate combination is Doctor + Supervisor in the same exact Branch Membership. It is **PROPOSED_NOT_APPROVED** and is not operational. The approved combination list is empty. Branch Administrator + Supervisor is prohibited for separation of duties; Branch Administrator + Doctor is deferred; Student+staff on the same Membership is prohibited for the pilot; Institution Administrator + Branch Administrator cannot share one Membership due to scope mismatch; Platform remains a separate principal.
+
+This updates the role-composition direction in the earlier proposal only. It does not approve canonical permission keys, exact combinations, institution office holders, API authorization bindings, runtime grants, or physical schema. AUTH-OPEN-12 and Gate B GB-12/GB-13 remain OPEN. The 92 RBAC-C001..C092 contracts are specified only and not functionally executed.

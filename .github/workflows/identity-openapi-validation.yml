@@ -6,6 +6,7 @@ on:
       - 'feature/hudoorak-identity-*'
       - feature/hudoorak-tenant-context-contract-review
       - feature/hudoorak-membership-resolver-fastapi-boundary
+      - feature/hudoorak-membership-authority-matrix
     paths:
       - "docs/backend/identity/**/*.yaml"
       - "docs/backend/identity/**/*.md"
@@ -13,6 +14,9 @@ on:
       - "tests/test_tenant_context_contract_catalog.py"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
+      - "docs/security/**"
+      - "tests/contracts/rbac_permission_catalog_contracts.json"
+      - "tests/test_rbac_permission_catalog.py"
       - "backend/modules/identity/**"
       - "tests/identity/**"
       - "tests/__init__.py"
@@ -23,6 +27,7 @@ on:
       - 'feature/hudoorak-identity-*'
       - feature/hudoorak-tenant-context-contract
       - feature/hudoorak-identity-sqlalchemy-uow
+      - feature/hudoorak-gate-b-consolidated-review
     paths:
       - "docs/backend/identity/**/*.yaml"
       - "docs/backend/identity/**/*.md"
@@ -30,6 +35,9 @@ on:
       - "tests/test_tenant_context_contract_catalog.py"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
+      - "docs/security/**"
+      - "tests/contracts/rbac_permission_catalog_contracts.json"
+      - "tests/test_rbac_permission_catalog.py"
       - "backend/modules/identity/**"
       - "tests/identity/**"
       - "tests/__init__.py"
@@ -63,3 +71,5 @@ jobs:
         run: python -m unittest discover -s tests/identity -p "test_*.py" -t . -v
       - name: Validate tenant-context executable test contract catalog
         run: python -m unittest discover -s tests -p "test_tenant_context_contract_catalog.py" -v
+      - name: Validate RBAC permission catalogue and role mapping contracts
+        run: python -m unittest discover -s tests -p "test_rbac_permission_catalog.py" -v
