@@ -5,9 +5,14 @@ on:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - feature/hudoorak-audit-hold-scope
   pull_request:
     branches:
       - main
+      - feature/hudoorak-identity-test-scaffolding
+
+permissions:
+  contents: read
 
 jobs:
   attendance-tests:
@@ -44,11 +49,44 @@ jobs:
           "psycopg[binary]>=3.2,<4"
           "fastapi>=0.115,<1"
           "httpx>=0.27,<1"
+      - name: Create restricted PostgreSQL migration roles
+        run: |
+          python - <<'PY'
+          import psycopg
+
+          admin_dsn = "postgresql://postgres:postgres@localhost:5432/postgres"
+          with psycopg.connect(admin_dsn, autocommit=True) as connection:
+              connection.execute("CREATE ROLE hudoorak_owner NOLOGIN")
+              connection.execute("CREATE ROLE hudoorak_runtime NOLOGIN")
+              connection.execute("CREATE ROLE hudoorak_app LOGIN")
+              connection.execute("CREATE ROLE hudoorak_worker LOGIN")
+              connection.execute("CREATE ROLE hudoorak_readonly LOGIN")
+              connection.execute("GRANT hudoorak_runtime TO hudoorak_app")
+              connection.execute("GRANT hudoorak_runtime TO hudoorak_worker")
+              connection.execute(
+                  "CREATE ROLE hudoorak_migrator LOGIN NOINHERIT "
+                  "PASSWORD 'ci_test_migrator_password'"
+              )
+              connection.execute("GRANT hudoorak_owner TO hudoorak_migrator")
+              connection.execute(
+                  "ALTER DATABASE hudoorak_test OWNER TO hudoorak_owner"
+              )
+
+          database_dsn = "postgresql://postgres:postgres@localhost:5432/hudoorak_test"
+          with psycopg.connect(database_dsn, autocommit=True) as connection:
+              connection.execute(
+                  "GRANT USAGE, CREATE ON SCHEMA public TO hudoorak_owner"
+              )
+          PY
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
-      - name: Apply migrations to disposable PostgreSQL 18
+      - name: Apply migrations using restricted migrator role
+        env:
+          DATABASE_URL: postgresql+psycopg://hudoorak_migrator:ci_test_migrator_password@localhost:5432/hudoorak_test
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
+        env:
+          DATABASE_URL: postgresql+psycopg://hudoorak_migrator:ci_test_migrator_password@localhost:5432/hudoorak_test
         run: alembic check
       - name: Run unit and PostgreSQL integration tests
         run: python -m unittest discover -s tests -v
