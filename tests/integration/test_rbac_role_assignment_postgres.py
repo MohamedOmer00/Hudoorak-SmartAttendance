@@ -1082,6 +1082,162 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"id":new_id(),"p":POLICY_VERSION},
                 )
 
+    def test_direct_app_cannot_create_objects_in_prototype_schema(self) -> None:
+        with self.assertRaises(DBAPIError):
+            with self.app_engine.begin() as connection:
+                connection.exec_driver_sql(
+                    "CREATE TABLE rbac_trial.app_created_table (id INTEGER PRIMARY KEY)"
+                )
+
+    def test_published_combination_members_and_approvals_are_immutable(self) -> None:
+        with self.assertRaises(DBAPIError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        UPDATE rbac_trial.role_combination_members
+                        SET role_template_id=:replacement
+                        WHERE combination_id=:combination
+                          AND role_template_id=:current
+                        """
+                    ),
+                    {
+                        "replacement": ROLE["supervisor"],
+                        "combination": COMBINATION["doctor_single"],
+                        "current": ROLE["doctor"],
+                    },
+                )
+
+        with self.assertRaises(DBAPIError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        UPDATE rbac_trial.role_combination_approvals
+                        SET reason_code='ALTERED_AFTER_PUBLICATION'
+                        WHERE combination_id=:combination
+                          AND organization_id=1001
+                          AND approval_domain='security'
+                        """
+                    ),
+                    {"combination": COMBINATION["doctor_single"]},
+                )
+
+    def test_policy_version_cannot_publish_without_a_published_combination(self) -> None:
+        draft_policy_id = new_id()
+        with self.assertRaises(IntegrityError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO rbac_trial.role_policy_versions
+                            (policy_version_id,version_number,policy_state,
+                             created_by_user_id,change_reference)
+                        VALUES (:policy,2,'draft',:actor,'CI empty-policy publication guard')
+                        """
+                    ),
+                    {"policy": draft_policy_id, "actor": SEED_USERS["grantor"]},
+                )
+                connection.execute(
+                    text(
+                        """
+                        UPDATE rbac_trial.role_policy_versions
+                        SET policy_state='published',published_by_user_id=:publisher
+                        WHERE policy_version_id=:policy
+                        """
+                    ),
+                    {"policy": draft_policy_id, "publisher": SEED_USERS["security"]},
+                )
+
+    def test_role_assignment_event_journal_rejects_update_and_delete(self) -> None:
+        with self.app_engine.begin() as connection:
+            assignment_id = self._request_and_activate(connection, ROLE["doctor"])
+
+        with self.admin_engine.connect() as connection:
+            event_id = connection.execute(
+                text(
+                    """
+                    SELECT event_id
+                    FROM rbac_trial.role_assignment_events
+                    WHERE assignment_id=:assignment
+                    ORDER BY event_seq
+                    LIMIT 1
+                    """
+                ),
+                {"assignment": assignment_id},
+            ).scalar_one()
+            connection.rollback()
+
+        with self.assertRaises(DBAPIError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        UPDATE rbac_trial.role_assignment_events
+                        SET reason_code='TAMPERED'
+                        WHERE event_id=:event
+                        """
+                    ),
+                    {"event": event_id},
+                )
+
+        with self.assertRaises(DBAPIError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "DELETE FROM rbac_trial.role_assignment_events WHERE event_id=:event"
+                    ),
+                    {"event": event_id},
+                )
+
+    def test_expired_role_assignment_is_terminal(self) -> None:
+        assignment_id = new_id()
+        with self.app_engine.begin() as connection:
+            self._prelock_membership(connection, self.user_id, self.membership_id)
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO rbac_trial.role_assignments
+                        (assignment_id,user_id,membership_id,role_template_id,policy_version_id,
+                         assignment_state,requested_by_user_id,last_changed_by_user_id,
+                         reason_code,request_correlation_id)
+                    VALUES (:a,:u,:m,:role,:policy,'pending',:actor,:actor,'REQUESTED',:correlation)
+                    """
+                ),
+                {
+                    "a": assignment_id, "u": self.user_id, "m": self.membership_id,
+                    "role": ROLE["doctor"], "policy": POLICY_VERSION,
+                    "actor": SEED_USERS["grantor"], "correlation": new_id(),
+                },
+            )
+            connection.execute(
+                text(
+                    """
+                    UPDATE rbac_trial.role_assignments
+                    SET assignment_state='expired',
+                        last_changed_by_user_id=:actor,reason_code='EXPIRED'
+                    WHERE assignment_id=:a
+                    """
+                ),
+                {"a": assignment_id, "actor": SEED_USERS["grantor"]},
+            )
+
+        with self.assertRaises(IntegrityError):
+            with self.app_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        UPDATE rbac_trial.role_assignments
+                        SET assignment_state='active',
+                            approved_by_user_id=:approver,
+                            last_changed_by_user_id=:approver,
+                            reason_code='INVALID_EXPIRED_REVIVAL'
+                        WHERE assignment_id=:a
+                        """
+                    ),
+                    {"a": assignment_id, "approver": SEED_USERS["approver"]},
+                )
+
     def test_concurrent_unapproved_role_additions_cannot_commit_an_unapproved_pair(self) -> None:
         barrier=Barrier(2)
 
