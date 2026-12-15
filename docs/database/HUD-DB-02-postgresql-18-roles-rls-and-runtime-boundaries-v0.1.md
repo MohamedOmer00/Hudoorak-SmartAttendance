@@ -239,3 +239,20 @@ Other tenant-bearing application tables had object grants but no tenant RLS poli
 Keep the existing database grants and policies unchanged at this point. The evidence does not yet justify an additional grant, revoke or RLS migration. First define the server-established context and exact policy for every tenant-bearing table, then run the supplemental TISO-T01..TISO-T21 suite proposed in HUD-BE-04.18 Section 17 as the real non-owner application login. The design must also account for the custom-GUC threat boundary already documented in Section 5: transaction-local GUCs are defense-in-depth against accidental query omissions, not proof against arbitrary SQL under a compromised shared credential.
 
 No role, privilege, RLS policy, schema, table, migration or runtime code was changed by this review. This addendum is evidence and design review only; it is not production security approval.
+
+
+## 16. Synthetic tenant-isolation probe results — 2026-12-15
+
+PR #9 adds `tests/test_tenant_isolation_postgres.py`, which creates synthetic tenant records and reads them through a direct `hudoorak_app` login. It does not impersonate the role with `SET ROLE`, and its target guard only permits local allowlisted disposable databases at Alembic head `20261214_perm01`.
+
+CI push run #129 and pull-request run #130 passed with 102 discovered tests and 4 expected failures. The synthetic fixture contains two Organizations, two Branches per Organization, four Students, four branch audit events and four branch retention holds. The baseline confirms all 16 tenant-owned fixture rows (2 + 4 + 4 + 4 + 4) are visible to `hudoorak_app` without context.
+
+Four expected failures expose unresolved boundaries:
+- fail-closed behavior when context is missing;
+- Organization context filtering;
+- Branch context filtering for Branch, Student, audit and hold rows;
+- rejection of a Student whose Organization does not own its selected Branch.
+
+The context probes set candidate transaction-local `app.organization_id` and `app.branch_id` values solely to test the proposed DB-02 predicate contract. This does not prove that FastAPI authenticates a User, validates a Membership, or establishes trusted context. The existing BRANCH-only audit/hold policies still do not select a tenant, and the other tenant tables currently have no corresponding tenant RLS policies.
+
+The evidence does not justify changing GRANTs or RLS yet. First complete the trusted request-context/Membership contract and expand TISO coverage for write operations, connection-pool reuse, forged scope, audit/hold authorization and the SQL-injection threat boundary. PR #9 is Draft, open and unmerged; the user's local Windows database has not yet been run through this suite. RG-04 remains BLOCKED.
