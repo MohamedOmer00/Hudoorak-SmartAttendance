@@ -11,6 +11,9 @@ on:
       - main
       - feature/hudoorak-identity-test-scaffolding
 
+permissions:
+  contents: read
+
 jobs:
   attendance-tests:
     runs-on: ubuntu-latest
