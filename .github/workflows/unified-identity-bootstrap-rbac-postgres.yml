@@ -131,14 +131,35 @@ jobs:
             exit 1
           fi
 
+          pooler_dir="${RUNNER_TEMP}/hudoorak-pgbouncer"
+          mkdir -p "$pooler_dir"
+          cat > "$pooler_dir/userlist.txt" <<'EOF'
+          "hudoorak_app" "hudoorak_unified_ci_only_password"
+          EOF
+          cat > "$pooler_dir/pgbouncer.ini" <<'EOF'
+          [databases]
+          hudoorak_unified_authz_test = host=postgres port=5432 dbname=hudoorak_unified_authz_test user=hudoorak_app password=hudoorak_unified_ci_only_password pool_size=1
+
+          [pgbouncer]
+          listen_addr = 0.0.0.0
+          listen_port = 5432
+          auth_type = md5
+          auth_file = /etc/pgbouncer/userlist.txt
+          pool_mode = transaction
+          default_pool_size = 1
+          max_client_conn = 20
+          ignore_startup_parameters = extra_float_digits
+          server_reset_query = DISCARD ALL
+          server_reset_query_always = 0
+          EOF
+          chmod 755 "$pooler_dir"
+          chmod 644 "$pooler_dir/userlist.txt" "$pooler_dir/pgbouncer.ini"
+
           docker run --detach --name hudoorak-pgbouncer \
             --network "$postgres_network" \
             --publish 6432:5432 \
-            --env DATABASE_URL="postgres://hudoorak_app:${HUDOORAK_UNIFIED_TEST_APP_PASSWORD}@postgres:5432/hudoorak_unified_authz_test" \
-            --env AUTH_TYPE=md5 \
-            --env POOL_MODE=transaction \
-            --env DEFAULT_POOL_SIZE=1 \
-            --env MAX_CLIENT_CONN=20 \
+            --volume "$pooler_dir/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro" \
+            --volume "$pooler_dir/userlist.txt:/etc/pgbouncer/userlist.txt:ro" \
             edoburu/pgbouncer:v1.26.1-p1
 
           ready=0
