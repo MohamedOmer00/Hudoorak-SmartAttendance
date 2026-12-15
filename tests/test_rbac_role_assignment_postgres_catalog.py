@@ -30,6 +30,10 @@ REQUIRED_TITLES = {
     "RoleAssignment event write failure rolls back state change",
     "Permission union only uses RoleAssignments on the selected Membership",
     "Concurrent conflicting additions cannot commit an unapproved set",
+    "Direct app login cannot create objects in the prototype schema",
+    "Published combination members and approvals cannot be mutated",
+    "A policy version cannot publish without a published exact combination",
+    "RoleAssignment event journal rejects update and delete",
 }
 
 
