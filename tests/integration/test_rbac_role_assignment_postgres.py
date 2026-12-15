@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import unittest
+import psycopg
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -109,7 +110,14 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         ddl = FIXTURE_SQL.read_text(encoding="utf-8")
         with cls.admin_engine.begin() as connection:
             connection.exec_driver_sql("DROP SCHEMA IF EXISTS rbac_trial CASCADE")
-            connection.exec_driver_sql(ddl)
+
+        # Execute the full script as a single simple-query batch. It contains
+        # PL/pgSQL dollar-quoted function bodies and must not be split on
+        # semicolons inside those bodies. No SQL parameters are interpolated.
+        raw_admin_url = ADMIN_URL.replace("postgresql+psycopg://", "postgresql://", 1)
+        with psycopg.connect(raw_admin_url) as admin_connection:
+            with admin_connection.cursor() as cursor:
+                cursor.execute(ddl)
 
         cls._seed_catalogue_and_policy()
         cls._assert_direct_application_login()
