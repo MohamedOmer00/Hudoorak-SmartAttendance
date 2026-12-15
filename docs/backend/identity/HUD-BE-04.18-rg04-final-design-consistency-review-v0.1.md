@@ -14,7 +14,7 @@
 
 The current RG-04 design package is internally coherent enough to enter a formal owner/institution/security review. The package now covers the logical identity domain, candidate PostgreSQL table model, tenant constraints, unique indexes, admission import row history, membership scope, employee pilot boundary, global audit scope, legal holds, public source discovery and legacy Student preflight.
 
-**RG-04 remains BLOCKED — NOT PASSED.** Several institution-owned and security-owned facts remain unknown; the physical ERD is still a proposal, not approved DDL. The existing PostgreSQL target has not undergone the Student preflight, the audit-scope design has not been accepted, and none of the new ERD-specific tests has been executed.
+**RG-04 remains BLOCKED — NOT PASSED.** Several institution-owned and security-owned facts remain unknown; the physical identity ERD is still a proposal, not approved DDL. The disposable PostgreSQL 18 test database has since been used for the separate PR #7 audit/retention migration and privilege verification, but the legacy Student/Branch integrity preflight remains unexecuted. The project owner accepted the bounded AUD-ERD-01 and AUD-ERD-02 design directions (Section 14); Security/Audit and Legal/Privacy/Security authority approvals remain open. The identity ERD, admission, Membership and Employee-specific test obligations remain outstanding.
 
 No implementation, ORM model, SQL DDL, Alembic migration, OpenAPI change, route, permission, database change or local SQLite access was performed in this review.
 
@@ -80,9 +80,11 @@ The logical and physical models keep Employee separate from User and Membership.
 
 ### 3.6 Audit and legal hold
 
-The current Gate Attendance audit model is institution/branch-scoped and cannot represent a global User event before an Organization relationship exists. HUD-BE-04.11 recommends a shared audit ledger with explicit PLATFORM/ORGANIZATION/BRANCH scope and scope-field CHECK constraints, preserving business+audit atomicity in the same PostgreSQL transaction. It does not claim owner approval.
+The current Gate Attendance audit model was institution/branch-scoped and could not represent a global User event before an Organization relationship exists. HUD-BE-04.11 recommends a shared audit ledger with explicit PLATFORM/ORGANIZATION/BRANCH scope and scope-field CHECK constraints, preserving business+audit atomicity in the same PostgreSQL transaction. The project owner subsequently accepted Option A, as recorded in Section 14. Security/Audit approval of tenant isolation, authorized reads, metadata minimization and migration safety remains required.
 
-HUD-BE-04.12 identifies that the existing RetentionHold model/API is branch-only. The scope-aware hold proposal does not authorize a platform permission or a new endpoint. AUD-ERD-01 and AUD-ERD-02 remain open.
+HUD-BE-04.12 identified that the original RetentionHold model/API was branch-only. The project owner subsequently accepted the scope-aware hold design direction, including three scope-specific partial unique indexes and restrictions on non-branch targets. Legal/Privacy/Security approval of authority, allowed target categories, retention and purge behavior remains required.
+
+Separate implementation evidence exists in PR #7 (`feature/hudoorak-audit-hold-scope`, head `ef64488a63015d20892bd6670f8b746ba59ea70a)): it adds scoped audit/hold models, a PostgreSQL migration, branch-scope RLS/privileges for the current app role, and PostgreSQL integration tests. PR #7 remains open and unmerged. Its workflow run #125 completed successfully, running migration-role provisioning, restricted Alembic upgrade, ORM/schema parity checks and the unit/PostgreSQL integration suite (95 tests). This is evidence for the bounded audit/retention implementation only; it does not approve the physical identity ERD, close the external authority reviews, or establish full tenant isolation.
 
 ### 3.7 Interface and screen traceability
 
@@ -250,3 +252,16 @@ The project owner has now accepted the two audit design directions:
 - **AUD-ERD-02:** scope-aware legal-hold data model aligned to the audit scope, three replacement partial unique indexes, trusted target-scope derivation, and non-branch AUDIT_EVENT-only targets.
 
 This removes the project-owner design-choice blocker only. Security/Audit approval for AUD-ERD-01 and Legal/Privacy/Security approval for AUD-ERD-02 are still required. Retention duration, purge policy, hold authority, platform/institution permissions and any new API/UI remain unapproved. The physical identity ERD, disposable PostgreSQL preflight and all relevant executable test families are still outstanding. Therefore **RG-04 remains BLOCKED** and no schema, ORM, migration, route or permission is authorized for runtime use by this owner-acceptance record alone.
+
+
+## 15. Follow-up PostgreSQL audit/retention verification evidence — 2026-12-14
+
+The separate PR #7 implementation branch provides additional, bounded evidence after the original design-only review:
+
+- GitHub Actions **Backend Attendance Tests**, PR run #125, completed successfully on PR #7 head `ef64488a63015d20892bd6670f8b746ba59ea70a`.
+- The workflow successfully provisioned restricted PostgreSQL migration roles, applied migrations using the restricted migrator role, checked ORM metadata against the migrated PostgreSQL schema, and ran the unit/PostgreSQL integration suite; the job log reports **95 tests passed**.
+- The PostgreSQL suite includes four scoped audit/retention integration tests and five least-privilege role tests. The project owner also separately ran the five runtime privilege tests locally against the disposable `hudoorak_migration_test` database; all five passed.
+- The owner completed read-only inspection of RLS flags, policies, schema privileges and table/column access on the disposable test database. This audit was rolled back and did not change the database.
+- PR #7 remains Draft, open and unmerged. No migration was run against `hudoorak_dev`.
+
+This evidence supersedes earlier statements that no audit/retention PostgreSQL verification had been executed. It does **not** mean that every AUD-T/HOLD-T proposal-local obligation has passed: no exact test-ID mapping has yet been approved, and the 397 proposal-local inventory remains conservative until each obligation is individually mapped and credited. The Student/Branch legacy data preflight, identity physical ERD approval, institutional admissions/employment decisions, and Security/Audit plus Legal/Privacy reviews remain outstanding. **RG-04 therefore remains BLOCKED.**
