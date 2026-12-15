@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "fixtures" / "unified_identity_bootstrap_rbac_postgres.sql"
 INTEGRATION = ROOT / "integration" / "test_unified_identity_bootstrap_rbac_postgres.py"
+WORKFLOW = ROOT.parent / ".github" / "workflows" / "unified-identity-bootstrap-rbac-postgres.yml"
 
 
 class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
@@ -60,6 +61,30 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
         ):
             with self.subTest(required=required):
                 self.assertIn(required, sql)
+
+    def test_pool_reuse_and_transaction_pooling_are_exercised(self) -> None:
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "test_sqlalchemy_single_connection_pool_reuse_rejects_stale_committed_context",
+            "test_sqlalchemy_single_connection_pool_rollback_discards_uncommitted_capability",
+            "test_pgbouncer_transaction_pooling_reuses_backend_without_reusing_request_context",
+            "prepare_threshold",
+            "pg_backend_pid()",
+            "pg_current_xact_id()",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, tests)
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for required in (
+            "edoburu/pgbouncer:1.24.1-p1",
+            "POOL_MODE=transaction",
+            "DEFAULT_POOL_SIZE=1",
+            "6432:5432",
+            "HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL",
+        ):
+            with self.subTest(workflow_required=required):
+                self.assertIn(required, workflow)
 
     def test_integrated_suite_exercises_bootstrap_rls_roleassignment_and_adversarial_cases(self) -> None:
         tests = INTEGRATION.read_text(encoding="utf-8")
