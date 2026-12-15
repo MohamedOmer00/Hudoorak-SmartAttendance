@@ -69,7 +69,9 @@ def authorization_subject(
     scope: ResourceScope | None = None,
 ) -> AuthorizationSubject:
     user = UserPrincipal(ref(user_id), "test-assurance")
-    session = SessionPrincipal(ref("session-001"), ref(user_id))
+    session = SessionPrincipal(
+        ref("session-001"), ref(user_id), ref(membership_id), context_version=0
+    )
     membership = ActiveMembershipContext(
         ref(membership_id),
         ref(user_id),
@@ -225,13 +227,34 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
 
     def test_authorization_subject_rejects_user_session_or_membership_mismatch(self) -> None:
         user = UserPrincipal(ref("user-001"), "test")
-        wrong_session = SessionPrincipal(ref("session-001"), ref("user-002"))
+        wrong_session = SessionPrincipal(
+            ref("session-001"), ref("user-002"), ref("membership-001")
+        )
         membership = ActiveMembershipContext(
             ref("membership-001"), ref("user-001"),
             ResourceScope.organization(ref("org-001")), "active"
         )
         with self.assertRaises(ValueError):
             AuthorizationSubject(user, wrong_session, membership)
+
+    def test_authorization_subject_requires_membership_selected_by_session(self) -> None:
+        user = UserPrincipal(ref("user-001"), "test")
+        session = SessionPrincipal(
+            ref("session-001"), ref("user-001"), ref("membership-a")
+        )
+        membership = ActiveMembershipContext(
+            ref("membership-b"), ref("user-001"),
+            ResourceScope.organization(ref("org-001")), "active"
+        )
+        with self.assertRaises(ValueError):
+            AuthorizationSubject(user, session, membership)
+
+    def test_session_principal_rejects_negative_context_version(self) -> None:
+        with self.assertRaises(ValueError):
+            SessionPrincipal(
+                ref("session-001"), ref("user-001"), ref("membership-001"),
+                context_version=-1
+            )
 
     def test_delegation_fails_closed_when_delegation_policy_is_not_configured(self) -> None:
         fake = FakeAuthorization()
