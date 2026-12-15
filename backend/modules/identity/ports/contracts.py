@@ -9,6 +9,7 @@ from typing import Mapping, Protocol, Sequence, runtime_checkable
 
 from backend.modules.identity.domain.value_objects import (
     ActiveMembershipContext,
+    AuthorizationSubject,
     AuditEvent,
     AuthorizationDecision,
     ChallengeReference,
@@ -55,12 +56,12 @@ class MembershipContextPort(Protocol):
 @runtime_checkable
 class AuthorizationPort(Protocol):
     def require(
-        self, principal: UserPrincipal, permission_key: str, scope: ResourceScope
+        self, subject: AuthorizationSubject, permission_key: str, scope: ResourceScope
     ) -> AuthorizationDecision: ...
 
     def can_delegate(
         self,
-        grantor: UserPrincipal,
+        grantor: AuthorizationSubject,
         permission_set: frozenset[str],
         scope: ResourceScope,
     ) -> AuthorizationDecision: ...
@@ -110,6 +111,14 @@ class SessionStorePort(Protocol):
     ) -> SessionDescriptor: ...
 
     def get_current(self, session_reference: str) -> SessionDescriptor | None: ...
+
+    def compare_and_set_membership_context(
+        self,
+        user_id: str,
+        session_id: str,
+        membership_id: str | None,
+        expected_context_version: int,
+    ) -> SessionDescriptor: ...
 
     def list_active(self, user_id: str) -> Sequence[SessionSummary]: ...
 
@@ -173,6 +182,8 @@ class UnitOfWorkPort(Protocol):
     def __enter__(self) -> UnitOfWorkPort: ...
 
     def commit(self) -> None: ...
+
+    def bind_tenant_context(self, subject: AuthorizationSubject) -> None: ...
 
     def rollback(self) -> None: ...
 

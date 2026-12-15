@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Mapping
 
 
@@ -24,10 +25,62 @@ class OpaqueReference:
             raise ValueError("Reference must not contain surrounding whitespace.")
 
 
+class ScopeKind(str, Enum):
+    PLATFORM = "PLATFORM"
+    ORGANIZATION = "ORGANIZATION"
+    BRANCH = "BRANCH"
+
+
 @dataclass(frozen=True, slots=True)
 class ResourceScope:
-    organization_id: OpaqueReference
+    """Explicit scope discriminator; null tenant identifiers never imply PLATFORM."""
+
+    organization_id: OpaqueReference | None = None
     branch_id: OpaqueReference | None = None
+    kind: ScopeKind | None = None
+
+    def __post_init__(self) -> None:
+        kind = self.kind
+        if kind is not None and not isinstance(kind, ScopeKind):
+            try:
+                kind = ScopeKind(kind)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Resource scope kind is not recognized.") from exc
+            object.__setattr__(self, "kind", kind)
+        if kind is None:
+            if self.organization_id is None:
+                raise ValueError("PLATFORM scope must be explicit via ResourceScope.platform().")
+            kind = ScopeKind.BRANCH if self.branch_id is not None else ScopeKind.ORGANIZATION
+            object.__setattr__(self, "kind", kind)
+
+        if kind is ScopeKind.PLATFORM:
+            if self.organization_id is not None or self.branch_id is not None:
+                raise ValueError("PLATFORM scope cannot carry Organization or Branch identifiers.")
+            return
+        if self.organization_id is None:
+            raise ValueError(f"{kind.value} scope requires an Organization identifier.")
+        if kind is ScopeKind.ORGANIZATION and self.branch_id is not None:
+            raise ValueError("ORGANIZATION scope cannot carry a Branch identifier.")
+        if kind is ScopeKind.BRANCH and self.branch_id is None:
+            raise ValueError("BRANCH scope requires a Branch identifier.")
+
+    @classmethod
+    def platform(cls) -> ResourceScope:
+        return cls(kind=ScopeKind.PLATFORM)
+
+    @classmethod
+    def organization(cls, organization_id: OpaqueReference) -> ResourceScope:
+        return cls(organization_id=organization_id, kind=ScopeKind.ORGANIZATION)
+
+    @classmethod
+    def branch(
+        cls, organization_id: OpaqueReference, branch_id: OpaqueReference
+    ) -> ResourceScope:
+        return cls(
+            organization_id=organization_id,
+            branch_id=branch_id,
+            kind=ScopeKind.BRANCH,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +93,12 @@ class UserPrincipal:
 class SessionPrincipal:
     session_id: OpaqueReference
     user_id: OpaqueReference
+    active_membership_id: OpaqueReference | None = None
+    context_version: int = 0
+
+    def __post_init__(self) -> None:
+        if self.context_version < 0:
+            raise ValueError("Session principal context version cannot be negative.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +117,24 @@ class ActiveMembershipContext:
     user_id: OpaqueReference
     scope: ResourceScope
     status: str
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizationSubject:
+    """One authenticated Session and exactly one selected Membership."""
+
+    user: UserPrincipal
+    session: SessionPrincipal
+    membership: ActiveMembershipContext
+
+    def __post_init__(self) -> None:
+        user_id = self.user.user_id
+        if self.session.user_id != user_id or self.membership.user_id != user_id:
+            raise ValueError("Authorization subject User, Session and Membership must match.")
+        if self.session.active_membership_id != self.membership.membership_id:
+            raise ValueError("Authorization subject Membership must be selected by this Session.")
+        if self.membership.status != "active":
+            raise ValueError("Authorization subject requires an active Membership.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +178,11 @@ class SessionDescriptor:
     user_id: OpaqueReference
     assurance_context: str
     active_membership_id: OpaqueReference | None = None
+    context_version: int = 0
+
+    def __post_init__(self) -> None:
+        if self.context_version < 0:
+            raise ValueError("Session context version cannot be negative.")
 
 
 @dataclass(frozen=True, slots=True)

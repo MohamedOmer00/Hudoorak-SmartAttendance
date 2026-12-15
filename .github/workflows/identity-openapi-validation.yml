@@ -4,8 +4,12 @@ on:
   push:
     branches:
       - 'feature/hudoorak-identity-*'
+      - feature/hudoorak-tenant-context-contract-review
     paths:
       - "docs/backend/identity/**/*.yaml"
+      - "docs/backend/identity/**/*.md"
+      - "tests/contracts/**"
+      - "tests/test_tenant_context_contract_catalog.py"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
       - "backend/modules/identity/**"
@@ -16,8 +20,12 @@ on:
       - main
       - feature/hudoorak-gate-attendance-core
       - 'feature/hudoorak-identity-*'
+      - feature/hudoorak-tenant-context-contract
     paths:
       - "docs/backend/identity/**/*.yaml"
+      - "docs/backend/identity/**/*.md"
+      - "tests/contracts/**"
+      - "tests/test_tenant_context_contract_catalog.py"
       - ".github/workflows/identity-openapi-validation.yml"
       - ".github/scripts/**"
       - "backend/modules/identity/**"
@@ -51,3 +59,5 @@ jobs:
         run: python -m compileall -q backend/modules/identity tests/identity
       - name: Run identity foundation unit tests
         run: python -m unittest discover -s tests -p "test_identity_*.py" -t . -v
+      - name: Validate tenant-context executable test contract catalog
+        run: python -m unittest discover -s tests -p "test_tenant_context_contract_catalog.py" -v
