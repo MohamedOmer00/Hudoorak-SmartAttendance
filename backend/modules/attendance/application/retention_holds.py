@@ -104,7 +104,6 @@ def place_retention_hold(
             raise ConflictError("An active legal hold already exists for this record.")
 
         hold = RetentionHold(
-            scope_type="BRANCH",
             organization_id=organization_id,
             branch_id=branch_id,
             record_type=record_type,
