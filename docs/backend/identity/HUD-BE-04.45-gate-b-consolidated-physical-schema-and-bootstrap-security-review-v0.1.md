@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Identity Persistence |
-| Version | 0.2 |
+| Version | 0.3 |
 | Status | CONSOLIDATED ENGINEERING REVIEW; GATE B REMAINS OPEN |
 | Reviewed artifacts | HUD-BE-04.41 through 04.46; tenant-context contracts and PostgreSQL mechanics |
 | Target database | PostgreSQL 18.x |
@@ -18,7 +18,7 @@ Gate B is **not ready to close**. The design has progressed materially, and the 
 The current design direction is retained:
 
 - Global User is independent of Organization, Branch, Student, Employee and Membership.
-- One Session selects at most one tenant Membership; authorization never unions grants from multiple Memberships.
+- One Session selects at most one tenant Membership; authorization may union permissions from multiple RoleAssignments only when all are attached to that selected Membership and the complete role set exactly matches an approved versioned combination allowlist; grants are never unioned across Memberships.
 - Organization and Branch scopes are exact and non-hierarchical.
 - Organization/Branch coexistence and multiple Branch Memberships are accepted for the pilot.
 - Membership states are `pending`, `active`, `suspended`, `ended`; only active may authorize, while pending/active/suspended reserve the current scope slot and ended is terminal.
@@ -33,10 +33,10 @@ Reviewed:
 2. HUD-BE-04.42 — Physical User / Session / Membership schema review.
 3. HUD-BE-04.43 — Pre-tenant bootstrap security design.
 4. HUD-BE-04.44 v0.2 — Membership scope, lifecycle and uniqueness decisions.
-8. HUD-SEC-02 v0.1 — 85-candidate permission catalogue, five role templates and 50 RBAC test contracts (draft, non-operational).
-5. HUD-BE-04.46 v0.1 — Membership lifecycle authority matrix and pilot policy.
-6. Existing tenant-context contracts, SQLAlchemy UnitOfWork tests, and PostgreSQL transaction-local context mechanics.
-7. Existing Organization/Branch model and migration relationship evidence recorded in HUD-BE-04.42.
+5. HUD-BE-04.46 v0.2 — Membership lifecycle authority matrix and pilot policy.
+6. HUD-SEC-02 v0.2 — 85-candidate permission catalogue, five role templates, exact-set multi-role composition model and 60 RBAC test contracts (draft, non-operational).
+7. Existing tenant-context contracts, SQLAlchemy UnitOfWork tests, and PostgreSQL transaction-local context mechanics.
+8. Existing Organization/Branch model and migration relationship evidence recorded in HUD-BE-04.42.
 
 Evidence limits:
 - The design documents and test contracts were inspected; no new local test suite was run for this review.
@@ -259,6 +259,8 @@ Do not implement until the physical constraints and all prerequisite decisions a
 | GB-09 | Canonical lock ordering and concurrency | PostgreSQL tests for context-switch/suspension, credential-reset/authentication, revocation/rotation races | DESIGN CANDIDATE; TESTS NOT RUN |
 | GB-10 | Bootstrap and schema PostgreSQL proof | PTB-01..24 plus schema/constraint/lifecycle test suite under direct hudoorak_app LOGIN | NOT STARTED |
 | GB-11 | Existing application role/GUC threat | Later DB privilege/RLS review proves business-table tenant isolation cannot be widened by caller-set GUC | OPEN; explicitly not solved by bootstrap function |
+| GB-12 | Canonical RBAC permission catalogue and five-role mapping (AUTH-OPEN-12) | Product/Institution/Security approval of stable permission keys, exact role boundaries, API bindings, assignment governance, Platform boundary, audit and MFA rules; then executable AuthorizationPort/API tests | HUD-SEC-02 v0.2 ENGINEERING BASELINE COMPLETED; FORMAL APPROVAL AND IMPLEMENTATION OPEN |
+| GB-13 | Multi-role Membership composition | Approve versioned exact role-set allowlist, hard incompatibilities, independent two-person approval, role provenance, revocation and concurrency rules; validate using direct `hudoorak_app` PostgreSQL tests | OWNER DECISION ACCEPTED: MULTIPLE ROLES PER MEMBERSHIP; exact combinations not yet institution/security-approved; approved allowlist currently empty |
 
 ## 9. Required test matrix before Gate B closure
 
@@ -280,6 +282,8 @@ The implementation/test plan must include, at minimum:
 - PTB-01..24 direct-login bootstrap tests;
 - direct app role cannot bypass bootstrap function and cannot read protected identity tables directly;
 - no GUC-based identity trust;
+- RBAC-C001..C060 policy/API/PostgreSQL, exact-set combination, two-person approval, provenance and concurrency test contracts;
+- direct hudoorak_app LOGIN checks for role-assignment read/write boundaries and denial of unapproved role combinations;
 - migration upgrade/downgrade and Alembic metadata parity;
 - no accidental change to existing attendance/gate behavior.
 
@@ -293,6 +297,8 @@ Test fixture setup/cleanup may use a separate admin connection only against an e
 | Membership coexistence and multi-branch cardinality | ACCEPTED pilot baseline |
 | Four-state Membership lifecycle semantics | ACCEPTED pilot logical baseline |
 | Membership lifecycle authority allocation | ENGINEERING BASELINE DEFINED in HUD-BE-04.46; actual office-holder appointment and institutional delegation confirmation OPEN |
+| Permission catalogue and role mapping | HUD-SEC-02 v0.2 completed as draft engineering baseline; AUTH-OPEN-12 / GB-12 formal approval OPEN |
+| Multiple roles per Membership | OWNER DECISION ACCEPTED; exact-set allowlist design specified; no exact role combination approved or operational yet; GB-13 OPEN |
 | First-pass physical schema review | COMPLETED; amendments required |
 | Pre-tenant bootstrap candidate | SELECTED FOR SECURITY REVIEW; not approved/implemented |
 | Final physical schema approval | OPEN |
