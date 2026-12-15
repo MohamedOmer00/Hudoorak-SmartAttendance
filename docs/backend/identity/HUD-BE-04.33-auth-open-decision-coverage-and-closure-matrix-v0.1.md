@@ -76,7 +76,7 @@ The design package specifies the following proposal-local test families:
 | MFA-SCOPE-T01..T18 | 18 | Specified; not executed |
 | GATE-AUTH-T01..T21 | 21 | Specified; not executed |
 | IDREF-T01..IDREF-T18 | 18 | Specified; not executed |
-| **Total** | **397** | **Design obligations only; no execution evidence** |
+| **Total** | **397** | **No proposal-local IDs credited as passed; supplemental PR #7 PostgreSQL evidence is recorded in Section 11** |
 
 These IDs are proposal-local and do not replace canonical SRS acceptance criteria or test-case IDs. The existing RG-02 38-test success is separate isolated scaffolding evidence and does not execute any of the 397 proposal-local cases.
 
@@ -137,3 +137,16 @@ This discovery does not establish the authoritative pilot admission source, supp
 The project owner accepted the recommended design directions for AUD-ERD-01 Option A and the AUD-ERD-02 scope-aware hold model. These approvals resolve the project-owner selection only. They do not close either decision for implementation: Security/Audit review remains required for the shared audit ledger, while Legal/Privacy/Security approval remains required for global/organization legal-hold authority and policy.
 
 No canonical requirement/interface/permission or UI action is added by this approval. No migration or executable test is authorized or claimed. AUD-T01..T18 and HOLD-T01..T18 remain specified / not executed; the overall proposal-local inventory remains 397 specified / 0 executed.
+
+
+## 11. Follow-up audit/retention implementation evidence — 2026-12-14
+
+The proposal status above is supplemented by the independent implementation work in PR #7 (`feature/hudoorak-audit-hold-scope`, head `ef64488a63015d20892bd6670f8b746ba59ea70a`):
+
+- PR #7 adds scoped AuditEvent and RetentionHold persistence models, a PostgreSQL migration, branch-only application-role RLS/privileges and explicit scope propagation from the existing attendance writers.
+- GitHub Actions Backend Attendance Tests run **#125** completed successfully. The job provisioned restricted migration roles, ran Alembic with the restricted migrator, checked SQLAlchemy metadata against the migrated PostgreSQL schema, and completed the unit/PostgreSQL integration suite with **95 tests passed**.
+- That suite includes four PostgreSQL scoped audit/retention tests and five PostgreSQL runtime-role privilege tests. The project owner separately ran the five runtime-role privilege tests locally against the disposable `hudoorak_migration_test` database; all five passed.
+- The owner also performed a read-only audit of RLS policies and database privileges on that disposable test database; the transaction was rolled back. The `hudoorak_dev` database was not migrated.
+- PR #7 remains Draft, open and unmerged. Its current RLS policy limits the application role to BRANCH-scope audit/hold rows; it is explicitly **not full organization/branch tenant isolation**.
+
+These results are supplemental implementation and integration evidence, not blanket closure of the 397 proposal-local obligations. The four scoped audit/retention tests and five role tests have not yet been formally mapped one-to-one to AUD-T/HOLD-T/ERD-T identifiers in this matrix; therefore no proposal-local ID is credited as passed here. Likewise, these tests do not close Security/Audit or Legal/Privacy/Security review, do not execute the legacy Student/Branch preflight, and do not approve the physical identity ERD. **RG-04 and all AUTH-OPEN decisions therefore retain their existing blocked/open status unless separately closed through the formal rules in Section 5.**
