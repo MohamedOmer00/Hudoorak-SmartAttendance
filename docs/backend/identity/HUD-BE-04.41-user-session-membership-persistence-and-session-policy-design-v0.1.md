@@ -106,8 +106,8 @@ Password credential material belongs in a separate authentication-credential rel
 | `contact_id` | UUID | Primary key; UUIDv4 |
 | `user_id` | UUID | NOT NULL FK to users |
 | `channel` | VARCHAR(8) | Candidate lowercase values `phone` or `email`, matching the earlier physical ERD |
-| `display_value` | TEXT | User-facing value; sensitive |
-| `canonical_value` | TEXT | Canonical lookup value; sensitive |
+| `display_value` | VARCHAR(320) | User-facing value; sensitive |
+| `canonical_value` | VARCHAR(320) | Canonical lookup value; sensitive; bounded length for a safe unique B-tree key |
 | `verified_at` | TIMESTAMPTZ NULL | Set only after successful proof |
 | `is_primary` | BOOLEAN | At most one primary verified contact per channel and User |
 | `created_at` | TIMESTAMPTZ | NOT NULL |
@@ -119,6 +119,7 @@ Password credential material belongs in a separate authentication-credential rel
 - A canonical verified phone/email must have one global owner. Institution-specific duplicates are not allowed for the same global contact.
 - Do not merge Users because contact strings match; only verified ownership plus the approved linking process can establish a relationship.
 - Unverified contacts (`verified_at IS NULL`) may collide. Verification finalization must claim the canonical value under a database uniqueness constraint so concurrent verifications cannot produce two owners. Failed challenge attempts belong to the separately gated challenge subsystem, not a competing contact-state column.
+- A primary contact must be verified and not retired (`is_primary = FALSE OR (verified_at IS NOT NULL AND retired_at IS NULL)`).
 - At most one primary verified phone and one primary verified email per User.
 - Contact state is derived from `verified_at` and `retired_at`; a second `verification_state` column is intentionally excluded to prevent contradictory states.
 - Raw contact values must not appear in audit metadata or operational logs.
@@ -138,6 +139,20 @@ WHERE is_primary = TRUE
   AND verified_at IS NOT NULL
   AND retired_at IS NULL;
 ```
+
+
+Candidate checks for `identity.user_contacts` (design sketch only):
+
+```sql
+CHECK (channel IN ('phone', 'email'));
+CHECK (length(canonical_value) BETWEEN 1 AND 320);
+CHECK (
+  NOT is_primary
+  OR (verified_at IS NOT NULL AND retired_at IS NULL)
+);
+```
+
+The canonicalization service must ensure that `canonical_value` is a normalized E.164 number for phone or the approved canonical email value for email. The database CHECKs validate shape/length and do not replace application normalization or ownership proof.
 
 ### 4.3 `identity.memberships` — institutional relationship and scope
 
@@ -236,6 +251,20 @@ A CHECK constraint must enforce the context shape:
 - TENANT_MEMBERSHIP → `selected_membership_id IS NOT NULL`;
 - `PLATFORM` is not an allowed value in the first-release Session context check. It is deferred until its separate grant model is approved.
 
+
+Candidate Session context CHECK (design sketch only):
+
+```sql
+CHECK (selected_context_kind IN ('NONE', 'TENANT_MEMBERSHIP')),
+CHECK (
+  (selected_context_kind = 'NONE' AND selected_membership_id IS NULL)
+  OR
+  (selected_context_kind = 'TENANT_MEMBERSHIP' AND selected_membership_id IS NOT NULL)
+);
+```
+
+This deliberately excludes PLATFORM from the first-release Session schema. Do not represent Platform as a null Membership fallback.
+
 The first physical release must not persist `PLATFORM` as a selectable Session context. It supports only `NONE` and `TENANT_MEMBERSHIP`. Platform scope remains explicit in the domain model but is deferred from Session persistence until a separate Platform principal/grant model and resolver are approved under AUTH-OPEN-12. A null `selected_membership_id` never implies Platform authority.
 
 Additional checks:
@@ -244,6 +273,7 @@ Additional checks:
 - `secret_version > 0`;
 - `octet_length(session_secret_digest) = 32` and `octet_length(csrf_token_digest) = 32` for the proposed SHA-256 verifiers;
 - `revoked_at IS NULL` iff `revocation_reason IS NULL` (the final reason-code catalogue remains open);
+- `revoked_at IS NULL OR revoked_at >= issued_at`;
 - `credential_version > 0`;
 - `issued_at < absolute_expires_at`;
 - `issued_at <= last_activity_at < idle_expires_at`;
