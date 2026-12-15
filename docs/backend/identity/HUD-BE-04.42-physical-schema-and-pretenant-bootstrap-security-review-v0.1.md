@@ -380,3 +380,19 @@ This PR has not:
 **ENGINEERING FINDINGS RESOLVED / RECOMMENDATIONS RECORDED. PHYSICAL DDL, BOOTSTRAP FUNCTION, SESSION POLICY, MEMBERSHIP LIFECYCLE AND DATABASE PRIVILEGES ARE NOT APPROVED.**
 
 The engineering recommendation is to proceed with the narrow private-function bootstrap design and the stated Membership uniqueness model after Security/Database and institutional validation. Do not implement ORM, Alembic or PostgreSQL privilege changes until the Gate B approvals and evidence are recorded.
+
+
+## 13. Repository contract CI evidence — 2026-12-15
+
+GitHub Actions Identity Contract and Foundation Tests push run **#101** completed successfully on review branch head `c28776d3d6817aac90dde93bd72cb41cf95d1bde`.
+
+Verified successful workflow steps:
+- strict Hudoorak identity contract invariants;
+- OpenAPI 3.1 validation;
+- identity module and test compile;
+- Identity Foundation and Architecture unit tests: **52 passed**;
+- Tenant Context executable test catalog: **8 passed**.
+
+This is regression evidence for the unchanged OpenAPI/domain-contract/test catalog on the review branch. It does not execute the proposed USM-T01..T46 or BOOT-T01..T26 cases, does not prove a database-backed Session/Membership adapter, and does not approve schema, Security Definer functions, roles, RLS or grants.
+
+The workflow was explicitly extended to trigger on this review branch and on PRs targeting its parent design branch. The PR remains Draft and unmerged.
