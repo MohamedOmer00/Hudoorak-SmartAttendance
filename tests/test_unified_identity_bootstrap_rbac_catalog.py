@@ -25,12 +25,13 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
 
     def test_canonical_contract_has_no_legacy_session_or_membership_columns(self) -> None:
         sql = FIXTURE.read_text(encoding="utf-8")
-        identity_prefix = sql.split("-- Unified Bootstrap", 1)[0]
-        self.assertIn("scope_type TEXT", identity_prefix)
-        self.assertNotIn("scope_kind TEXT", identity_prefix)
-        self.assertIn("revocation_reason TEXT", identity_prefix)
-        self.assertIn("ck_identity_session_revocation_pair", identity_prefix)
-        self.assertNotIn("session_state TEXT", identity_prefix)
+        membership = sql.split("CREATE TABLE identity.memberships", 1)[1].split("CREATE OR REPLACE FUNCTION identity.reject_membership_identity_change", 1)[0]
+        session = sql.split("CREATE TABLE identity.sessions", 1)[1].split("ALTER TABLE identity.sessions OWNER", 1)[0]
+        self.assertIn("scope_type TEXT", membership)
+        self.assertNotIn("scope_kind TEXT", membership)
+        self.assertIn("revocation_reason TEXT", session)
+        self.assertIn("ck_identity_session_revocation_pair", session)
+        self.assertNotIn("session_state TEXT", session)
 
     def test_bootstrap_is_transaction_backend_bound_and_uses_persisted_capability(self) -> None:
         sql = FIXTURE.read_text(encoding="utf-8")
