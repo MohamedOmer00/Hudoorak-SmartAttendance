@@ -1127,7 +1127,7 @@ CREATE SCHEMA private_auth AUTHORIZATION hudoorak_context_owner;
 CREATE SCHEMA app_data AUTHORIZATION hudoorak_data_owner;
 
 GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_owner;
-GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_fn_owner;
+GRANT USAGE ON SCHEMA identity, private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, app_data, security_trial TO hudoorak_app;
 
@@ -1173,6 +1173,8 @@ CREATE POLICY bootstrap_reads_memberships ON identity.memberships
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
 CREATE POLICY security_fn_reads_memberships ON identity.memberships
     FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
+CREATE POLICY context_fn_reads_memberships ON identity.memberships
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE identity.sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.sessions FORCE ROW LEVEL SECURITY;
@@ -1203,6 +1205,9 @@ GRANT SELECT (user_id, account_state, credential_version)
 GRANT SELECT (membership_id, user_id, scope_type, organization_id, branch_id,
               membership_state, ended_at)
     ON identity.memberships TO hudoorak_bootstrap_fn_owner;
+GRANT SELECT (membership_id, user_id, scope_type, organization_id, branch_id,
+              membership_state, ended_at)
+    ON identity.memberships TO hudoorak_context_fn_owner;
 GRANT SELECT (session_id, user_id, selected_context_kind, selected_membership_id,
               session_secret_digest, credential_version, context_version,
               idle_expires_at, absolute_expires_at, revoked_at, revocation_reason,
@@ -1359,6 +1364,61 @@ $function$;
 ALTER FUNCTION private_auth.current_request_context() OWNER TO hudoorak_context_fn_owner;
 REVOKE ALL ON FUNCTION private_auth.current_request_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_request_context() TO hudoorak_app;
+
+-- Resolve the target Membership through the same transaction/backend-bound
+-- capability. A caller-controlled GUC alone can never authorize a row.
+CREATE FUNCTION private_auth.role_assignment_target_in_current_branch(
+    p_user_id UUID,
+    p_membership_id UUID
+)
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT EXISTS (
+        SELECT 1
+          FROM private_auth.request_contexts AS c
+          JOIN identity.memberships AS m
+            ON m.user_id = p_user_id
+           AND m.membership_id = p_membership_id
+         WHERE c.capability_id::TEXT =
+                   NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
+           AND c.backend_pid = pg_catalog.pg_backend_pid()
+           AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+           AND c.scope_type = 'branch'
+           AND m.scope_type = 'branch'
+           AND m.organization_id = c.organization_id
+           AND m.branch_id = c.branch_id
+           AND m.membership_state = 'active'
+           AND m.ended_at IS NULL
+    )
+$function$;
+
+ALTER FUNCTION private_auth.role_assignment_target_in_current_branch(UUID, UUID)
+    OWNER TO hudoorak_context_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.role_assignment_target_in_current_branch(UUID, UUID)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private_auth.role_assignment_target_in_current_branch(UUID, UUID)
+    TO hudoorak_app;
+
+-- FORCE RLS at the RoleAssignment table boundary. Application access is
+-- tenant-limited to active target Memberships in the selected trusted Branch.
+ALTER TABLE security_trial.role_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security_trial.role_assignments FORCE ROW LEVEL SECURITY;
+CREATE POLICY role_assignment_selected_branch_boundary
+    ON security_trial.role_assignments
+    FOR ALL TO hudoorak_app
+    USING (private_auth.role_assignment_target_in_current_branch(user_id, membership_id))
+    WITH CHECK (private_auth.role_assignment_target_in_current_branch(user_id, membership_id));
+-- Narrow SECURITY DEFINER lifecycle functions retain their required internal
+-- state transitions; the application login does not inherit this policy.
+CREATE POLICY role_assignment_security_lifecycle_functions
+    ON security_trial.role_assignments
+    FOR ALL TO hudoorak_security_fn_owner
+    USING (true)
+    WITH CHECK (true);
 
 CREATE POLICY exact_selected_branch_attendance ON app_data.attendance_records
     FOR SELECT TO hudoorak_app
