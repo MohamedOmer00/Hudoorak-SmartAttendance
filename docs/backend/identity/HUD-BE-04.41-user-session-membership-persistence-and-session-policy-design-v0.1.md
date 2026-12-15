@@ -292,7 +292,7 @@ Platform administrators are not represented as an Organization-wide Membership w
 - A Platform subject is a separate principal kind.
 - Platform scope has no Organization ID, Branch ID or tenant Membership ID.
 - A tenant Membership cannot be promoted to Platform scope.
-- A Session with `selected_context_kind = PLATFORM` must pass a separate Platform grant/policy resolver.
+- The first-release Session schema does not persist `PLATFORM` as a context kind. If a future design adds a Platform session context, it must pass a separate Platform grant/policy resolver.
 - The Platform grant model, permission catalogue, approval path and access audit rules remain AUTH-OPEN-12 design work.
 - Until that design is approved, Platform-protected operations remain unavailable/fail closed.
 
@@ -369,7 +369,7 @@ A routine Membership context switch is not, by itself, a session-secret rotation
 
 The old digest becomes invalid atomically when the new digest is committed. The CSRF verifier rotates at the same time. Secret rotation must not extend the current absolute expiry except after successful reauthentication.
 
-The 60-minute periodic renewal and the browser acknowledgement/retry behavior need Security and implementation review. If a response containing a new cookie is lost after commit, the old secret is already invalid; the safe recovery is a fresh sign-in rather than a grace window that permits replay. The exact UX and cross-tab handling must be tested before rollout.
+The 60-minute periodic renewal and the browser acknowledgement/retry behavior need Security and implementation review. It must be single-flight across tabs (or use another explicitly reviewed concurrency protocol) so concurrent requests do not race a token rotation. If a response containing a new cookie is lost after commit, the old secret is already invalid; the safe recovery is a fresh sign-in rather than a grace window that permits replay. The exact UX and cross-tab handling must be tested before rollout.
 
 ### 6.3 Revocation matrix
 
@@ -514,7 +514,7 @@ Proposed transaction:
 
 Preferred HTTP concurrency representation is an `If-Match` precondition carrying the last server-issued context version. The existing OpenAPI contract must be inspected and amended if it does not already define this precondition; this proposal does not silently change its schema. The client value is never trusted to identify a User, Membership or tenant.
 
-The exact successful-response/failed-response behavior after cookie rotation, including multiple open tabs, must be covered by browser tests before production activation.
+The successful response must return the new Context Version/ETag. A stale tab must receive 409 while retaining the same authenticated Session cookie; browser tests must cover concurrent selection, rollback and tab refresh before production activation.
 
 ### 7.3 Membership state change
 
