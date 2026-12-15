@@ -79,12 +79,19 @@ Use a fixed-purpose routine that deletes only rows older than the approved reten
 Candidate SQL shape for later review (not executed):
 
 ```sql
+-- Serialize the single designated cleanup worker.
+SELECT pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+        'hudoorak:private_auth:request_contexts:cleanup',
+        20261215
+    )
+);
+
 WITH candidates AS (
     SELECT capability_id
     FROM private_auth.request_contexts
     WHERE issued_at < :approved_cutoff
     ORDER BY issued_at, capability_id
-    FOR UPDATE SKIP LOCKED
     LIMIT :bounded_batch_size
 )
 DELETE FROM private_auth.request_contexts AS context
@@ -93,7 +100,7 @@ WHERE context.capability_id = candidates.capability_id
 RETURNING context.capability_id;
 ```
 
-The eventual routine must validate the batch-size ceiling and cutoff policy internally. The application must not supply arbitrary cutoffs or batch sizes. If there is only one scheduled cleaner, a single-worker advisory lock may be simpler than multiple workers. Use `SKIP LOCKED` only if multiple maintenance workers are deliberately supported; skipped rows are retried in a later batch.
+The eventual routine must validate the batch-size ceiling and cutoff policy internally. The application must not supply arbitrary cutoffs or batch sizes. This draft selects one scheduled cleaner and serializes invocations with a transaction-level advisory lock. It intentionally avoids `FOR UPDATE SKIP LOCKED`: PostgreSQL requires UPDATE privilege for a locking SELECT, while the proposed cleanup role should remain limited to SELECT and DELETE. If multiple maintenance workers are later required, design and review a separate concurrency model rather than silently granting UPDATE.
 
 ### 5.3 Index decision
 
@@ -116,7 +123,7 @@ This index is a proposal only. The write amplification and disk cost of maintain
 4. **Replay after pruning:** Replaying the deleted capability GUC remains denied; cleanup must never create a path that increases access.
 5. **Rollback safety:** A cleanup transaction rollback restores rows selected for deletion.
 6. **Batch bound:** One invocation cannot delete more than its configured hard maximum.
-7. **Concurrent cleaners:** If supported, two workers do not block indefinitely or process the same row; skipped rows are eventually retried.
+7. **Concurrent invocations:** Two calls to the single-worker routine serialize on the same transaction-level advisory lock; the second proceeds after the first completes, with no UPDATE privilege on the table.
 8. **RLS and privilege boundary:** `hudoorak_app` cannot call the cleanup routine, SELECT/DELETE the table, or assume the cleanup owner role.
 9. **Maintenance role hardening:** Verify NOLOGIN, NOBYPASSRLS, no superuser attributes, fixed search_path, PUBLIC EXECUTE revocation, and exact scheduler EXECUTE grant.
 10. **Foreign-key behavior:** After eligible context rows are deleted, normal Session/Membership retention or deletion rules still operate only under their own approved lifecycle controls.
