@@ -1894,13 +1894,19 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         with self.app_engine.connect() as connection:
             transaction=connection.begin()
             self.assertEqual(len(self._bootstrap(connection,bytes.fromhex("a1"*32))),1)
-            with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://","postgresql://",1)) as admin:
-                available=admin.execute(
-                    "SELECT pg_try_advisory_xact_lock(pg_catalog.hashtextextended(%s,%s))",
-                    ("hudoorak:identity:user:60000000-0000-0000-0000-000000000001",20261215)
-                ).fetchone()[0]
-                admin.rollback()
-            self.assertFalse(available)
+            lock_keys=(
+                "hudoorak:identity:user:60000000-0000-0000-0000-000000000001",
+                "hudoorak:identity:membership:60000000-0000-0000-0000-000000000101",
+                "hudoorak:identity:session:60000000-0000-0000-0000-000000000201",
+            )
+            for lock_key in lock_keys:
+                with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://","postgresql://",1)) as admin:
+                    available=admin.execute(
+                        "SELECT pg_try_advisory_xact_lock(pg_catalog.hashtextextended(%s,%s))",
+                        (lock_key,20261215)
+                    ).fetchone()[0]
+                    admin.rollback()
+                self.assertFalse(available, f"Bootstrap did not retain expected lock: {lock_key}")
             transaction.rollback()
 
     def test_membership_suspension_invalidates_future_bootstrap(self) -> None:
