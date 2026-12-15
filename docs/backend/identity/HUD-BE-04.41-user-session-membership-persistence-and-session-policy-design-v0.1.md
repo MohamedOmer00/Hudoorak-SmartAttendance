@@ -511,6 +511,8 @@ Before implementation, amend this **existing** operation (do not create a new IF
 - return 428 Precondition Required when the required `If-Match` header is missing;
 - ensure the Membership list/bootstrap response exposes the current version and current selected Membership reference without making the client authoritative.
 
+The current OpenAPI YAML declares neither 412 nor 428 for this operation; add both response declarations to the existing operation as part of the reviewed contract amendment, without changing the canonical operation/IF inventory.
+
 This is an OpenAPI contract amendment that must pass the strict 34-operation contract validator. It is not implemented in this PR.
 
 ### 7.1 Normal protected tenant request
