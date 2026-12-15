@@ -127,6 +127,13 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         if hasattr(cls, "admin_engine"):
             with cls.admin_engine.begin() as connection:
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS rbac_trial CASCADE")
+                remaining = connection.execute(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='rbac_trial')"
+                    )
+                ).scalar_one()
+                if remaining:
+                    raise AssertionError("The disposable rbac_trial schema was not removed.")
             cls.app_engine.dispose()
             cls.admin_engine.dispose()
 
@@ -1065,6 +1072,29 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         """
                     ),
                     {"p":POLICY_VERSION},
+                )
+        with self.assertRaises(DBAPIError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        UPDATE rbac_trial.permissions
+                        SET permission_key='tampered.permission.key'
+                        WHERE permission_id=:permission
+                        """
+                    ),
+                    {"permission":PERMISSION["doctor"]},
+                )
+        with self.assertRaises(DBAPIError):
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        DELETE FROM rbac_trial.role_template_permissions
+                        WHERE role_template_id=:role AND permission_id=:permission
+                        """
+                    ),
+                    {"role":ROLE["doctor"],"permission":PERMISSION["doctor"]},
                 )
 
     def test_direct_app_cannot_publish_a_draft_combination_or_edit_policy(self) -> None:
