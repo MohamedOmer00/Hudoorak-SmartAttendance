@@ -468,9 +468,9 @@ The session-only context is not a weak fallback and does not authorize instituti
 
 Candidate function responsibilities:
 
-- `resolve_session_context(p_secret_digest BYTEA)`: resolve one Session by the 32-byte digest of the presented high-entropy cookie secret; return only Session/User security state, context version and an optional selected Membership's minimum scope/status fields. Return no raw token, digest, contact value, password, MFA secret or broad profile data.
-- `list_own_memberships(p_secret_digest BYTEA)`: return only the authenticated User's own selectable Membership summaries. The caller cannot supply a User ID as authority.
-- `select_own_membership_context(p_secret_digest BYTEA, p_membership_id UUID, p_expected_context_version BIGINT)`: treat the requested Membership ID only as a selector; revalidate ownership, active lifecycle and Organization/Branch consistency; compare-and-set the persisted context version; return a conflict for stale versions.
+- `resolve_session_context(p_session_secret BYTEA)`: accept the raw 32-byte session secret from the HttpOnly cookie and compute `pg_catalog.sha256(p_session_secret)` inside the function before looking up the stored digest. Return only Session/User security state, context version and an optional selected Membership's minimum scope/status fields. Never return the raw token, stored digest, contact value, password, MFA secret or broad profile data.
+- `list_own_memberships(p_session_secret BYTEA)`: derive the digest inside the function from the raw 32-byte session secret and return only the authenticated User's own selectable Membership summaries. The caller cannot supply a User ID as authority.
+- `select_own_membership_context(p_session_secret BYTEA, p_csrf_token BYTEA, p_membership_id UUID, p_expected_context_version BIGINT)`: hash the raw session secret internally, validate the session-bound CSRF token without returning its stored digest, treat the requested Membership ID only as a selector, revalidate ownership/lifecycle/Organization/Branch consistency, and compare-and-set the context version.
 
 Security requirements for any such function:
 
@@ -480,15 +480,16 @@ Security requirements for any such function:
 - Functions use a fixed safe `search_path` (for example `pg_catalog, pg_temp`), schema-qualify every non-catalog object, use no dynamic SQL, and never accept a caller-supplied User/Organization/Branch ID as authority.
 - Revoke function EXECUTE from PUBLIC and grant it only to `hudoorak_app` in the same migration transaction that creates the functions. The app receives schema USAGE only as needed and no base-table SELECT on the protected bootstrap columns.
 - All calls run through the already active request UnitOfWork connection/transaction; no second Engine connection and no owner/migrator connection is used by request code.
-- The digest input must be exactly 32 bytes. The function validates server-side expiry, revocation, User eligibility and credential version; it resolves Membership from the stored Session selection and never accepts tenant scope from GUCs or HTTP headers.
+- The raw session-secret input must be exactly 32 bytes. The function computes the SHA-256 digest internally using PostgreSQL 18's built-in `pg_catalog.sha256(bytea)`, then validates expiry, revocation, User eligibility and credential version. A stored digest must never be accepted as the function input, because that would turn a database verifier into a reusable function-call credential.
 - The function returns a generic not-authenticated result for unknown, revoked or expired secrets. It does not reveal another User or Membership's existence.
+- Raw session/CSRF secret bind parameters must be redacted from SQLAlchemy logs, tracing, APM, PostgreSQL statement/error logs and audit metadata; configure/test database parameter logging so those values are not emitted.
 - The function output is minimal and typed; no JSON blob of unrestricted identity rows is returned.
 
 This is a recommended narrow access boundary, not an approved `SECURITY DEFINER` implementation. PostgreSQL's official guidance warns that SECURITY DEFINER functions execute with the owner's privileges, must exclude untrusted schemas from `search_path`, and should have PUBLIC EXECUTE revoked before selective grants. Those conditions are mandatory review inputs, not a substitute for function-level threat analysis.
 
 ### 7.0.3 Lock order and concurrency contract
 
-For security-state mutations that touch multiple identity rows, use one documented lock order: **User → Membership → Session**. A session digest lookup may first identify the candidate internal Session/User keys, but the implementation must lock in this order and then revalidate the digest, ownership, status and context version under the locks before changing data.
+For security-state mutations that touch multiple identity rows, use one documented lock order: **User → Membership → Session**. An initial secret lookup may first identify candidate internal Session/User keys, but the implementation must lock in this order and then revalidate the raw secret's internally computed digest, ownership, status and context version under the locks before changing data.
 
 The membership-selection command must use a database compare-and-set against `context_version`. The first request with the current version may change the selected Membership and increment the version by one. A competing request carrying a stale version must receive HTTP 412 Precondition Failed, not become an unauthenticated 401 merely because the first request changed context. The same Session credential remains valid across ordinary context selection.
 
@@ -518,7 +519,7 @@ This is an OpenAPI contract amendment that must pass the strict 34-operation con
 ### 7.1 Normal protected tenant request
 
 1. Extract the opaque credential from the approved HTTP cookie.
-2. Hash/verify it and load the Session from the active UnitOfWork.
+2. Pass the decoded 32-byte raw secret only as a parameter to the private bootstrap function; the function computes the stored digest internally and resolves the Session from the active UnitOfWork.
 3. Load the referenced User from the same transaction.
 4. Reject revoked/expired Session, mismatched credential_version or ineligible User.
 5. Require `selected_context_kind = TENANT_MEMBERSHIP`.
