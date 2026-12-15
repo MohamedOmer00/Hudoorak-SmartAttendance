@@ -1,0 +1,100 @@
+name: Tenant Context PostgreSQL Mechanics
+
+on:
+  push:
+    branches:
+      - feature/hudoorak-tenant-context-integration-tests
+    paths:
+      - "tests/integration/**"
+      - ".github/workflows/tenant-context-postgres-mechanics.yml"
+      - "docs/backend/identity/HUD-BE-04.38-*.md"
+  pull_request:
+    branches:
+      - feature/hudoorak-tenant-context-contract-review
+    paths:
+      - "tests/integration/**"
+      - ".github/workflows/tenant-context-postgres-mechanics.yml"
+      - "docs/backend/identity/HUD-BE-04.38-*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tenant-context-postgres-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-context-mechanics:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hudoorak_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudoorak_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HUDOORAK_TENANT_CONTEXT_TEST_ADMIN_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/hudoorak_test
+      HUDOORAK_TENANT_CONTEXT_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_ci_only_password@127.0.0.1:5432/hudoorak_test
+      HUDOORAK_TENANT_CONTEXT_TEST_APP_PASSWORD: hudoorak_ci_only_password
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install PostgreSQL integration test dependencies
+        run: >-
+          python -m pip install
+          "SQLAlchemy>=2.0,<3"
+          "psycopg[binary]>=3.2,<4"
+      - name: Provision disposable non-privileged direct app login
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          from psycopg import sql
+
+          admin_url = os.environ["HUDOORAK_TENANT_CONTEXT_TEST_ADMIN_DATABASE_URL"]
+          password = os.environ["HUDOORAK_TENANT_CONTEXT_TEST_APP_PASSWORD"]
+
+          with psycopg.connect(admin_url, autocommit=True) as connection:
+              current = connection.execute(
+                  "SELECT current_user, current_database(), inet_server_addr()::text"
+              ).fetchone()
+              if current != ("postgres", "hudoorak_test", "127.0.0.1"):
+                  raise SystemExit("Refusing to provision a role outside the disposable local CI database.")
+
+              exists = connection.execute(
+                  "SELECT 1 FROM pg_roles WHERE rolname = %s",
+                  ("hudoorak_app",),
+              ).fetchone()
+              if not exists:
+                  connection.execute("CREATE ROLE hudoorak_app LOGIN")
+
+              statement = sql.SQL(
+                  "ALTER ROLE {} WITH LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                  "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
+              ).format(sql.Identifier("hudoorak_app"), sql.Literal(password))
+              connection.execute(statement)
+              connection.execute(
+                  "GRANT CONNECT ON DATABASE hudoorak_test TO hudoorak_app"
+              )
+          PY
+      - name: Compile tenant-context PostgreSQL tests
+        run: python -m compileall -q tests/integration
+      - name: Run PostgreSQL transaction-context integration tests as direct app login
+        run: >-
+          python -m unittest discover
+          -s tests
+          -p "test_tenant_context_postgres_mechanics.py"
+          -t .
+          -v
