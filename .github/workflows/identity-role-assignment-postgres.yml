@@ -1,6 +1,7 @@
 name: Identity and RoleAssignment PostgreSQL Integration
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/hudoorak-identity-role-assignment-integration
