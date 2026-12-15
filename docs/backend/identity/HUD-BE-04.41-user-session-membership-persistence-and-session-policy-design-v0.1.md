@@ -83,7 +83,7 @@ All new tables below belong in the `identity` schema. The exact schema owner and
 | Column | Proposed PostgreSQL type | Rules |
 |---|---|---|
 | `user_id` | UUID | Primary key; UUIDv4 generated server-side |
-| `account_state` | VARCHAR(16) | CHECK: PENDING, ACTIVE, SUSPENDED, DISABLED |
+| `account_state` | VARCHAR(24) | Candidate lowercase values `pending`, `active`, `suspended`, `disabled`; final lifecycle vocabulary remains open |
 | `credential_version` | BIGINT | NOT NULL, default 1, must be positive |
 | `created_at` | TIMESTAMPTZ | NOT NULL, server/database time |
 | `updated_at` | TIMESTAMPTZ | NOT NULL, server/database time |
@@ -93,7 +93,7 @@ All new tables below belong in the `identity` schema. The exact schema owner and
 - No Organization ID, Branch ID, Student number, Employee number, role or permission is stored on User.
 - No raw password, session secret, recovery secret or MFA secret is stored on this table.
 - `credential_version` is a security epoch. Password change/recovery or another approved global credential reset increments it atomically. A Session whose snapshot differs is invalid.
-- `account_state` is global. SUSPENDED or DISABLED blocks new authentication and invalidates all existing Sessions.
+- `account_state` is global. A non-active state blocks new authentication and invalidates all existing Sessions; the final state catalogue and reactivation rules remain open.
 - The final transition matrix, reactivation authority and account-deletion/retention policy still require Product, Security and Privacy review. State-change timestamps and actor/history belong in the approved audit trail rather than redundant User state columns in the first physical version.
 - User hard-delete is not an ordinary account lifecycle action; preserve audit and domain history according to the approved retention schedule.
 
@@ -105,7 +105,7 @@ Password credential material belongs in a separate authentication-credential rel
 |---|---|---|
 | `contact_id` | UUID | Primary key; UUIDv4 |
 | `user_id` | UUID | NOT NULL FK to users |
-| `channel` | VARCHAR(8) | PHONE or EMAIL |
+| `channel` | VARCHAR(8) | Candidate lowercase values `phone` or `email`, matching the earlier physical ERD |
 | `display_value` | TEXT | User-facing value; sensitive |
 | `canonical_value` | TEXT | Canonical lookup value; sensitive |
 | `verified_at` | TIMESTAMPTZ NULL | Set only after successful proof |
@@ -215,8 +215,9 @@ The index predicates are now the selected engineering design default. DDL remain
 | `secret_version` | BIGINT | NOT NULL, default 1, incremented on secret rotation |
 | `revoked_at` | TIMESTAMPTZ NULL | NULL means not explicitly revoked |
 | `revocation_reason` | VARCHAR(32) NULL | Controlled non-secret reason code |
-| `created_at` | TIMESTAMPTZ | NOT NULL |
 | `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+`issued_at` is the canonical Session creation timestamp; do not also store a duplicate `created_at` column.
 
 **Critical relational constraint**
 
