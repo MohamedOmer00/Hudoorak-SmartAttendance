@@ -265,3 +265,36 @@ The separate PR #7 implementation branch provides additional, bounded evidence a
 - PR #7 remains Draft, open and unmerged. No migration was run against `hudoorak_dev`.
 
 This evidence supersedes earlier statements that no audit/retention PostgreSQL verification had been executed. It does **not** mean that every AUD-T/HOLD-T proposal-local obligation has passed: no exact test-ID mapping has yet been approved, and the 397 proposal-local inventory remains conservative until each obligation is individually mapped and credited. The Student/Branch legacy data preflight, identity physical ERD approval, institutional admissions/employment decisions, and Security/Audit plus Legal/Privacy reviews remain outstanding. **RG-04 therefore remains BLOCKED.**
+
+
+## 16. Identity port and runtime-boundary review — 2026-12-14
+
+A follow-up source review compared the accepted OpenAPI specification, RG-02 domain/port scaffolding, RG-04 scope proposals and the inherited Gate Attendance API.
+
+### 16.1 Platform authorization scope is not yet representable by the current port
+
+`backend/modules/identity/domain/value_objects.py` defines `ResourceScope` with a required `organization_id` and optional `branch_id`. `AuthorizationPort.require(..., scope: ResourceScope)` therefore represents Organization and Branch scopes, but cannot express the PLATFORM scope that the RBAC proposal explicitly identifies.
+
+This is a real design gap for the Platform Admin workspace, not permission to encode platform authority as a dummy Organization. Before RG-07 runtime authorization, the approved scope model must represent PLATFORM / ORGANIZATION / BRANCH explicitly (for example through a typed scope union or equivalent closed model), and tests must prove that Platform scope never implicitly grants institutional attendance access. The exact model must be accepted with AUTH-OPEN-12; no new scope type or permission grant is introduced by this review.
+
+### 16.2 Membership scope matching in the test fake hardened separately
+
+The original `FakeMembershipContext.assert_scope` could allow a Branch Membership to pass a check against an Organization-level resource because it skipped branch comparison when the target branch was null. That was inconsistent with HUD-BE-04.16's rule that a Branch Membership cannot perform Organization-wide administration and that scope must not broaden implicitly.
+
+The follow-up is isolated in Draft PR #8 (`feature/hudoorak-membership-scope-fake-hardening`, head `c779ba2cf271fe31aaaa9484af5c9cc420a76154`). It requires exact selected-membership/resource scope equality in the test fake and adds negative tests in both cross-level directions. Identity Contract and Foundation Tests workflow run #40 completed successfully, including contract invariants, OpenAPI 3.1 validation, compile checks and identity foundation unit tests. No runtime, API, database or permission behavior changed. PR #8 remains Draft and unmerged.
+
+### 16.3 Student reviewer read workflow is still incomplete
+
+The accepted OpenAPI has the decision operation but does not yet define the canonical pending-queue list and request-detail read operations. The current `RegistrationReviewPort.get_pending` is a single-request read and is not a queue-list contract. Reviewer appointment, conflict/self-review controls, interface identifiers and the remaining responsive/LTR/accessibility UI verification remain open under RG-03 / AUTH-OPEN-09. Do not invent IF IDs or enable student self-registration review until the institution accepts those read contracts and reviewer authority.
+
+### 16.4 Gate Attendance administration remains fail-closed
+
+The inherited `backend/main.py` includes the Gate Attendance admin router but does not configure `app.state.attendance_admin_authorizer`. The admin dependency in `backend/modules/attendance/api.py` consequently returns HTTP 503 while no trusted resolver is configured. This is the correct safety boundary today. The five existing route permission literals are not a complete approved permission catalogue, and the device-authentication path remains separate from human administrator identity.
+
+The future adapter must use a server-resolved session, one selected Membership, the approved explicit scope model and the canonical AuthorizationPort/policy. No request-supplied user, organization, branch, role or permission value may construct `AttendanceAdminPrincipal`. AUTH-OPEN-01/02/12/14 and the Gate Attendance integration tests remain prerequisites.
+
+### 16.5 Runtime implementation status
+
+The identity package currently contains framework-free value objects, typed errors and 13 port protocols plus test-only fakes. There is still no production identity ORM, migration, router, password/session/MFA/contact provider adapter, RBAC engine or application wiring. The OpenAPI file remains a draft contract, not a live API. The RG-02 38-test acceptance and later PR #8 test hardening are test-scaffolding evidence only.
+
+**Review conclusion:** the current identity architecture is a sound separation-of-concerns foundation, but Platform scope modeling, reviewer read contracts, approved RBAC and real identity runtime are still open. RG-04 remains BLOCKED; RG-05 through RG-08 remain gated by their component-specific prerequisites.
