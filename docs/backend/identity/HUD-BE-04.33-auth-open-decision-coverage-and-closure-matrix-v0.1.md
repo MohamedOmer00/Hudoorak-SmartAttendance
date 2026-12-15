@@ -201,3 +201,25 @@ The following remain unexecuted or unproven and must not be described as passed:
 - The full read-only Student/Organization/Branch legacy integrity preflight and full security catalog preflight scripts.
 
 **Updated evidence verdict:** PR #7 provides real schema, migration, least-privilege and bounded RLS integration evidence. It does not pass RG-04, does not close AUD-ERD-01/02 authority reviews, and does not establish full tenant isolation. The 397 proposal-local obligations remain 397 specified; this section maps partial overlaps but credits zero proposal-local IDs as fully passed.
+
+## 13. PostgreSQL preflight execution and supplemental tenant-isolation coverage — 2026-12-15
+
+The project owner executed both PostgreSQL 18.7 preflight scripts against the disposable hudoorak_migration_test database. Both completed with psql exit code 0 in REPEATABLE READ READ ONLY transactions and ended with ROLLBACK. No database object, role, grant, policy or data was changed; hudoorak_dev and live institutional data were not used.
+
+| Preflight | Observed result | Evidence interpretation |
+|---|---|---|
+| Student/Organization/Branch integrity | Zero invalid/duplicate rows; inspected constraints reported validated; zero Student rows in the database | PASS for script execution and structural catalog inventory only. Row-level integrity is not proven because the data set is empty. |
+| Security/ACL/RLS inventory | Role, membership, ACL, RLS, default privilege, SECURITY DEFINER and search_path inventory completed | PASS for read-only inventory execution. It is not an application tenant-isolation test. |
+
+Security inventory interpretation:
+- It ran as postgres. The audit_login_has_usage / audit_login_has_create diagnostic columns describe postgres, not hudoorak_app. Direct ACL rows showed hudoorak_app had schema USAGE but no CREATE on public and audit; PUBLIC had USAGE but no CREATE on public.
+- The application, worker, migrator, owner, runtime and readonly roles had no SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS attributes. The postgres administrative login remains privileged and must not be used by FastAPI.
+- Exactly two RLS policies were present for hudoorak_app: audit.audit_events and public.retention_holds. They enforce scope_type = 'BRANCH' only. RLS was enabled but not forced. This prevents non-BRANCH scope access at those two relations; it does not establish per-Organization or per-Branch isolation.
+- No default ACL entries, SECURITY DEFINER functions or role/database-specific search_path overrides were found at the inspected revision.
+- The runtime-role test suite's local 5/5 pass remains supplementary evidence; it does not prove cross-tenant row filtering.
+
+HUD-BE-04.18 Section 17 now specifies supplemental TISO-T01..TISO-T21 obligations for synthetic multi-tenant fixtures, membership validation, server-derived tenant context, cross-tenant reads/writes, IDOR, composite constraints, pooled-connection reuse, audit boundaries, and distinct database roles. These 21 obligations are **additional to** the original 397-item proposal-local inventory, not replacements or canonical SRS test IDs. All TISO cases are specified / 0 executed; none is credited as passed.
+
+The next required data test must use synthetic data containing at least two Organizations and multiple Branches per Organization. The Student preflight then needs both valid and deliberately invalid cross-tenant relationship cases. The tenant-policy suite must execute as hudoorak_app, not postgres or a table owner.
+
+**Status remains unchanged:** no AUTH-OPEN decision is closed by this evidence; RG-04 remains BLOCKED — NOT PASSED. No privilege or RLS change is justified until the per-table policy and server-context design is approved and the negative tests demonstrate the need.
