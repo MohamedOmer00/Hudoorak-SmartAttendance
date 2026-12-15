@@ -379,3 +379,18 @@ The following TISO-T01..TISO-T21 IDs are **supplemental proposal-local test obli
 8. Obtain Security/Audit and Legal/Privacy approvals where applicable, then propose a separate minimal migration PR only after the tests and threat review justify each permission/policy change.
 
 **Review outcome:** tenant isolation is a documented design requirement, not an implemented or proven control across Hudoorak. The 21 supplemental test obligations are specified / 0 executed. No database permissions or policies are changed by this review. **RG-04 remains BLOCKED — NOT PASSED.**
+
+
+## 18. Executable synthetic tenant-isolation probes — 2026-12-15
+
+PR #9 adds a first executable diagnostic subset for the TISO test family. It seeds two Organizations with two Branches each, one Student per Branch, and branch-scoped audit/retention fixtures. Database reads run as the actual `hudoorak_app` LOGIN after checking its non-superuser/NOBYPASSRLS attributes.
+
+CI runs #129 (push) and #130 (pull request) passed on the test-code commit with 102 tests and 4 expected failures. The baseline probe passed and demonstrated broad app visibility across all fixture rows in the absence of context. The expected failures are explicit open obligations:
+- missing-context default deny;
+- selected Organization boundary;
+- selected Branch boundary across Branches, Students, audit events and retention holds;
+- Student Organization/Branch composite consistency.
+
+These are not 4 fully passed TISO tests. They demonstrate that the required assertions still fail under the current schema/policies. The broader TISO-T01..TISO-T21 inventory remains only partially implemented; authenticated Membership provenance, write isolation, pooled-connection lifecycle, forged client scope, SQL-injection threat coverage and full permission mapping remain outstanding.
+
+The PR makes no GRANT, REVOKE, RLS, ORM, migration or runtime change. It is a Draft child of PR #7. RG-04 remains BLOCKED.
