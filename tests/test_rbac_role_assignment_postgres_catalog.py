@@ -129,6 +129,20 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
         self.assertNotIn("SET ROLE", self.test_source)
         self.assertIn("DROP SCHEMA IF EXISTS rbac_trial CASCADE", self.test_source)
 
+    def test_all_contract_cases_have_successful_disposable_ci_evidence(self) -> None:
+        self.assertEqual(
+            self.catalogue.get("status"),
+            "SPECIFIED_AND_EXECUTED_IN_DISPOSABLE_POSTGRESQL_CI_ONLY",
+        )
+        for case in self.cases:
+            with self.subTest(case=case["id"]):
+                self.assertEqual(
+                    case["status"], "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+                )
+                self.assertEqual(case["workflow_run_id"], 49573017875)
+                self.assertEqual(case["job_id"], 152643436936)
+                self.assertEqual(case["executed_at"], "2026-12-15")
+
     def test_catalogue_does_not_claim_production_or_real_identity_integration(self) -> None:
         self.assertIn("No production identity/RBAC schema", self.catalogue.get("production_scope", ""))
 
