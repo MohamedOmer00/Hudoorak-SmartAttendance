@@ -21,7 +21,7 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
         )
         for table in expected:
             with self.subTest(table=table):
-                self.assertEqual(len(re.findall(rf"CREATE TABLE\\s+{re.escape(table)}\\s*\\(", sql, re.I)), 1)
+                self.assertEqual(len(re.findall(rf"CREATE TABLE\s+{re.escape(table)}\s*\(", sql, re.I)), 1)
 
     def test_canonical_contract_has_no_legacy_session_or_membership_columns(self) -> None:
         sql = FIXTURE.read_text(encoding="utf-8")
