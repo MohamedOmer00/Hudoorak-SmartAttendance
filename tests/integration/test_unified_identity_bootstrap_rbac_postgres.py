@@ -479,20 +479,15 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.user_id = new_id()
         self.membership_id = new_id()
-        self.branch_id = uuid.uuid4().int % 10000000 + 300000
+        # Legacy persistence cases share the seeded disposable Branch context.
+        # Separate adversarial tests prove cross-Branch isolation.
+        self.branch_id = 880001
         self.actor_id = SEED_USERS["grantor"]
         self.extra_membership_ids = []
         with self.admin_engine.begin() as connection:
             connection.execute(
                 text("INSERT INTO identity.users(user_id,account_state) VALUES (:u,'active')"),
                 {"u": self.user_id},
-            )
-            connection.execute(
-                text(
-                    "INSERT INTO tenant.branches (id,organization_id,status) "
-                    "VALUES (:b,1001,'active')"
-                ),
-                {"b": self.branch_id},
             )
             connection.execute(
                 text(
@@ -513,6 +508,13 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         return None
 
     def _prelock_membership(self, connection, user_id: str, membership_id: str) -> None:
+        # All RoleAssignment persistence must execute under a real Bootstrap
+        # context. This helper deliberately never fabricates a tenant GUC.
+        current_context = connection.execute(
+            text("SELECT NULLIF(current_setting('app.request_context_id', true), '')")
+        ).scalar_one()
+        if not current_context:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
         connection.execute(
             text(
                 "SELECT pg_catalog.pg_advisory_xact_lock("
@@ -576,15 +578,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
     def _add_second_membership(self, user_id: str) -> str:
         membership_id = new_id()
-        branch_id = uuid.uuid4().int % 10000000 + 400000
+        branch_id = 880001
         with self.admin_engine.begin() as connection:
-            connection.execute(
-                text(
-                    "INSERT INTO tenant.branches (id,organization_id,status) "
-                    "VALUES (:b,1001,'active')"
-                ),
-                {"b": branch_id},
-            )
             connection.execute(
                 text(
                     """
@@ -609,6 +604,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         with self.app_engine.begin() as connection:
             assignment_id=self._request_and_activate(connection,ROLE["doctor"])
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             row=connection.execute(
                 text("SELECT assignment_state FROM security_trial.role_assignments WHERE assignment_id=:a"),
                 {"a":assignment_id},
@@ -621,6 +617,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             doctor_id=self._request_and_activate(connection,ROLE["doctor"])
             supervisor_id=self._request_and_activate(connection,ROLE["supervisor"])
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             rows=connection.execute(
                 text(
                     """
@@ -878,6 +875,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             )
         with self.assertRaises(IntegrityError):
             with self.app_engine.begin() as connection:
+                self._prelock_membership(connection,self.user_id,self.membership_id)
                 connection.execute(
                     text(
                         """
@@ -906,6 +904,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"actor":SEED_USERS["grantor"],"m":self.membership_id},
             )
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             state=connection.execute(
                 text("SELECT assignment_state FROM security_trial.role_assignments WHERE membership_id=:m"),
                 {"m":self.membership_id},
@@ -966,6 +965,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"actor":SEED_USERS["grantor"],"m":self.membership_id},
             )
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             states=connection.execute(
                 text(
                     "SELECT assignment_state FROM security_trial.role_assignments WHERE membership_id=:m"
@@ -1305,6 +1305,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
         with self.assertRaises(IntegrityError):
             with self.app_engine.begin() as connection:
+                self._prelock_membership(connection,self.user_id,self.membership_id)
                 connection.execute(
                     text(
                         """
@@ -1338,6 +1339,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
         self.assertCountEqual(outcomes,["committed","denied"])
         with self.app_engine.connect() as connection:
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             active=connection.execute(
                 text(
                     """
