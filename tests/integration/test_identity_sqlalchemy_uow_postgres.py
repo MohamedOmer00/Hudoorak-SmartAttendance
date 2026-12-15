@@ -96,6 +96,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             pool_pre_ping=True,
             pool_size=2,
             max_overflow=0,
+            pool_use_lifo=True,
             connect_args={"connect_timeout": 5},
         )
         cls.SessionFactory = sessionmaker(
