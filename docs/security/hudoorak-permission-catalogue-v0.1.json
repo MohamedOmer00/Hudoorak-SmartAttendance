@@ -364,7 +364,7 @@
         "authenticated_user"
       ],
       "approval": "self_only",
-      "audit_required": false,
+      "audit_required": true,
       "status": {
         "interface_refs": [
           "IF-AUTH-003"
@@ -385,7 +385,7 @@
         "authenticated_user"
       ],
       "approval": "automated_authoritative_match",
-      "audit_required": false,
+      "audit_required": true,
       "status": {
         "interface_refs": [
           "IF-IDENTITY-001"
@@ -406,7 +406,7 @@
         "authenticated_user"
       ],
       "approval": "self_only",
-      "audit_required": false,
+      "audit_required": true,
       "status": {
         "interface_refs": [
           "IF-IDENTITY-002"
@@ -478,7 +478,7 @@
         "authenticated_user"
       ],
       "approval": "self_only",
-      "audit_required": false,
+      "audit_required": true,
       "status": "CANDIDATE_ONLY"
     },
     {
@@ -597,7 +597,7 @@
         "institution_admin"
       ],
       "approval": "single_actor_in_scope",
-      "audit_required": false,
+      "audit_required": true,
       "status": {
         "interface_refs": [
           "IF-IDENTITY-004"
@@ -618,7 +618,7 @@
         "branch_admin"
       ],
       "approval": "single_actor_in_scope",
-      "audit_required": false,
+      "audit_required": true,
       "status": {
         "interface_refs": [
           "IF-IDENTITY-004"
@@ -830,7 +830,7 @@
         "institution_admin"
       ],
       "approval": "single_actor_with_audit",
-      "audit_required": false,
+      "audit_required": true,
       "status": "CANDIDATE_ONLY"
     },
     {
@@ -1102,7 +1102,7 @@
         "doctor"
       ],
       "approval": "assignment_relation_with_audit",
-      "audit_required": false,
+      "audit_required": true,
       "status": "CANDIDATE_ONLY"
     },
     {
@@ -1119,7 +1119,7 @@
         "doctor"
       ],
       "approval": "assignment_relation_with_audit",
-      "audit_required": false,
+      "audit_required": true,
       "status": "CANDIDATE_ONLY"
     },
     {
@@ -1648,7 +1648,7 @@
         "platform_admin"
       ],
       "approval": "platform_two_person_candidate",
-      "audit_required": false,
+      "audit_required": true,
       "status": "CANDIDATE_ONLY"
     },
     {
