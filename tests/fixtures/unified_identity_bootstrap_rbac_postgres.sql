@@ -1198,17 +1198,6 @@ CREATE POLICY context_reader_reads_request_context ON private_auth.request_conte
 
 ALTER TABLE app_data.attendance_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_data.attendance_records FORCE ROW LEVEL SECURITY;
-CREATE POLICY exact_selected_branch_attendance ON app_data.attendance_records
-    FOR SELECT TO hudoorak_app
-    USING (
-        EXISTS (
-            SELECT 1 FROM private_auth.current_request_context() AS trusted
-            WHERE trusted.scope_type = 'branch'
-              AND trusted.organization_id = attendance_records.organization_id
-              AND trusted.branch_id = attendance_records.branch_id
-        )
-    );
-
 GRANT SELECT (user_id, account_state, credential_version)
     ON identity.users TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (membership_id, user_id, scope_type, organization_id, branch_id,
@@ -1370,6 +1359,17 @@ $function$;
 ALTER FUNCTION private_auth.current_request_context() OWNER TO hudoorak_context_fn_owner;
 REVOKE ALL ON FUNCTION private_auth.current_request_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_request_context() TO hudoorak_app;
+
+CREATE POLICY exact_selected_branch_attendance ON app_data.attendance_records
+    FOR SELECT TO hudoorak_app
+    USING (
+        EXISTS (
+            SELECT 1 FROM private_auth.current_request_context() AS trusted
+            WHERE trusted.scope_type = 'branch'
+              AND trusted.organization_id = attendance_records.organization_id
+              AND trusted.branch_id = attendance_records.branch_id
+        )
+    );
 
 REVOKE ALL ON SCHEMA private_auth, app_data FROM PUBLIC;
 REVOKE ALL ON TABLE private_auth.request_contexts FROM PUBLIC, hudoorak_app;
