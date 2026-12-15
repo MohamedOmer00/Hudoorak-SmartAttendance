@@ -394,3 +394,10 @@ CI runs #129 (push) and #130 (pull request) passed on the test-code commit with 
 These are not 4 fully passed TISO tests. They demonstrate that the required assertions still fail under the current schema/policies. The broader TISO-T01..TISO-T21 inventory remains only partially implemented; authenticated Membership provenance, write isolation, pooled-connection lifecycle, forged client scope, SQL-injection threat coverage and full permission mapping remain outstanding.
 
 The PR makes no GRANT, REVOKE, RLS, ORM, migration or runtime change. It is a Draft child of PR #7. RG-04 remains BLOCKED.
+
+
+## 19. Local tenant probe reproduction — 2026-12-15
+
+The same seven-test tenant probe suite was executed on the user's local PostgreSQL 18.7 `hudoorak_migration_test` database with the real `hudoorak_app` login. It completed in 0.553 seconds with process exit code 0 and four expected failures. The passing baseline confirms cross-tenant fixture visibility without context; the four expected failures continue to identify absent no-context default deny, Organization filtering, Branch/audit/hold filtering and Student/Branch same-Organization enforcement.
+
+This local run corroborates the CI diagnosis but does not pass tenant isolation. No role, grant, RLS policy or migration was changed, and `hudoorak_dev` was not touched. RG-04 remains BLOCKED.
