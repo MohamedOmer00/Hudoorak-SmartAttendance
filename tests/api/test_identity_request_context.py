@@ -249,6 +249,18 @@ class IdentityRequestContextApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_platform_scope_cannot_be_resolved_as_an_organization_membership(self):
+        self.memberships.contexts[("user-1", "membership-1")] = ActiveMembershipContext(
+            membership_id=ref("membership-1"),
+            user_id=ref("user-1"),
+            scope=ResourceScope.platform(),
+            status="active",
+        )
+        response = self.client.get(
+            "/test/protected", headers={"x-test-session": "valid-secret"}
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_client_supplied_identity_and_tenant_headers_are_ignored(self):
         response = self.client.get(
             "/test/protected",
