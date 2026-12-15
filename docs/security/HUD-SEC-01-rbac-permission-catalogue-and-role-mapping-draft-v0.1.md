@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Project | Hudoorak — SmartAttendance |
-| Version | 0.1 |
-| Status | DRAFT — NO EFFECTIVE GRANTS; AUTH-OPEN-12 NOT CLOSED |
+| Version | 0.2 |
+| Status | DRAFT — HUD-SEC-02 IS THE DETAILED REVIEW BASELINE; NO EFFECTIVE GRANTS; AUTH-OPEN-12 NOT CLOSED |
 | Baselines | HUD-SRS-001 v1.0; HUD-03.17/.18; HUD-BE-04.16/.27/.32 |
 | Scope | Prepare permission taxonomy and reviewable role mapping after PostgreSQL identity context |
 
@@ -198,3 +198,19 @@ AUTH-OPEN-12 remains OPEN until Product, Institution Operations and Security app
 The RBAC design defines 34 proposal-local tests RBAC-T01..RBAC-T34. They remain specified/not executed and do not replace canonical SRS tests.
 
 **No effective grant is activated by this draft.** The next implementation step, after the above approvals and PostgreSQL physical-model gate, is to implement the catalogue and constraints, then RLS and AuthorizationPort integration, and only then map approved templates to Product roles.
+
+
+## 11. Detailed catalogue and five-role mapping — 2026-12-15 update
+
+The earlier domain inventory and preliminary role matrix in Sections 6–7 are retained as historical design context. For the current review, the detailed machine-readable candidate catalogue and five-role mapping are defined by:
+
+- `docs/security/HUD-SEC-02-permission-catalogue-and-five-role-mapping-v0.1.md`
+- `docs/security/hudoorak-permission-catalogue-v0.1.json`
+
+HUD-SEC-02 defines 85 proposal-only permission candidates, the five institution/branch role templates, a separate Platform principal, exact scope predicates, role-assignment controls, denied boundaries, OpenAPI traceability and a 50-case Given/When/Then test contract catalogue. It supersedes the provisional role-to-domain cells in Section 7 for the present engineering review; it does not convert them into approved or effective grants.
+
+Pilot policy defaults proposed in HUD-SEC-02 include deny-by-default, one selected Membership per request, no permission union across Memberships, one active role template per Membership, no tenant-custom templates, no direct user grants, no role stacking and no delegation. These are still subject to Product, Institution and Security approval.
+
+The new RBAC-C001..RBAC-C050 contracts supplement the earlier RBAC-T01..RBAC-T34 proposal tests. Both sets remain specified/not executed. No runtime authorization or database evidence is claimed.
+
+AUTH-OPEN-12 remains OPEN. All effective grants remain disabled until the catalogue, role assignments, privileged approvals, MFA step-up, audit boundaries and API permission bindings are formally approved and implemented.
