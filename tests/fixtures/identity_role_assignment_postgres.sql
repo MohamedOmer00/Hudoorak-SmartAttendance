@@ -3,6 +3,7 @@
 CREATE SCHEMA identity AUTHORIZATION hudoorak_identity_owner;
 CREATE SCHEMA tenant AUTHORIZATION hudoorak_tenant_owner;
 CREATE SCHEMA security_trial AUTHORIZATION hudoorak_security_owner;
+CREATE SCHEMA private_identity AUTHORIZATION hudoorak_security_owner;
 
 CREATE TABLE tenant.organizations (
     organization_id INTEGER PRIMARY KEY,
@@ -39,10 +40,6 @@ CREATE TABLE identity.memberships (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ended_at TIMESTAMPTZ NULL,
-    -- Test-only transition attribution; production must use approved audit/event
-    -- storage. These two fields are not a production identity-schema decision.
-    last_changed_by_user_id UUID NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
-    last_reason_code TEXT NULL,
     CONSTRAINT uq_identity_membership_user_pair UNIQUE (user_id, membership_id),
     CONSTRAINT ck_identity_membership_scope_shape CHECK (
         (scope_type = 'organization' AND branch_id IS NULL)
@@ -910,54 +907,36 @@ AFTER INSERT OR UPDATE OR DELETE ON security_trial.role_assignments
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION security_trial.deferred_role_set_check();
 
-CREATE OR REPLACE FUNCTION security_trial.cascade_membership_role_state()
+CREATE TABLE private_identity.membership_lifecycle_events (
+    event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
+    event_id UUID PRIMARY KEY,
+    membership_id UUID NOT NULL REFERENCES identity.memberships(membership_id) ON DELETE RESTRICT,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    from_state TEXT NOT NULL,
+    to_state TEXT NOT NULL,
+    actor_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    reason_code TEXT NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE private_identity.membership_lifecycle_events
+    OWNER TO hudoorak_security_owner;
+
+CREATE OR REPLACE FUNCTION private_identity.reject_lifecycle_event_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp
-AS $$
+AS $
 BEGIN
-    IF NEW.membership_state = OLD.membership_state THEN
-        RETURN NEW;
-    END IF;
-
-    IF NEW.last_changed_by_user_id IS NULL OR NEW.last_reason_code IS NULL THEN
-        RAISE EXCEPTION 'Membership lifecycle change requires actor and reason'
-            USING ERRCODE = '23514';
-    END IF;
-
-    PERFORM ra.assignment_id
-      FROM security_trial.role_assignments AS ra
-     WHERE ra.membership_id = NEW.membership_id
-       AND ra.assignment_state IN ('pending', 'active', 'suspended')
-     ORDER BY ra.assignment_id
-     FOR UPDATE;
-
-    IF NEW.membership_state = 'suspended' THEN
-        UPDATE security_trial.role_assignments
-        SET assignment_state = 'suspended',
-            last_changed_by_user_id = NEW.last_changed_by_user_id,
-            reason_code = NEW.last_reason_code
-        WHERE membership_id = NEW.membership_id
-          AND assignment_state = 'active';
-    ELSIF NEW.membership_state = 'ended' THEN
-        UPDATE security_trial.role_assignments
-        SET assignment_state = 'revoked',
-            last_changed_by_user_id = NEW.last_changed_by_user_id,
-            reason_code = NEW.last_reason_code
-        WHERE membership_id = NEW.membership_id
-          AND assignment_state IN ('pending','active','suspended');
-    END IF;
-
-    RETURN NEW;
+    RAISE EXCEPTION 'Membership lifecycle events are append-only'
+        USING ERRCODE = '55000';
 END;
-$$;
+$;
+ALTER FUNCTION private_identity.reject_lifecycle_event_mutation()
+    OWNER TO hudoorak_security_owner;
+REVOKE ALL ON FUNCTION private_identity.reject_lifecycle_event_mutation() FROM PUBLIC;
 
-CREATE TRIGGER trg_trial_membership_role_cascade
-AFTER UPDATE OF membership_state ON identity.memberships
-FOR EACH ROW EXECUTE FUNCTION security_trial.cascade_membership_role_state();
-
-
+CREATE TRIGGER trg_trial_membership_lifecycle_event_immutable
+BEFORE UPDATE OR DELETE ON private_identity.membership_lifecycle_events
+FOR EACH ROW EXECUTE FUNCTION private_identity.reject_lifecycle_event_mutation();
 
 CREATE OR REPLACE FUNCTION identity.transition_membership_state(
     p_membership_id UUID,
@@ -1032,28 +1011,57 @@ BEGIN
     ORDER BY ra.assignment_id
     FOR UPDATE;
 
+    INSERT INTO private_identity.membership_lifecycle_events (
+        event_id, membership_id, user_id, from_state, to_state,
+        actor_user_id, reason_code
+    )
+    VALUES (
+        pg_catalog.gen_random_uuid(), p_membership_id, v_user_id,
+        v_current_state, p_new_state, p_actor_user_id, p_reason_code
+    );
+
     UPDATE identity.memberships
     SET membership_state = p_new_state,
         ended_at = CASE
             WHEN p_new_state = 'ended' THEN pg_catalog.clock_timestamp()
             ELSE NULL
         END,
-        last_changed_by_user_id = p_actor_user_id,
-        last_reason_code = p_reason_code,
         updated_at = pg_catalog.clock_timestamp()
     WHERE membership_id = p_membership_id;
+
+    -- The lifecycle cascade is part of this fixed-purpose transaction command.
+    -- Suspension suspends currently active assignments; ending revokes every
+    -- pending, active or suspended assignment. Reactivation never revives roles.
+    IF p_new_state = 'suspended' THEN
+        UPDATE security_trial.role_assignments
+        SET assignment_state = 'suspended',
+            last_changed_by_user_id = p_actor_user_id,
+            reason_code = p_reason_code,
+            updated_at = pg_catalog.clock_timestamp()
+        WHERE membership_id = p_membership_id
+          AND assignment_state = 'active';
+    ELSIF p_new_state = 'ended' THEN
+        UPDATE security_trial.role_assignments
+        SET assignment_state = 'revoked',
+            last_changed_by_user_id = p_actor_user_id,
+            reason_code = p_reason_code,
+            revoked_at = pg_catalog.clock_timestamp(),
+            updated_at = pg_catalog.clock_timestamp()
+        WHERE membership_id = p_membership_id
+          AND assignment_state IN ('pending','active','suspended');
+    END IF;
 END;
 $function$;
 
 
-GRANT USAGE ON SCHEMA identity, security_trial TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity, security_trial, private_identity TO hudoorak_security_fn_owner;
 GRANT SELECT (user_id) ON identity.users TO hudoorak_security_fn_owner;
 GRANT SELECT (membership_id, user_id, organization_id, scope_type,
               membership_state, ended_at)
     ON identity.memberships TO hudoorak_security_fn_owner;
-GRANT UPDATE (updated_at, membership_state, last_changed_by_user_id,
-              last_reason_code, ended_at)
+GRANT UPDATE (updated_at, membership_state, ended_at)
     ON identity.memberships TO hudoorak_security_fn_owner;
+GRANT INSERT ON private_identity.membership_lifecycle_events TO hudoorak_security_fn_owner;
 GRANT SELECT ON ALL TABLES IN SCHEMA security_trial TO hudoorak_security_fn_owner;
 GRANT UPDATE ON security_trial.role_assignments TO hudoorak_security_fn_owner;
 GRANT INSERT ON security_trial.role_assignment_events TO hudoorak_security_fn_owner;
@@ -1066,8 +1074,6 @@ ALTER FUNCTION security_trial.assert_exact_active_role_set(UUID)
     OWNER TO hudoorak_security_fn_owner;
 ALTER FUNCTION security_trial.deferred_role_set_check()
     OWNER TO hudoorak_security_fn_owner;
-ALTER FUNCTION security_trial.cascade_membership_role_state()
-    OWNER TO hudoorak_security_fn_owner;
 ALTER FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT)
     OWNER TO hudoorak_security_fn_owner;
 
@@ -1075,7 +1081,6 @@ REVOKE ALL ON FUNCTION security_trial.lock_and_guard_role_assignment() FROM PUBL
 REVOKE ALL ON FUNCTION security_trial.record_role_assignment_event() FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.assert_exact_active_role_set(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.deferred_role_set_check() FROM PUBLIC;
-REVOKE ALL ON FUNCTION security_trial.cascade_membership_role_state() FROM PUBLIC;
 REVOKE ALL ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT)
     TO hudoorak_app;
