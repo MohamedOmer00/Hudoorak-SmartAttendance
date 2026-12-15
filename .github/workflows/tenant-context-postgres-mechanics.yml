@@ -20,6 +20,9 @@ on:
       - feature/hudoorak-tenant-context-integration-tests
     paths:
       - "tests/integration/**"
+      - "tests/identity/**"
+      - "backend/modules/identity/domain/**"
+      - "backend/modules/identity/ports/**"
       - "backend/modules/identity/infrastructure/**"
       - ".github/workflows/tenant-context-postgres-mechanics.yml"
       - "docs/backend/identity/HUD-BE-04.38-*.md"
