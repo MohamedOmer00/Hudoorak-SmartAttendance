@@ -76,8 +76,12 @@ jobs:
 
           admin_url = os.environ["HUDOORAK_RBAC_TEST_ADMIN_DATABASE_URL"]
           app_password = os.environ["HUDOORAK_RBAC_TEST_APP_PASSWORD"]
+          # psycopg.connect accepts a libpq URI, not SQLAlchemy's +psycopg dialect URL.
+          psycopg_admin_url = admin_url.replace(
+              "postgresql+psycopg://", "postgresql://", 1
+          )
 
-          with psycopg.connect(admin_url, autocommit=True) as connection:
+          with psycopg.connect(psycopg_admin_url, autocommit=True) as connection:
               identity = connection.execute(
                   "SELECT current_user, current_database()"
               ).fetchone()
