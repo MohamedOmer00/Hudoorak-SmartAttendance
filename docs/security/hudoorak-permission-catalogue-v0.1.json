@@ -1,7 +1,7 @@
 {
   "catalog_id": "HUD-SEC-02",
   "title": "Hudoorak Permission Catalogue and Five Institutional Role Mapping",
-  "version": "0.2",
+  "version": "0.3",
   "status": "DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS",
   "canonical": false,
   "effective_grants_activated": 0,
@@ -60,6 +60,9 @@
         "HUD-PERM-073",
         "HUD-PERM-074",
         "HUD-PERM-075"
+      ],
+      "membership_scope_compatibility": [
+        "ORGANIZATION"
       ]
     },
     {
@@ -94,6 +97,9 @@
         "HUD-PERM-062",
         "HUD-PERM-065",
         "HUD-PERM-066"
+      ],
+      "membership_scope_compatibility": [
+        "BRANCH"
       ]
     },
     {
@@ -119,6 +125,9 @@
         "HUD-PERM-051",
         "HUD-PERM-052",
         "HUD-PERM-067"
+      ],
+      "membership_scope_compatibility": [
+        "BRANCH"
       ]
     },
     {
@@ -142,6 +151,9 @@
         "HUD-PERM-056",
         "HUD-PERM-057",
         "HUD-PERM-062"
+      ],
+      "membership_scope_compatibility": [
+        "BRANCH"
       ]
     },
     {
@@ -167,6 +179,10 @@
         "HUD-PERM-014",
         "HUD-PERM-015",
         "HUD-PERM-016"
+      ],
+      "membership_scope_compatibility": [
+        "ORGANIZATION",
+        "BRANCH"
       ]
     }
   ],
@@ -190,7 +206,7 @@
     "selected_membership_context": "EXACTLY_ONE_SERVER_RESOLVED_ACTIVE_MEMBERSHIP_PER_TENANT_REQUEST",
     "permission_union_across_memberships": false,
     "role_stacking_per_membership": true,
-    "max_active_role_templates_per_membership": null,
+    "max_active_role_templates_per_membership": 2,
     "role_template_editing_by_tenant": false,
     "direct_user_permission_grants_in_pilot": false,
     "delegation_enabled_in_pilot": false,
@@ -212,7 +228,7 @@
     "permission_union_within_selected_membership": true,
     "role_composition": "MULTIPLE_ACTIVE_ROLE_TEMPLATES_PER_ONE_MEMBERSHIP_ONLY_WHEN_THE_EXACT_ROLE_SET_IS_APPROVED",
     "role_composition_allowlist": "EXACT_VERSIONED_ALLOWLIST; ALL_UNLISTED_ROLE_SETS_DENY; NO_PAIRWISE_OR_TRANSITIVE_INFERENCE",
-    "role_combination_approval": "MULTI_ROLE_SET_REQUIRES_TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMIN_APPROVALS; INITIATOR_AND_APPROVER_CANNOT_BE_TARGET",
+    "role_combination_approval": "MULTI_ROLE_SET_REQUIRES_TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMIN_APPROVALS; INITIATOR_AND_APPROVER_CANNOT_BE_TARGET; COMBINATION_POLICY_VERSION_REQUIRES_INSTITUTION_OPERATIONS_AND_SECURITY_APPROVAL",
     "role_permission_evaluation": "UNION_ONLY_ACTIVE_APPROVED_ROLE_ASSIGNMENTS_ATTACHED_TO_THE_SINGLE_SELECTED_MEMBERSHIP; EVERY_PERMISSION_STILL_REQUIRES_ITS_OWN_SCOPE_RESOURCE_RELATIONSHIP_AND_HARD_DENY_CHECKS",
     "role_assignment_provenance": "Each assignment records role template version, Membership, grantor, approver when required, reason, effective time, revocation time and policy version",
     "role_combination_change": "Adding or revoking a role revalidates the resultant exact role set atomically; no intermediate unapproved combination may become effective",
@@ -228,9 +244,83 @@
       "effective_at",
       "revoked_at",
       "authorization_policy_version",
-      "request_correlation_id"
+      "request_correlation_id",
+      "assignment_id",
+      "assignment_state",
+      "source_reference",
+      "combination_policy_version",
+      "effective_permission_sources"
     ],
-    "role_assignment_uniqueness": "At most one non-revoked effective assignment per Membership and Role Template Version; same role cannot be assigned twice to one Membership"
+    "role_assignment_uniqueness": "At most one non-revoked effective assignment per Membership and Role Template Version; same role cannot be assigned twice to one Membership",
+    "role_assignment_model": "ONE_INDEPENDENT_ROLE_ASSIGNMENT_ROW_PER_ROLE_TEMPLATE_VERSION_ATTACHED_TO_ONE_MEMBERSHIP",
+    "role_assignment_states": [
+      "pending",
+      "active",
+      "suspended",
+      "revoked",
+      "expired"
+    ],
+    "role_assignment_transitions": {
+      "allowed": {
+        "pending": [
+          "active",
+          "revoked",
+          "expired"
+        ],
+        "active": [
+          "suspended",
+          "revoked",
+          "expired"
+        ],
+        "suspended": [
+          "active",
+          "revoked",
+          "expired"
+        ],
+        "revoked": [],
+        "expired": []
+      },
+      "terminal_states": [
+        "revoked",
+        "expired"
+      ],
+      "membership_suspension": "All active role assignments become suspended in the same transaction; none grants while Membership is suspended.",
+      "membership_ending": "All pending/active/suspended role assignments become revoked and terminal in the same transaction.",
+      "membership_reactivation": "Does not reactivate any role assignment; each role must pass a fresh reactivation/approval and current combination-policy check.",
+      "role_reactivation": "A suspended role assignment may reactivate only if its template and exact resultant role set are currently approved; it never inherits old approval if policy version changed."
+    },
+    "role_assignment_lock_order": "LOCK MEMBERSHIP ROW FIRST; THEN LOCK ITS ACTIVE ROLE_ASSIGNMENTS IN STABLE ID ORDER; RECHECK RESULTING EXACT ROLE SET AND MEMBERSHIP STATE BEFORE COMMIT",
+    "role_assignment_effective_rule": "Only active RoleAssignments on an active Membership with approved immutable role template and exact approved role set contribute permissions; a single role uses the approved single-role template baseline",
+    "max_role_assignments_is_enforced_transactionally": "Membership row lock + count and exact-set validation; concurrent writers must serialize; never rely on application pre-check without row lock",
+    "role_template_membership_scope": {
+      "ROLE-INSTITUTION-ADMIN": [
+        "ORGANIZATION"
+      ],
+      "ROLE-BRANCH-ADMIN": [
+        "BRANCH"
+      ],
+      "ROLE-DOCTOR": [
+        "BRANCH"
+      ],
+      "ROLE-SUPERVISOR": [
+        "BRANCH"
+      ],
+      "ROLE-STUDENT": [
+        "ORGANIZATION",
+        "BRANCH"
+      ]
+    },
+    "student_scope_condition": "Student role may attach only where the verified Student record's institution and, when branch-specific, exact Branch agree with the Membership; all Student permissions remain SELF and never expand to peers.",
+    "role_union_hard_denies": [
+      "self-approval and self-review are always denied",
+      "selected Membership ownership and exact scope are always revalidated",
+      "each permission's resource relationship remains mandatory",
+      "Student self-record permissions never authorize another Student",
+      "Doctor cannot act on lectures where the same User is enrolled as a Student",
+      "Supervisor cannot manually verify their own gate event or attendance",
+      "Branch Administrator cannot supervise manual gate verification in the same Membership in the pilot",
+      "MFA/step-up and audit failures deny/rollback according to the approved policy"
+    ]
   },
   "permissions": [
     {
@@ -1738,7 +1828,10 @@
     }
   ],
   "role_combinations": {
-    "approval_model": "Versioned exact-set allowlist. Empty approved list means all multi-role combinations remain disabled; single-role templates retain their ordinary assignment path.",
+    "version": "0.1",
+    "policy_status": "PROPOSED_MULTI_ROLE_POLICY_NO_COMBINATION_ACTIVATED",
+    "approval_model": "Versioned exact-set allowlist. Single-role templates may be assigned through their approved single-role path. Any multi-role set remains disabled unless that exact complete set is explicitly added to approved_sets after Institution Operations and Security approval.",
+    "max_roles_per_membership": 2,
     "approved_sets": [],
     "candidate_sets": [
       {
@@ -1749,7 +1842,13 @@
         ],
         "scope": "BRANCH",
         "status": "PROPOSED_NOT_APPROVED",
-        "reason": "Candidate operational combination for a person who is both a Doctor and gate Supervisor in the same Branch.",
+        "rationale": "A person may hold both a Doctor assignment and an operational gate Supervisor appointment in the same Branch. Their duties operate on different resource families and can be separated through resource predicates and self-action prohibitions.",
+        "eligibility": [
+          "same User and exact active Branch Membership",
+          "active eligible Employee record",
+          "Doctor has an explicit current assignment to each lecture/course resource they access",
+          "Supervisor has an explicit current appointment for gate/verification duties in the same Branch"
+        ],
         "required_approvals": [
           "INSTITUTION_OPERATIONS",
           "SECURITY"
@@ -1757,12 +1856,27 @@
         "assignment_approval": "TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMINISTRATORS",
         "target_self_approval_allowed": false,
         "constraints": [
-          "Doctor permissions remain limited to assigned courses and lectures.",
-          "Supervisor permissions remain limited to the exact Branch gate/verification duties.",
+          "Doctor permissions remain limited to assigned courses, lectures, minimum necessary rosters and lecture attendance.",
+          "Supervisor permissions remain limited to exact Branch gate monitoring and approved manual identity verification.",
+          "The same User cannot manually verify their own gate event or self-review any attendance.",
+          "Doctor cannot access or act on a lecture where the same User is enrolled as a Student.",
           "No device credential management, attendance correction, Student admission or Membership lifecycle authority is added.",
-          "Role-specific resource predicates are enforced independently.",
+          "No permission outside the existing templates is created.",
+          "Each permission retains and enforces its own resource relationship predicate.",
           "No authority is inferred outside the selected Branch Membership."
         ]
+      }
+    ],
+    "deferred_sets": [
+      {
+        "combination_id": "ROLE-COMB-DEFER-001",
+        "role_ids": [
+          "ROLE-BRANCH-ADMIN",
+          "ROLE-DOCTOR"
+        ],
+        "scope": "BRANCH",
+        "status": "NOT_ALLOWED_IN_PILOT_PENDING_CONFLICT_CONTROLS",
+        "reason": "Branch Administrator can manage schedules while Doctor operates assigned lectures. The combination could let one person change the schedule/room/assignment conditions governing their own lectures. It requires a separate conflict-control and independent review design."
       }
     ],
     "hard_incompatibilities": [
@@ -1779,7 +1893,7 @@
           "ROLE-BRANCH-ADMIN"
         ],
         "applies_with": "SAME_MEMBERSHIP",
-        "reason": "Organization and Branch role scopes are not interchangeable; use separately selected Organization/Branch Memberships where properly assigned."
+        "reason": "Organization and Branch Membership scopes are not interchangeable. A User may hold separate Organization and Branch Memberships, but their permissions are never unioned."
       },
       {
         "role_ids": [
@@ -1787,18 +1901,33 @@
           "ANY_STAFF_OR_ADMIN_ROLE"
         ],
         "applies_with": "SAME_MEMBERSHIP",
-        "reason": "Student and staff/administrator relationships require separate eligibility and conflict-of-interest review; no mixed Student/staff role set is enabled in the pilot baseline."
+        "reason": "Student and staff/administrator role sets are not enabled together in the pilot. A dual-affiliated person may use separate Organization and Branch Membership contexts when each relationship is independently valid; no cross-Membership permissions are unioned. Doctor/student and Supervisor/student conflict review remains open."
+      },
+      {
+        "role_ids": [
+          "ROLE-BRANCH-ADMIN",
+          "ROLE-SUPERVISOR"
+        ],
+        "applies_with": "SAME_MEMBERSHIP",
+        "reason": "The same person must not both administer gate devices/points and perform operational manual gate verification/review in the pilot; this is a separation-of-duties conflict."
       }
     ],
     "exact_set_rules": [
-      "The currently active role IDs on a Membership must exactly match one approved set in the active combination-policy version.",
-      "A pairwise-approved subset does not authorize a larger set; no transitive or subset closure is inferred.",
+      "A single role assignment is effective only when its immutable role template version is approved and Membership scope compatibility/eligibility pass.",
+      "For multiple roles, the complete active role ID set on one Membership must exactly equal an approved set in the active combination-policy version.",
+      "The maximum number of active roles on one Membership is two during the pilot; sets of three or more are denied.",
+      "A pairwise-approved set does not authorize any larger set; no transitive or subset closure is inferred.",
       "All role assignments in one set must reference the same User and exact Membership.",
-      "The selected Membership's Organization/Branch scope remains the maximum authority ceiling.",
-      "Each role permission retains its own relationship predicate; a Doctor's lecture assignment is not broadened by the Supervisor role.",
-      "Any set containing an unapproved, pending, suspended, expired or revoked role assignment is non-effective for the affected assignment.",
-      "A role's removal triggers immediate recomputation; a permission remains only if another active role in the same approved exact set independently grants it.",
-      "Multiple roles across different Memberships are never unioned."
+      "The selected Membership scope remains the maximum authority ceiling; role permissions cannot widen it.",
+      "Each permission's scope and resource relationship predicate is checked independently after the role permission union.",
+      "Any pending, suspended, expired or revoked assignment grants nothing.",
+      "Membership suspension suspends all active assignments atomically; Membership ending revokes all assignments terminally.",
+      "Membership reactivation does not automatically reactivate old role assignments.",
+      "Adding or revoking a role locks the Membership and its assignments, then atomically validates the complete resultant role set and writes audit.",
+      "Permission union occurs only between active assignments on the one selected Membership; it never crosses Memberships.",
+      "A role's removal removes its permission sources; a permission remains only if another currently active role in the same approved exact set independently grants it.",
+      "Every effective permission decision retains the contributing RoleAssignment IDs.",
+      "Mandatory self-action, conflict-of-interest, scope, lifecycle, resource relationship, step-up and audit rules override all positive role grants."
     ]
   }
 }
