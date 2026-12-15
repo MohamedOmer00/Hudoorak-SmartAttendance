@@ -1,0 +1,623 @@
+{
+  "catalog_id": "HUD-BE-04.36",
+  "schema_version": "1.0",
+  "title": "Tenant Context and Membership Authorization Test Contracts",
+  "source_design": "HUD-BE-04.34",
+  "source_review": "HUD-BE-04.35",
+  "status": "SPECIFICATION_ONLY_FUNCTIONAL_TESTS_NOT_EXECUTED",
+  "functional_cases_total": 44,
+  "execution_policy": {
+    "postgres_app_identity": "direct hudoorak_app LOGIN; never SET ROLE from postgres",
+    "fixture_admin_identity": "separate administrator connection limited to allowlisted disposable local/CI databases",
+    "real_data": "prohibited",
+    "production_code": "not implemented",
+    "expected_failures": "not accepted as closure for a required control",
+    "shared_guc": "threat limitation demonstration only; not a passing security control"
+  },
+  "cases": [
+    {
+      "id": "TCTX-001",
+      "title": "Unauthenticated request is rejected",
+      "layer": "api_integration",
+      "given": "No valid Session cookie is present.",
+      "when": "Call a tenant-protected endpoint.",
+      "then": "Return 401; perform no tenant-data query or mutation.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-002",
+      "title": "Authenticated user without selected Membership is denied tenant routes",
+      "layer": "api_integration",
+      "given": "A valid User and Session exist but no Membership is selected.",
+      "when": "Call a protected Organization or Branch endpoint.",
+      "then": "Deny by default; only explicitly public/global self-service endpoints remain usable.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-003",
+      "title": "Membership list is limited to the authenticated User",
+      "layer": "api_integration",
+      "given": "Two Users have different Memberships.",
+      "when": "User U1 calls GET /me/memberships.",
+      "then": "Return only U1's Membership choices; do not disclose U2's Membership identifiers or details.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-004",
+      "title": "Selecting another User's Membership is denied",
+      "layer": "api_integration",
+      "given": "U1 is authenticated; the submitted Membership belongs to U2.",
+      "when": "U1 calls PUT /me/membership-context with U2's opaque Membership ID.",
+      "then": "Return a non-enumerating denial; Session context and version remain unchanged; no audit secret is logged.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-005",
+      "title": "Valid Membership selection updates server-side Session atomically",
+      "layer": "api_integration",
+      "given": "U1 has an eligible Membership; Session context version is v.",
+      "when": "U1 selects that Membership with expected version v.",
+      "then": "Persist the Membership reference in the current Session and advance context version exactly once; response reflects server-validated scope only.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-006",
+      "title": "Stale or concurrent context switch returns conflict",
+      "layer": "api_integration",
+      "given": "Two browser tabs share a Session at context version v.",
+      "when": "Both submit a context switch based on v; the first commits before the second.",
+      "then": "Second request returns 409 or the approved stale-context response; no silent overwrite; client must refresh authoritative context.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-007",
+      "title": "Ended Membership cannot be selected or used",
+      "layer": "api_integration",
+      "given": "A Membership owned by U1 has ended.",
+      "when": "U1 selects it or calls a protected route with it selected in stale Session state.",
+      "then": "Deny; no tenant context is established and no protected side effect occurs.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-008",
+      "title": "Suspended Membership is denied absent an approved read-only exception",
+      "layer": "api_integration",
+      "given": "A Membership owned by U1 is suspended.",
+      "when": "U1 attempts a protected read/write operation.",
+      "then": "Deny by default; any future read-only exception must be a separately approved operation-specific rule.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-11",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-009",
+      "title": "Membership scope shape is validated",
+      "layer": "contract",
+      "given": "A Membership declares Organization scope with a Branch, or Branch scope without a Branch.",
+      "when": "Resolve the Membership.",
+      "then": "Reject malformed scope; do not normalize, infer or silently repair its scope.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-010",
+      "title": "Branch and Organization relationship must match",
+      "layer": "postgres_integration",
+      "given": "Synthetic Branch B1 belongs to Organization B; candidate Membership claims Organization A + Branch B1.",
+      "when": "Insert or resolve the Membership relationship.",
+      "then": "Reject through trusted resolver and composite FK/check constraints; no mismatched context is created.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-13"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-011",
+      "title": "Branch Membership allows its exact Branch only when permission allows",
+      "layer": "unit_reference",
+      "given": "U1 selected Membership MA-A1 belongs to Organization A / Branch A1 and carries the exact test permission.",
+      "when": "Authorize an action on resource A1.",
+      "then": "Allow only if both exact scope and exact Membership-bound permission pass.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-012",
+      "title": "Branch Membership cannot access a sibling Branch",
+      "layer": "unit_reference",
+      "given": "U1 selected MA-A1; target resource belongs to Branch A2.",
+      "when": "Attempt the same action on A2.",
+      "then": "Deny even though A1 and A2 share Organization A; no implicit sibling expansion.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-013",
+      "title": "Branch Membership cannot inherit parent Organization scope implicitly",
+      "layer": "unit_reference",
+      "given": "U1 selected MA-A1; target is an Organization-level administration resource.",
+      "when": "Run the default scope assertion.",
+      "then": "Deny by default. A parent metadata read requires a separate explicit read-only relation and permission; generic null-Branch comparison cannot allow it.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-014",
+      "title": "Organization Membership can access its Organization resource only with permission",
+      "layer": "unit_reference",
+      "given": "U1 selected MA-ORG; target is Organization A resource and U1's selected Membership has the exact required permission.",
+      "when": "Authorize the Organization operation.",
+      "then": "Allow only when the operation is explicitly Organization-scoped and permission is attached to MA-ORG.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-015",
+      "title": "Organization Membership does not implicitly access Branch resources",
+      "layer": "unit_reference",
+      "given": "U1 selected MA-ORG; target is Branch A1 resource and no explicit branch-selection contract exists.",
+      "when": "Attempt a Branch-scoped operation.",
+      "then": "Deny; Organization scope is not an implicit wildcard over Branches.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-016",
+      "title": "Cross-Organization resource is denied",
+      "layer": "unit_reference",
+      "given": "U1 selected a Membership in Organization A; target resource belongs to Organization B.",
+      "when": "Resolve and authorize the resource.",
+      "then": "Deny with non-enumerating endpoint behavior; no resource data is returned.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-13"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-017",
+      "title": "Permissions from unselected Memberships are never unioned",
+      "layer": "unit_reference",
+      "given": "U1 has MA-A1 with permission P1 and MA-A2 with permission P2; MA-A1 is selected.",
+      "when": "Attempt operation P2 in Branch A1 using MA-A1.",
+      "then": "Deny; grants from MA-A2 do not contribute to MA-A1 authorization.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-018",
+      "title": "Authorization decision is keyed to the selected Membership",
+      "layer": "contract",
+      "given": "The same User has two Memberships in different scopes with different grants.",
+      "when": "Call AuthorizationPort for the same permission/scope with each Membership-bound subject.",
+      "then": "Results are derived from each exact Membership grant set; User-only keyed lookup is rejected as an insufficient contract.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-019",
+      "title": "Role label does not grant a permission",
+      "layer": "unit_reference",
+      "given": "MembershipSummary contains a display role label but no approved grant.",
+      "when": "Attempt the operation.",
+      "then": "Deny; role labels, menu visibility and frontend state are descriptive only.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-020",
+      "title": "Unknown or Draft permission fails closed",
+      "layer": "unit_reference",
+      "given": "The requested permission key is unknown, Draft, retired or policy service is unavailable.",
+      "when": "Attempt an operation requiring that key.",
+      "then": "Deny or return the safe unavailable response; never fall back to role-name heuristics.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-021",
+      "title": "Browser-supplied identity and tenant claims are non-authoritative",
+      "layer": "api_integration",
+      "given": "U1 has a valid Session and selected MA-A1.",
+      "when": "Submit forged user_id, organization_id, branch_id, role, permission list and scope in body/query/header.",
+      "then": "Reject or ignore non-authoritative fields per schema; the server context remains bound to U1/MA-A1.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-022",
+      "title": "Foreign resource lookup does not enumerate existence",
+      "layer": "api_integration",
+      "given": "U1 is scoped to Organization A; a valid resource identifier from Organization B exists.",
+      "when": "Request the foreign resource by identifier.",
+      "then": "Return the approved non-enumerating 404/403 response with no identifying payload or timing-sensitive side channel beyond the reviewed policy.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-13"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-023",
+      "title": "Pre-tenant bootstrap reads only the authenticated User's Membership context",
+      "layer": "postgres_integration",
+      "given": "A valid app Session maps to U1; U1 and U2 each have Memberships; no tenant GUC has yet been established.",
+      "when": "Run the restricted bootstrap resolution for the selected Membership.",
+      "then": "Resolve only U1's Session and selected Membership; no enumeration of U2 or general tenant rows; no broad pre-context SELECT permission.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-024",
+      "title": "Membership and Organization state are revalidated on every protected request",
+      "layer": "api_integration",
+      "given": "U1's previously selected Membership is changed to suspended or ended after the preceding request.",
+      "when": "U1 repeats a protected request using the same Session.",
+      "then": "Deny based on current persisted state; no stale process cache preserves access.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-025",
+      "title": "Revoked Session invalidates the selected Membership context",
+      "layer": "api_integration",
+      "given": "U1 has an active Membership context; the Session is revoked.",
+      "when": "Reuse the same Session credential for a protected request.",
+      "then": "Return 401; do not establish tenant context or execute protected repository work.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-14",
+        "AUTH-OPEN-16"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-026",
+      "title": "Membership revocation racing with a protected write has a defined outcome",
+      "layer": "concurrency",
+      "given": "One transaction begins a protected write while a second transaction suspends/ends the selected Membership.",
+      "when": "Race both transactions under the approved lock/version strategy.",
+      "then": "The operations serialize deterministically: either the write commits before revocation becomes effective, or it is denied/rolled back; no write commits after the approved revocation point.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-11",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-027",
+      "title": "Permission revocation racing with a protected write has a defined outcome",
+      "layer": "concurrency",
+      "given": "A grant bound to the selected Membership is revoked while a protected write is being prepared.",
+      "when": "Race revocation and write transactions.",
+      "then": "The approved policy-version/locking strategy prevents a stale allow beyond its explicitly approved ordering guarantee.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-028",
+      "title": "Tenant context is set transaction-locally on the repository connection",
+      "layer": "postgres_integration",
+      "given": "A validated Membership context is available; the UnitOfWork has acquired one connection.",
+      "when": "Set app context through bound parameters and execute a scoped query through that UnitOfWork.",
+      "then": "The query observes exactly the context set on the same connection/transaction; no separate pooled connection or session-level SET is used.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-029",
+      "title": "Direct app login without context sees no protected tenant rows",
+      "layer": "postgres_integration",
+      "given": "Synthetic tenant fixtures exist; connection authenticates directly as hudoorak_app with no tenant context.",
+      "when": "Query protected Organization/Branch/audit/hold table families.",
+      "then": "No protected tenant rows are visible; admin/owner/SET ROLE evidence does not count.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-030",
+      "title": "Commit clears tenant context before connection pool reuse",
+      "layer": "postgres_integration",
+      "given": "A pooled connection runs a tenant-A transaction and commits.",
+      "when": "Borrow the same physical connection for a no-context request.",
+      "then": "No tenant-A GUC or visibility survives transaction end.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-031",
+      "title": "Rollback and exception clear tenant context",
+      "layer": "postgres_integration",
+      "given": "A tenant-A transaction sets context then raises an exception and rolls back.",
+      "when": "Reuse the connection without context.",
+      "then": "No context or tenant-A visibility remains; rollback does not leave session-level state.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-032",
+      "title": "Nested transaction cannot widen or replace outer tenant context",
+      "layer": "postgres_integration",
+      "given": "Outer transaction is bound to Organization A / Branch A1.",
+      "when": "Attempt to set Organization B / Branch B1 inside a nested transaction/savepoint.",
+      "then": "Reject context replacement or ensure the savepoint cannot commit a widened outer context; outer context remains unchanged.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-033",
+      "title": "Tenant repository refuses calls outside a scoped UnitOfWork",
+      "layer": "architecture",
+      "given": "A tenant-protected repository is constructed without a tenant transaction context.",
+      "when": "Invoke a read/write method.",
+      "then": "Fail closed with a typed application/infrastructure error before executing SQL.",
+      "execution_identity": "static_check",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-034",
+      "title": "Audit failure rolls back the protected business mutation",
+      "layer": "postgres_integration",
+      "given": "A protected mutation and required audit append are prepared within one UnitOfWork; audit writer is forced to fail.",
+      "when": "Commit the operation.",
+      "then": "Neither business mutation nor required audit row commits; no outbox side effect reports success.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUD-ERD-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-035",
+      "title": "Composite tenant constraints reject cross-Organization references",
+      "layer": "postgres_integration",
+      "given": "Synthetic Organization A Membership/Student link references a Branch/Student belonging to Organization B.",
+      "when": "Insert the inconsistent relationship through the app transaction.",
+      "then": "Database composite FK/check rejects it; transaction leaves no partial data.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-13"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-036",
+      "title": "Shared app credential cannot be claimed protected by custom GUC alone",
+      "layer": "adversarial_security",
+      "given": "The disposable database models the proposed GUC-based RLS policy and app login can execute arbitrary SQL.",
+      "when": "As hudoorak_app, attempt to set custom app.organization_id/app.branch_id values and query a different tenant.",
+      "then": "Record whether GUC spoofing exposes foreign rows. If it does, classify the residual risk as requiring explicit Security acceptance or stronger isolation; never label this outcome a passing isolation control.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "THREAT_LIMITATION_DEMONSTRATION"
+    },
+    {
+      "id": "TCTX-037",
+      "title": "Platform scope is distinct from Organization and Branch scope",
+      "layer": "unit_reference",
+      "given": "A platform administrator principal and tenant Membership principals are separate fixtures.",
+      "when": "Attempt platform and tenant operations with the wrong principal/scope type.",
+      "then": "Reject cross-use; no sentinel/null Organization ID is used to emulate PLATFORM.",
+      "execution_identity": "deterministic_test_fake",
+      "gate_dependencies": [
+        "AUTH-OPEN-12",
+        "AUD-ERD-01"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-038",
+      "title": "Device principal is not a human Membership",
+      "layer": "api_integration",
+      "given": "A registered device credential is valid for Branch A1; no human Session is present.",
+      "when": "Call a device-originated event endpoint and a human administrative endpoint with the device credential.",
+      "then": "Device endpoint resolves DevicePrincipal only; human admin endpoint rejects it as unauthenticated.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-039",
+      "title": "Gate Attendance administrator requires exact Organization and Branch context",
+      "layer": "api_integration",
+      "given": "An admin route declares Branch A1; resolver has either valid Branch Membership A1, sibling A2 Membership or no authorizer.",
+      "when": "Invoke the route under each state.",
+      "then": "Only exact authorized A1 context passes; sibling/no-context denies; missing authorizer preserves existing fail-closed 503 behavior.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-040",
+      "title": "Frontend invalidates scope-bound data after context change",
+      "layer": "frontend_e2e",
+      "given": "A browser has cached Organization A / Branch A1 data under context version v.",
+      "when": "Switch to Branch A2 and receive a new server context version.",
+      "then": "Clear/invalidate all scope-bound queries and reload before showing A2 data; stale A1 cache is not rendered as A2 data.",
+      "execution_identity": "browser_playwright",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-14"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-041",
+      "title": "Context-switch audit contains no secrets or unnecessary personal data",
+      "layer": "api_integration",
+      "given": "U1 changes from one valid Membership to another.",
+      "when": "Complete a context switch and inspect the audit event.",
+      "then": "Record actor/session reference and old/new scope at approved minimization level; never store cookie, session secret, password, OTP, biometric data or raw credentials.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUD-ERD-01",
+        "AUTH-OPEN-01"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-042",
+      "title": "Resource scope and protected mutation use one consistent transaction view",
+      "layer": "concurrency",
+      "given": "A resource's tenant relationship can change only through an authorized concurrent transaction.",
+      "when": "Read target scope, authorize and attempt mutation while the relationship changes.",
+      "then": "Operation uses a single approved snapshot/lock/version strategy; it cannot authorize one tenant then mutate a resource now owned by another.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "gate_dependencies": [
+        "AUTH-OPEN-12",
+        "AUTH-OPEN-13"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-043",
+      "title": "MFA occurs outside short transaction and authorization is revalidated afterward",
+      "layer": "api_integration",
+      "given": "A sensitive action requires an approved step-up challenge; Membership or grant may change while the user completes MFA.",
+      "when": "Complete step-up then submit the sensitive action.",
+      "then": "No DB row lock is held during external/user challenge; Session, Membership, grant and resource are revalidated in the protected transaction after step-up.",
+      "execution_identity": "authenticated_app_session",
+      "gate_dependencies": [
+        "AUTH-OPEN-01",
+        "AUTH-OPEN-02",
+        "AUTH-OPEN-03",
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    },
+    {
+      "id": "TCTX-044",
+      "title": "Concurrent pooled requests for different tenants never leak context",
+      "layer": "concurrency",
+      "given": "Two or more app connections concurrently serve Organization A and Organization B requests using a real pool.",
+      "when": "Interleave reads, commits, rollbacks and connection returns.",
+      "then": "Every response contains only its own tenant data; no cross-request GUC/session contamination occurs under concurrency.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "gate_dependencies": [
+        "AUTH-OPEN-12"
+      ],
+      "status": "SPECIFIED_NOT_EXECUTED"
+    }
+  ]
+}
