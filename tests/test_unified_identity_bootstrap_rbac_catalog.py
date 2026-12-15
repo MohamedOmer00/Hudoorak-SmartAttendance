@@ -78,8 +78,8 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         for required in (
             "edoburu/pgbouncer:v1.26.1-p1",
-            "POOL_MODE=transaction",
-            "DEFAULT_POOL_SIZE=1",
+            "pool_mode = transaction",
+            "default_pool_size = 1",
             "6432:5432",
             "HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL",
         ):
