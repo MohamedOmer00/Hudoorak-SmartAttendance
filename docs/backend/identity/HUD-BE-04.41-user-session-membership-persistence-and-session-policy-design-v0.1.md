@@ -172,15 +172,17 @@ To support the Session composite foreign key, add a candidate uniqueness constra
 
 **Conditional current-row uniqueness**
 
-The previously reviewed HUD-BE-04.16 proposal recommends:
+The engineering default selected for the pilot physical model is to permit explicit coexistence:
 - at most one current Organization Membership per User/Organization;
 - at most one current Branch Membership per User/Organization/Branch;
-- a User may have multiple Branch memberships and an Organization Membership in the same Organization only if the institution approves coexistence.
+- a User may have one Organization Membership and multiple Branch Memberships in the same Organization.
+
+Every request still selects exactly one Membership and permissions are never unioned across them. Coexistence increases relationship flexibility without expanding any single request's scope. Institutional operations must confirm whether this reflects actual appointments; until then, provisioning policy remains conservative and no operational Membership grant is implied.
 
 Candidate indexes:
 
 ```sql
--- Design sketch only; coexistence policy must be approved first.
+-- Design sketch only; engineering default permits coexistence, subject to institutional validation before DDL.
 CREATE UNIQUE INDEX uq_memberships_current_organization
 ON identity.memberships (user_id, organization_id)
 WHERE scope_type = 'ORGANIZATION' AND ended_at IS NULL;
@@ -190,7 +192,7 @@ ON identity.memberships (user_id, organization_id, branch_id)
 WHERE scope_type = 'BRANCH' AND ended_at IS NULL;
 ```
 
-Do not freeze or create these indexes until the institution confirms its staff appointment/delegation model and the membership lifecycle semantics.
+The index predicates are now the selected engineering design default. DDL remains blocked until the institution confirms the coexistence model and the Membership lifecycle vocabulary/transition rules. The database constraints define currentness by `ended_at IS NULL`, independently of whether a current Membership is pending, active or suspended.
 
 ### 4.4 `identity.sessions` — revocable server-side browser sessions
 
@@ -629,7 +631,7 @@ These 46 cases are design obligations only. They have not been executed and do n
 | UUIDv4 for new identity IDs | Previously owner-approved direction | Preserve; public references for legacy rows remain AUTH-OPEN-13 |
 | Logical User / Session / Membership responsibilities and relationships | ACCEPTED DESIGN BASELINE by owner on 2026-12-15 | Preserve; do not reinterpret as DDL approval |
 | Proposed physical columns, PostgreSQL types, indexes and constraints | Engineering proposal only | Backend/Database review at Gate B |
-| Organization/Branch membership coexistence and multiple-branch uniqueness | Open in HUD-BE-04.16 | Institution operations + Product decision |
+| Organization/Branch membership coexistence and multiple-branch uniqueness | Engineering default selected: coexistence permitted with one selected context and no permission union; institution sign-off still required before DDL | Institution operations + Product decision |
 | Membership state transitions, suspension/ending/reactivation and removal authority | OPEN — explicitly excluded from logical-baseline acceptance | Institution + Product decision; IF-MEM-002 remains unapproved |
 | Session idle/absolute profile and 60-minute secret renewal | AUTH-OPEN-01 OPEN — explicitly excluded from logical-baseline acceptance | Security + Product owner acceptance and pilot usability review |
 | Immediate revocation and maximum stale-access window | AUTH-OPEN-01 open | Security decision plus concurrency/integration evidence |
