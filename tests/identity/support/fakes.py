@@ -112,11 +112,13 @@ class FakeMembershipContext:
             raise Forbidden("Membership is not active.")
         if context.scope.organization_id != resource_scope.organization_id:
             raise NotFoundOrOutOfScope("Resource is outside the organization scope.")
-        if (
-            resource_scope.branch_id is not None
-            and context.scope.branch_id != resource_scope.branch_id
-        ):
-            raise NotFoundOrOutOfScope("Resource is outside the branch scope.")
+        # Do not infer authority across Organization/Branch scope levels.
+        # Any intentional cross-level access must be separately approved and
+        # explicitly represented by the authorization policy, not this scope guard.
+        if context.scope.branch_id != resource_scope.branch_id:
+            raise NotFoundOrOutOfScope(
+                "Resource scope does not exactly match the selected Membership context."
+            )
 
 
 class FakeAuthorization:
