@@ -298,3 +298,84 @@ The future adapter must use a server-resolved session, one selected Membership, 
 The identity package currently contains framework-free value objects, typed errors and 13 port protocols plus test-only fakes. There is still no production identity ORM, migration, router, password/session/MFA/contact provider adapter, RBAC engine or application wiring. The OpenAPI file remains a draft contract, not a live API. The RG-02 38-test acceptance and later PR #8 test hardening are test-scaffolding evidence only.
 
 **Review conclusion:** the current identity architecture is a sound separation-of-concerns foundation, but Platform scope modeling, reviewer read contracts, approved RBAC and real identity runtime are still open. RG-04 remains BLOCKED; RG-05 through RG-08 remain gated by their component-specific prerequisites.
+
+## 17. Tenant-isolation design review and missing verification obligations — 2026-12-15
+
+### 17.1 Evidence reviewed
+
+The project owner executed both read-only PostgreSQL 18.7 preflight scripts against the disposable hudoorak_migration_test database:
+
+- Student/Organization/Branch integrity preflight: psql exit code 0, READ ONLY / REPEATABLE READ, ROLLBACK. The database had zero Student rows, so its zero mismatch/duplicate counts are vacuous for actual row-level integrity. Constraint catalog entries were reported validated, but representative cross-tenant rows were not tested.
+- Security/ACL/RLS inventory: psql exit code 0, READ ONLY / REPEATABLE READ, ROLLBACK. The command used the postgres login. The audit-login effective-privilege columns describe postgres, not the app role; direct ACL entries show hudoorak_app has schema USAGE and no schema CREATE in the inspected schemas.
+- Runtime-role privilege tests remain 5/5 passed locally and in the PR #7 test evidence already recorded above.
+- No changes were made to PostgreSQL roles, grants, policies, schemas, tables or data; hudoorak_dev was not used.
+
+### 17.2 Actual RLS boundary versus required tenant boundary
+
+The current PR #7 migration creates two policies for hudoorak_app:
+
+| Relation | Current predicate | What it proves | What it does not prove |
+|---|---|---|---|
+| audit.audit_events | scope_type = 'BRANCH' | App cannot access PLATFORM/ORGANIZATION-scope audit rows through this policy | No Organization, Branch, User or Membership-specific row isolation |
+| public.retention_holds | scope_type = 'BRANCH' | App cannot access PLATFORM/ORGANIZATION-scope hold rows through this policy | No tenant-specific hold isolation |
+
+Both tables have RLS enabled and not forced. The app login is not the table owner and is not BYPASSRLS, so it is subject to the policies. Owners and privileged migration paths remain capable of bypassing ordinary RLS protections and must remain out of application request paths.
+
+The broader inventory found only these two RLS-enabled relations. The app has SELECT privileges on tenant-bearing legacy relations including Organizations, Branches and Students, and on Gate Attendance relations; those grants are not themselves tenant filters. The existing design document HUD-DB-02 already proposes transaction-local context, table-family boundaries and default-deny behavior, but this is not implemented as a complete runtime/database policy set.
+
+**Finding:** the current implementation provides least-privilege object grants and a BRANCH-versus-non-BRANCH scope guard for two relations. It does not establish full tenant isolation. Do not describe it as cross-organization or cross-branch RLS.
+
+### 17.3 Tenant context contract to preserve
+
+Before runtime implementation, authorization must follow this order:
+
+1. Authenticate a server-side Session and derive the User; never trust User, Organization, Branch, Role or permission values from request JSON, query strings or headers.
+2. Load the exact selected Membership for that User, then revalidate lifecycle state, Organization ownership, scope type and Branch relationship on every protected request.
+3. Resolve Organization and, where applicable, Branch from persisted Membership/resource relationships. A client-supplied membership ID is only a selector and is not proof of authority.
+4. For organization-wide versus branch-specific work, enforce the approved scope policy. A Branch Membership must not silently broaden to Organization-wide administration, and permission sets from multiple Memberships must never be unioned.
+5. Begin a database transaction and establish a transaction-local tenant context only after the preceding server-side checks. Use parameterized context-setting values; COMMIT/ROLLBACK must clear the context before a pooled connection is reused.
+6. Apply both application AuthorizationPort checks and reviewed database row policies. RLS is defense-in-depth, not a substitute for business authorization.
+7. Keep worker, device, migrator, owner and platform-authorized work on distinct, explicitly reviewed principals and routes.
+
+The existing HUD-DB-02 threat note remains material: ordinary custom PostgreSQL GUCs are caller-settable by SQL executed under the shared database credential. Transaction-local GUC context helps prevent accidental query omissions and pooling leaks; it does not independently defeat arbitrary SQL execution after SQL injection or a compromised backend credential. Parameterized SQL, minimized grants, restricted network access and an explicit compromise threat model remain mandatory.
+
+### 17.4 Supplemental tenant-isolation test plan
+
+The following TISO-T01..TISO-T21 IDs are **supplemental proposal-local test obligations**, not canonical SRS test IDs and not included in the previously reported 397-item inventory. They are not implemented or executed.
+
+| ID | Required negative/positive assertion |
+|---|---|
+| TISO-T01 | Missing tenant context denies tenant SELECTs and rejects tenant writes (default deny). |
+| TISO-T02 | Malformed, incomplete, stale or mutually inconsistent User/Membership/Organization/Branch context fails closed. |
+| TISO-T03 | A User/Membership in Organization A cannot read Organization B's Organization, Branch, Student, Employee, Membership or attendance rows. |
+| TISO-T04 | Organization A cannot insert a row referencing Organization B or create a child row under B's parent. |
+| TISO-T05 | An update cannot move an existing row from Organization A to B; both USING and WITH CHECK boundaries are tested. |
+| TISO-T06 | Delete operations, where an approved delete route exists, cannot delete another tenant's rows; unapproved delete operations remain unavailable. |
+| TISO-T07 | Branch A cannot read sibling Branch B rows, including attendance, devices, schedules and branch-scoped holds. |
+| TISO-T08 | Branch A cannot create, update or correct records in sibling Branch B. |
+| TISO-T09 | An Organization-scoped Membership can perform only explicitly approved organization-scope actions and cannot inherit platform authority. |
+| TISO-T10 | A Branch-scoped Membership cannot perform organization-wide or sibling-branch administration. |
+| TISO-T11 | A Membership belonging to another User, or a suspended/ended Membership, cannot establish a usable request context. |
+| TISO-T12 | Tampered client-supplied organization_id/branch_id/role/permissions cannot override values derived from the Session, Membership and persisted resource. |
+| TISO-T13 | Direct-object-reference changes (foreign Student/Branch/Attendance IDs) return a non-disclosing denial and reveal no foreign record metadata. |
+| TISO-T14 | Composite foreign keys reject cross-Organization Membership, StudentIdentityLink, Employee and admission/source relationships. |
+| TISO-T15 | Search, pagination totals, exports, aggregates and report queries do not leak counts or rows from another Organization/Branch. |
+| TISO-T16 | Reusing a pooled connection after COMMIT does not retain the previous tenant context. |
+| TISO-T17 | Reusing a pooled connection after ROLLBACK, timeout or exception does not retain tenant context. |
+| TISO-T18 | Concurrent requests using different tenant contexts cannot observe or overwrite each other's context on pooled connections. |
+| TISO-T19 | Audit and legal-hold reads enforce the same trusted Organization/Branch boundary; PLATFORM/ORGANIZATION access is denied to ordinary tenant principals. |
+| TISO-T20 | Every approved tenant-bearing table is included in an explicit RLS/authorization inventory, and positive/negative tests run as the actual non-owner hudoorak_app login. |
+| TISO-T21 | App, worker, readonly, migrator and owner role boundaries are tested separately; FastAPI never connects as postgres, owner or migrator. |
+
+### 17.5 Required implementation and evidence sequence
+
+1. Create synthetic fixtures for at least two Organizations and two Branches per Organization, with multiple Users and overlapping Organization/Branch Membership types. Do not use live OIU student records.
+2. Map every tenant-bearing relation and every API read/write/export to its canonical REQ/IF/permission and selected scope.
+3. Finalize explicit scope types including PLATFORM / ORGANIZATION / BRANCH; the existing ResourceScope limitation in Section 16.1 must be resolved through AUTH-OPEN-12.
+4. Implement one server-side Membership/context resolver and fail closed for missing, stale, suspended or cross-User context.
+5. Design per-table SELECT/INSERT/UPDATE/DELETE policies and exact grants; consider FORCE ROW LEVEL SECURITY and owner/migration workflows table by table. Do not apply broad policies or blanket grants.
+6. Execute TISO-T01..TISO-T21 plus composite-FK, concurrency, API IDOR, pagination/export and audit-failure tests as the actual app role. Include pool reuse and rollback cases.
+7. Re-run the Student preflight against non-empty synthetic data and deliberately invalid fixture attempts; verify both constraint rejection and unchanged database after rollback.
+8. Obtain Security/Audit and Legal/Privacy approvals where applicable, then propose a separate minimal migration PR only after the tests and threat review justify each permission/policy change.
+
+**Review outcome:** tenant isolation is a documented design requirement, not an implemented or proven control across Hudoorak. The 21 supplemental test obligations are specified / 0 executed. No database permissions or policies are changed by this review. **RG-04 remains BLOCKED — NOT PASSED.**
