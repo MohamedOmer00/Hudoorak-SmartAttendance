@@ -1065,3 +1065,21 @@ Observed output: 7 tests ran in 0.553 seconds; result `OK (expected failures=4)`
 This reproduces the CI diagnosis locally. Exit code 0 means the known gaps were correctly reported as expected failures; it does not mean tenant isolation passed. The user's `hudoorak_dev` database was not targeted. No local role, password, GRANT, REVOKE, RLS policy or migration was changed. The three test connection/allowlist environment variables were removed by the PowerShell `finally` block.
 
 The test output did not independently report fixture deletion row counts; teardown is registered to run before disposing the administrative engine, but cleanup count is not separately evidenced. RG-04 remains BLOCKED.
+
+
+
+## 65. Tenant Context and Membership Authorization design proposal
+
+A new proposal, `HUD-BE-04.34-tenant-context-and-membership-authorization-design-v0.1.md`, defines the server-derived request context, one-selected-Membership rule, Membership revalidation, scope containment, independent permission evaluation, transaction-local PostgreSQL context, pool-safety requirements, RLS policy design contract and TCTX test obligations.
+
+The proposal preserves existing constraints:
+- one authenticated User and one selected, revalidated Membership per protected request;
+- no implicit permission union across Memberships;
+- Branch Membership is limited to its exact Branch;
+- Organization Membership does not silently expand to all Branches;
+- tenant/resource scope comes from persisted relationships, not browser claims;
+- no production identity route, ORM, migration, GRANT or RLS change is authorized.
+
+The design explicitly documents that custom PostgreSQL GUC values are not cryptographic credentials. GUC + RLS can defend against missing application filters, but not arbitrary SQL execution under a shared application credential. Security must approve the database threat boundary or require a stronger isolation mechanism.
+
+This is an engineering proposal only. AUTH-OPEN-01/12/14/16, Membership lifecycle/overlap decisions, per-table access matrix and Security approval remain open. PR #9 local and CI probes continue to show four expected failures. **RG-04 and RG-07 remain BLOCKED.**
