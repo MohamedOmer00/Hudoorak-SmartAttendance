@@ -78,6 +78,20 @@ The suite includes the existing RoleAssignment PostgreSQL persistence tests plus
 
 **Verified CI evidence:** GitHub Actions PR run `49638917292`, job `152880115396`, on commit `0d93306e6bacf5e0c2bafaa86292badbeb544eea` completed successfully against PostgreSQL 18.7 with the disposable PgBouncer 1.26.1 transaction pooler. The static catalogue suite passed **6/6** and the direct `hudoorak_app` PostgreSQL integration suite passed **58/58**; total **64/64**, with **zero skipped** and **zero failed** tests. The exact logs show all three new SQLAlchemy/PgBouncer pool tests passed. The PgBouncer start and cleanup steps also completed successfully. This proves the tested disposable pool configurations only; it does not close Gate B or authorize production changes.
 
+
+## 5A. Follow-up backend PID / XID8 lifecycle proof — HUD-BE-04.53
+
+The first PID/XID8 lifecycle follow-up is documented in [HUD-BE-04.53](HUD-BE-04.53-backend-pid-reuse-xid8-lifecycle-analysis-v0.1.md).
+
+GitHub Actions run **49656010300**, job **152941477864**, commit **cb0104efcc390952193c40a33384513d8e556a39**:
+
+- Static catalogue: **7/7 passed**.
+- Direct `hudoorak_app` PostgreSQL integration: **63/63 passed**.
+- Total: **70/70**, **0 skipped**, **0 failed**.
+- PostgreSQL **18.7** and PgBouncer **1.26.1**; lifecycle test cases all passed.
+
+The follow-up covers physical disconnect/reconnect, a deterministic synthetic PID collision with an old XID, an unassigned-XID read, synthetic values across the 32-bit XID boundary, and top-level XID behavior inside a savepoint. It does not claim that an OS-level PID recycle or a real 64-bit XID8 wraparound occurred. Cross-cluster backup/restore and clone invalidation remain unverified.
+
 ## 6. CI and safety boundary
 
 The dedicated workflow provisions PostgreSQL 18.7, a disposable database, a direct non-privileged `hudoorak_app` LOGIN and separate NOLOGIN owner roles. The integration suite refuses non-local hosts, unexpected database names and any app login other than `hudoorak_app`.
@@ -89,7 +103,7 @@ The workflow is allowed to create/drop only its disposable test schemas. It must
 A passing first run is necessary but not sufficient for Gate B. Review and extend coverage for:
 
 - broader connection pool and proxy compatibility beyond the tested SQLAlchemy pool and PgBouncer 1.26.1 configuration; production pooler version, topology, authentication, server reset settings and deployment parameters remain unverified;
-- backend PID reuse and XID wraparound assumptions under long-lived production operation, including any identity reuse and transaction-ID epoch edge cases;
+- cross-cluster backup/restore, physical clone, logical restore and deployment-generation invalidation remain unverified; the same-installation physical reconnect, synthetic PID-collision, unassigned-XID, 32-bit boundary and savepoint cases are covered by HUD-BE-04.53; an actual OS PID recycle and a real 64-bit XID8 wraparound are not claimed;
 - cleanup/retention for expired capability rows;
 - branch-scope is the only tenant context implemented by this prototype; organization-scope target Memberships are denied under the branch-only bootstrap contract and require a separate explicit design/proof before use;
 - secret rotation and Session revocation races against in-flight protected work (the disposable test now verifies the shared Session lock and post-revocation denial; production command integration remains open);
