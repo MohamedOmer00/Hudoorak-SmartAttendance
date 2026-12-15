@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Identity Persistence |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | CONSOLIDATED ENGINEERING REVIEW; GATE B REMAINS OPEN |
 | Reviewed artifacts | HUD-BE-04.41 through 04.46; tenant-context contracts and PostgreSQL mechanics |
 | Target database | PostgreSQL 18.x |
@@ -33,6 +33,7 @@ Reviewed:
 2. HUD-BE-04.42 — Physical User / Session / Membership schema review.
 3. HUD-BE-04.43 — Pre-tenant bootstrap security design.
 4. HUD-BE-04.44 v0.2 — Membership scope, lifecycle and uniqueness decisions.
+8. HUD-SEC-02 v0.1 — 85-candidate permission catalogue, five role templates and 50 RBAC test contracts (draft, non-operational).
 5. HUD-BE-04.46 v0.1 — Membership lifecycle authority matrix and pilot policy.
 6. Existing tenant-context contracts, SQLAlchemy UnitOfWork tests, and PostgreSQL transaction-local context mechanics.
 7. Existing Organization/Branch model and migration relationship evidence recorded in HUD-BE-04.42.
@@ -314,3 +315,10 @@ This review does not:
 - activate Platform grants, Membership administration permission grants or IF-MEM-002;
 - merge any pull request.
 
+
+
+## 12. RBAC permission catalogue review update
+
+HUD-SEC-02 v0.1 now supplies 85 draft permission candidates, the five institutional role templates, separate Platform principal mapping, explicit deny-by-default/scope/assignment semantics, and 50 test contracts. The prior HUD-SEC-01 document points to HUD-SEC-02 as the detailed review baseline.
+
+This is a design completion only. AUTH-OPEN-12 / GB-12 remains open until Product, Institution Operations and Security formally approve canonical permission identifiers and role mapping. No `x-authz`/ `x-required-permission` values were changed; no permission grants, role tables, ORM, migrations, SQL functions, grants or RLS policies were added. All RBAC contracts remain specified/not executed.
