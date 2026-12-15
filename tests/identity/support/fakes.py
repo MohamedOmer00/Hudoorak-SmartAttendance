@@ -621,6 +621,10 @@ class FakeUnitOfWork:
             raise Forbidden("Only an active selected Membership can bind tenant context.")
         self._tenant_subject = subject
 
+    @property
+    def tenant_context(self) -> AuthorizationSubject | None:
+        return self._tenant_subject
+
     def commit(self) -> None:
         if not self._entered:
             raise RuntimeError("Unit of Work has not been entered.")
@@ -634,8 +638,11 @@ class FakeUnitOfWork:
         self._committed = False
 
     def __exit__(self, exc_type, exc_value, traceback) -> bool:
-        if exc_type is not None or not self._committed:
-            self.rollback()
+        try:
+            if exc_type is not None or not self._committed:
+                self.rollback()
+        finally:
+            self._tenant_subject = None
         return False
 
 
