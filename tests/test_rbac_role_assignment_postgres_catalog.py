@@ -139,9 +139,17 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
                 self.assertEqual(
                     case["status"], "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
                 )
-                self.assertEqual(case["workflow_run_id"], 49573017875)
-                self.assertEqual(case["job_id"], 152643436936)
+                self.assertIsInstance(case["workflow_run_id"], int)
+                self.assertGreater(case["workflow_run_id"], 0)
+                self.assertIsInstance(case["job_id"], int)
+                self.assertGreater(case["job_id"], 0)
                 self.assertEqual(case["executed_at"], "2026-12-15")
+        evidence = self.catalogue["latest_validation"]
+        self.assertEqual(evidence["workflow_run_id"], 49573428577)
+        self.assertEqual(evidence["job_id"], 152644907591)
+        self.assertEqual(evidence["workflow_conclusion"], "success")
+        self.assertEqual(evidence["postgres_tests_passed"], 25)
+        self.assertEqual(evidence["static_catalogue_tests_passed"], 12)
 
     def test_catalogue_does_not_claim_production_or_real_identity_integration(self) -> None:
         self.assertIn("No production identity/RBAC schema", self.catalogue.get("production_scope", ""))
