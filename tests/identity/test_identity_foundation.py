@@ -477,6 +477,14 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
             with self.assertRaises(Conflict):
                 uow.bind_tenant_context(subject_b)
 
+    def test_unit_of_work_clears_tenant_context_after_transaction_exit(self) -> None:
+        uow = FakeUnitOfWork()
+        subject = authorization_subject()
+        with uow:
+            uow.bind_tenant_context(subject)
+            self.assertEqual(uow.tenant_context, subject)
+        self.assertIsNone(uow.tenant_context)
+
     def test_unit_of_work_commit_preserves_state(self) -> None:
         state: dict[str, object] = {}
         with FakeUnitOfWork(state) as uow:
