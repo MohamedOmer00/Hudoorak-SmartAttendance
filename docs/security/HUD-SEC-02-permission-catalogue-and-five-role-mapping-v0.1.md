@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Project | Hudoorak — SmartAttendance |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | DRAFT ENGINEERING BASELINE — NO EFFECTIVE GRANTS; AUTH-OPEN-12 REMAINS OPEN |
 | Date | 2026-12-15 |
 | Machine-readable catalogue | `docs/security/hudoorak-permission-catalogue-v0.1.json` |
@@ -24,7 +24,7 @@ This document consolidates the proposed permission catalogue and role mapping fo
 
 Platform Administrator is deliberately separate and is **not** a sixth tenant role or a tenant Membership template.
 
-The machine-readable draft defines 85 permission candidates. The five institution/branch role templates reference these candidates, and a separate Platform template contains only platform-scoped candidates. These are design identifiers, not canonical permission IDs. The JSON metadata explicitly records `canonical=false`, `effective_grants_activated=0`, and `DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS`.
+The machine-readable draft defines 85 permission candidates. The five institution/branch role templates reference these candidates, and a separate Platform template contains only platform-scoped candidates. The approved design decision now permits multiple active role assignments on one Membership, but only when the exact resulting role set is present in a separately approved, versioned combination allowlist. The current approved combination list is empty; the Doctor + Supervisor combination is a candidate, not an active grant. These are design identifiers, not canonical permission IDs. The JSON metadata explicitly records `canonical=false`, `effective_grants_activated=0`, and `DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS`.
 
 **No permission is active.** A role name, screen, URL, Membership, invitation, successful login, or Figma matrix cell does not grant authority. Until AUTH-OPEN-12 is approved and implemented, protected operations fail closed.
 
@@ -65,7 +65,7 @@ The following are the conservative engineering defaults for this pilot. They mus
 2. **One selected Membership per tenant request.** Resolve it from server-side Session state; validate User ownership, active state, context version, Organization and Branch.
 3. **No permission union across Memberships.** A permission from an unselected Organization/Branch Membership cannot affect the request.
 4. **Exact scope.** Organization scope authorizes Organization resources only. Branch scope authorizes the exact Organization+Branch pair only. Neither scope implicitly inherits the other.
-5. **One active role template per Membership in the pilot.** No role stacking or automatic permission union. A User with multiple Memberships can hold different role templates on each; only the selected Membership's template is evaluated. A combined job responsibility at the same Membership requires a separately reviewed composite template in a future policy; it is not silently combined.
+5. **Multiple active role templates per Membership are permitted only through an exact approved role-set allowlist.** The complete resulting set of active role IDs on one Membership must match an approved, versioned combination exactly. An unlisted set is DENY. Pairwise approval does not authorize larger sets, and no transitive/subset inference is allowed. Role permissions are unioned only among approved active assignments attached to the single selected Membership; permissions from other Memberships are never combined. The current approved combination list is empty, so no multi-role set is operational yet.
 6. **No tenant-custom role templates in the pilot.** Five built-in tenant templates are system-owned and immutable. Institutions cannot edit a template or publish a custom permission bundle.
 7. **No direct per-user permission grants in the pilot.** All effective permission assignments derive from one approved role template and its scope/relationship predicates.
 8. **No delegation in the pilot.** No role may request, approve, grant or use delegated permissions. All catalogue permissions are `delegable=false`.
@@ -76,9 +76,39 @@ The following are the conservative engineering defaults for this pilot. They mus
 13. **Role assignment does not alter Membership scope.** A branch transfer ends the old Branch Membership and creates a new one under the receiving Branch's authority.
 14. **Client data is not authority.** Client-supplied User, Membership, Organization, Branch, role, permission, policy version or resource-owner identifiers are untrusted and must be checked against server-resolved records.
 
-### 3.1 Important pilot limitation: one role per Membership
+### 3.1 Exact role-combination allowlist
 
-The one-template rule avoids accidental role union and reduces the initial policy surface. Because the accepted Membership uniqueness model permits only one current Membership per User and exact Branch, this also means a person cannot hold two independent role templates in the same Branch under the pilot baseline. Do not work around this by creating duplicate Memberships. A future need for combined Doctor/Supervisor or other duties must be handled through an explicitly reviewed composite template or a separately approved role-combination policy.
+The approved owner decision (2026-12-15) is to support multiple active role assignments on the same Membership, under the controls below.
+
+- Every RoleAssignment attaches to the same exact `user_id` and `membership_id`.
+- A Membership may have multiple active RoleAssignments only if the **complete resulting set** of role template IDs exactly matches an entry in the active combination-policy version.
+- A missing, Draft, expired or unapproved combination denies the new assignment and does not activate any partial set.
+- Each role remains separately attributable and revocable.
+- No duplicate active assignment of the same role template version is permitted for one Membership.
+- Role assignments cannot change the Membership's Organization/Branch scope.
+- A role template whose authority exceeds the Membership's maximum scope cannot be attached.
+- A role combination is not a new role title and does not change the underlying Student/Employee records.
+
+The current `approved_sets` list is intentionally empty. **Multi-role capability is approved as a design model; specific multi-role sets are not enabled yet.** One role template may still be assigned through its ordinary approval path. Before a second role is added, the resulting exact set must receive institutional operations and security approval and be published as an immutable policy version.
+
+### 3.2 Candidate role combination — Doctor + Supervisor
+
+The first candidate for institutional review is `ROLE-COMB-001`: Doctor + Supervisor in the same exact Branch Membership.
+
+The candidate preserves two independent boundaries:
+- Doctor authority is only for courses, lectures, rosters and attendance of lectures assigned to that Doctor.
+- Supervisor authority is only for gate monitoring and approved manual verification in the exact Branch, with evidence, reason and audit.
+
+It does **not** add device credential management, attendance correction, Student admission, Membership lifecycle administration or any other permission. The candidate is not approved or operational until Institution Operations and Security confirm that one person may hold both duties and approve the exact set.
+
+### 3.3 Hard-incompatible role combinations
+
+The following must never be composed on one identity context:
+- Platform Administrator with any tenant role: Platform is a separate principal and resolver, not a Membership role.
+- Institution Administrator with Branch Administrator on the same Membership: their Membership scope types differ. The same User may hold distinct Organization and Branch Memberships, but permissions are never merged across them.
+- Student with any staff/administrator role on the same Membership during the pilot baseline: Student self-record access and staff authority require distinct eligibility and conflict-of-interest review. No mixed set is currently allowed.
+
+All other multi-role sets are unapproved unless listed exactly in the published combination allowlist.
 
 ## 4. Scope and relationship rules
 
@@ -104,25 +134,25 @@ The table below is a review index. Keys are **proposed stable labels only** unti
 |---|---|---|---|---|---|---|
 | HUD-PERM-001 | `profile.read_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-002 | `profile.update_self` | SELF | update | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | REAUTH_POLICY_PENDING |
-| HUD-PERM-003 | `sessions.read_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | [object Object] | NONE_PROPOSED |
-| HUD-PERM-004 | `sessions.revoke_self` | SELF | revoke | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | [object Object] | REAUTH_POLICY_PENDING |
-| HUD-PERM-005 | `security.read_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | [object Object] | NONE_PROPOSED |
-| HUD-PERM-006 | `security.manage_self` | SELF | manage | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | [object Object] | AUTH_OPEN_01_03_14_REQUIRED |
-| HUD-PERM-007 | `memberships.list_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | [object Object] | NONE_PROPOSED |
-| HUD-PERM-008 | `memberships.select_self` | SELF | select | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | [object Object] | AUTH_OPEN_01_14_REQUIRED |
-| HUD-PERM-009 | `student.admission.claim_self` | SELF | submit | Student | [object Object] | CONTACT_VERIFICATION_REQUIRED |
-| HUD-PERM-010 | `student.registration.submit_self` | SELF | submit | Student | [object Object] | NONE_PROPOSED |
+| HUD-PERM-003 | `sessions.read_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-004 | `sessions.revoke_self` | SELF | revoke | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | REAUTH_POLICY_PENDING |
+| HUD-PERM-005 | `security.read_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-006 | `security.manage_self` | SELF | manage | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | AUTH_OPEN_01_03_14_REQUIRED |
+| HUD-PERM-007 | `memberships.list_self` | SELF | read | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-008 | `memberships.select_self` | SELF | select | Institution Administrator, Branch Administrator, Doctor, Supervisor, Student | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-009 | `student.admission.claim_self` | SELF | submit | Student | CANDIDATE_ONLY | CONTACT_VERIFICATION_REQUIRED |
+| HUD-PERM-010 | `student.registration.submit_self` | SELF | submit | Student | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-011 | `student.registration.read_self` | SELF | read | Student | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-012 | `student.schedule.read_self` | SELF | read | Student | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-013 | `student.attendance.read_self` | SELF | read | Student | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-014 | `student.requests.submit_self` | SELF | submit | Student | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-015 | `student.requests.read_self` | SELF | read | Student | CANDIDATE_ONLY | NONE_PROPOSED |
-| HUD-PERM-016 | `student.biometric_consent.manage_self` | SELF | manage | Student | [object Object] | AUTH_OPEN_01_14_REQUIRED |
-| HUD-PERM-017 | `membership.directory.read.organization` | ORGANIZATION | read | Institution Administrator | [object Object] | NONE_PROPOSED |
-| HUD-PERM-018 | `membership.detail.read.organization` | ORGANIZATION | read | Institution Administrator | [object Object] | NONE_PROPOSED |
-| HUD-PERM-019 | `membership.directory.read.branch` | BRANCH | read | Institution Administrator, Branch Administrator | [object Object] | NONE_PROPOSED |
-| HUD-PERM-020 | `membership.invitation.issue_staff.organization` | ORGANIZATION | create | Institution Administrator | [object Object] | AUTH_OPEN_01_14_REQUIRED |
-| HUD-PERM-021 | `membership.invitation.issue_staff.branch` | BRANCH | create | Institution Administrator, Branch Administrator | [object Object] | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-016 | `student.biometric_consent.manage_self` | SELF | manage | Student | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-017 | `membership.directory.read.organization` | ORGANIZATION | read | Institution Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-018 | `membership.detail.read.organization` | ORGANIZATION | read | Institution Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-019 | `membership.directory.read.branch` | BRANCH | read | Institution Administrator, Branch Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-020 | `membership.invitation.issue_staff.organization` | ORGANIZATION | create | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-021 | `membership.invitation.issue_staff.branch` | BRANCH | create | Institution Administrator, Branch Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-022 | `membership.lifecycle.activate.organization` | ORGANIZATION | activate | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-023 | `membership.lifecycle.suspend.organization` | ORGANIZATION | suspend | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-024 | `membership.lifecycle.reactivate.organization` | ORGANIZATION | reactivate | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
@@ -131,7 +161,7 @@ The table below is a review index. Keys are **proposed stable labels only** unti
 | HUD-PERM-027 | `membership.lifecycle.suspend_staff.branch` | BRANCH | suspend | Institution Administrator, Branch Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-028 | `membership.lifecycle.reactivate_staff.branch` | BRANCH | reactivate | Institution Administrator, Branch Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-029 | `membership.lifecycle.end_staff.branch` | BRANCH | end | Institution Administrator, Branch Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
-| HUD-PERM-030 | `student.registration.review.organization` | ORGANIZATION | decide | Institution Administrator | [object Object] | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-030 | `student.registration.review.organization` | ORGANIZATION | decide | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-031 | `organization.settings.read` | ORGANIZATION | read | Institution Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-032 | `organization.settings.manage` | ORGANIZATION | manage | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-033 | `branch.create.organization` | ORGANIZATION | create | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
@@ -159,8 +189,8 @@ The table below is a review index. Keys are **proposed stable labels only** unti
 | HUD-PERM-055 | `attendance.gate.manual` | BRANCH | record | Supervisor | EXISTING_LITERAL_REVIEW_REQUIRED | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-056 | `gate.exceptions.read.branch` | BRANCH | read | Supervisor | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-057 | `gate.sync_status.read.branch` | BRANCH | read | Supervisor | CANDIDATE_ONLY | NONE_PROPOSED |
-| HUD-PERM-058 | `gate.exceptions.resolve.branch` | BRANCH | resolve | لا يوجد تعيين | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
-| HUD-PERM-059 | `attendance.gate.correct` | BRANCH | correct | لا يوجد تعيين | EXISTING_LITERAL_REVIEW_REQUIRED | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-058 | `gate.exceptions.resolve.branch` | BRANCH | resolve | None — reserved | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
+| HUD-PERM-059 | `attendance.gate.correct` | BRANCH | correct | None — reserved | EXISTING_LITERAL_REVIEW_REQUIRED | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-060 | `attendance.points.manage` | BRANCH | manage | Branch Administrator | EXISTING_LITERAL_REVIEW_REQUIRED | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-061 | `attendance.devices.manage` | BRANCH | manage | Branch Administrator | EXISTING_LITERAL_REVIEW_REQUIRED | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-062 | `devices.status.read.branch` | BRANCH | read | Branch Administrator, Supervisor | CANDIDATE_ONLY | NONE_PROPOSED |
@@ -169,24 +199,24 @@ The table below is a review index. Keys are **proposed stable labels only** unti
 | HUD-PERM-065 | `reports.attendance.summary.read.branch` | BRANCH | read | Branch Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-066 | `reports.attendance.summary.export.branch` | BRANCH | export | Branch Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_14_REQUIRED |
 | HUD-PERM-067 | `reports.lecture.read.assigned` | ASSIGNED_RESOURCE | read | Doctor | CANDIDATE_ONLY | NONE_PROPOSED |
-| HUD-PERM-068 | `audit.events.read.organization` | ORGANIZATION | read | لا يوجد تعيين | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_AUD_ERD_REQUIRED |
-| HUD-PERM-069 | `audit.events.read.branch` | BRANCH | read | لا يوجد تعيين | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_AUD_ERD_REQUIRED |
-| HUD-PERM-070 | `retention.holds.manage` | BRANCH | manage | لا يوجد تعيين | EXISTING_LITERAL_REVIEW_REQUIRED | LEGAL_PRIVACY_SECURITY_APPROVAL_REQUIRED |
-| HUD-PERM-071 | `role.catalog.read.organization` | ORGANIZATION | read | Institution Administrator | [object Object] | NONE_PROPOSED |
-| HUD-PERM-072 | `permission.matrix.read.organization` | ORGANIZATION | read | Institution Administrator | [object Object] | NONE_PROPOSED |
-| HUD-PERM-073 | `role.assignment.assign.standard.organization` | ORGANIZATION | assign | Institution Administrator | [object Object] | AUTH_OPEN_01_02_14_REQUIRED |
-| HUD-PERM-074 | `role.assignment.assign.privileged.organization` | ORGANIZATION | assign | Institution Administrator | [object Object] | AUTH_OPEN_01_02_14_REQUIRED |
-| HUD-PERM-075 | `role.assignment.revoke.organization` | ORGANIZATION | revoke | Institution Administrator | [object Object] | AUTH_OPEN_01_02_14_REQUIRED |
-| HUD-PERM-076 | `delegation.request.organization` | ORGANIZATION | request | لا يوجد تعيين | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_REQUIRED |
-| HUD-PERM-077 | `delegation.decide.organization` | ORGANIZATION | decide | لا يوجد تعيين | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_REQUIRED |
-| HUD-PERM-078 | `delegation.revoke.organization` | ORGANIZATION | revoke | لا يوجد تعيين | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_REQUIRED |
+| HUD-PERM-068 | `audit.events.read.organization` | ORGANIZATION | read | None — reserved | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_AUD_ERD_REQUIRED |
+| HUD-PERM-069 | `audit.events.read.branch` | BRANCH | read | None — reserved | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_AUD_ERD_REQUIRED |
+| HUD-PERM-070 | `retention.holds.manage` | BRANCH | manage | None — reserved | EXISTING_LITERAL_REVIEW_REQUIRED | LEGAL_PRIVACY_SECURITY_APPROVAL_REQUIRED |
+| HUD-PERM-071 | `role.catalog.read.organization` | ORGANIZATION | read | Institution Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-072 | `permission.matrix.read.organization` | ORGANIZATION | read | Institution Administrator | CANDIDATE_ONLY | NONE_PROPOSED |
+| HUD-PERM-073 | `role.assignment.assign.standard.organization` | ORGANIZATION | assign | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_02_14_REQUIRED |
+| HUD-PERM-074 | `role.assignment.assign.privileged.organization` | ORGANIZATION | assign | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_02_14_REQUIRED |
+| HUD-PERM-075 | `role.assignment.revoke.organization` | ORGANIZATION | revoke | Institution Administrator | CANDIDATE_ONLY | AUTH_OPEN_01_02_14_REQUIRED |
+| HUD-PERM-076 | `delegation.request.organization` | ORGANIZATION | request | None — reserved | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_REQUIRED |
+| HUD-PERM-077 | `delegation.decide.organization` | ORGANIZATION | decide | None — reserved | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_REQUIRED |
+| HUD-PERM-078 | `delegation.revoke.organization` | ORGANIZATION | revoke | None — reserved | RESERVED_DISABLED_PILOT | AUTH_OPEN_12_REQUIRED |
 | HUD-PERM-079 | `platform.organizations.read` | PLATFORM | read | Platform Administrator (separate) | CANDIDATE_ONLY | NONE_PROPOSED |
 | HUD-PERM-080 | `platform.organizations.create` | PLATFORM | create | Platform Administrator (separate) | CANDIDATE_ONLY | AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED |
 | HUD-PERM-081 | `platform.organizations.lifecycle.manage` | PLATFORM | manage | Platform Administrator (separate) | CANDIDATE_ONLY | AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED |
 | HUD-PERM-082 | `platform.subscriptions.manage` | PLATFORM | manage | Platform Administrator (separate) | CANDIDATE_ONLY | AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED |
 | HUD-PERM-083 | `platform.settings.manage` | PLATFORM | manage | Platform Administrator (separate) | CANDIDATE_ONLY | AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED |
 | HUD-PERM-084 | `platform.health.read` | PLATFORM | read | Platform Administrator (separate) | CANDIDATE_ONLY | NONE_PROPOSED |
-| HUD-PERM-085 | `platform.audit.read` | PLATFORM | read | لا يوجد تعيين | RESERVED_DISABLED_PILOT | AUD_ERD_LEGAL_PRIVACY_APPROVAL_REQUIRED |
+| HUD-PERM-085 | `platform.audit.read` | PLATFORM | read | None — reserved | RESERVED_DISABLED_PILOT | AUD_ERD_LEGAL_PRIVACY_APPROVAL_REQUIRED |
 
 ### 5.1 Existing route permission literals
 
@@ -370,7 +400,7 @@ Membership suspension or ending disables the associated assignment and revokes S
 - No institution-specific custom role templates in the pilot.
 - Permission keys cannot be silently renamed or reused; retirement requires a new version and migration plan.
 - Role-template publication requires a reviewed policy version and explicit approval; no Draft permission can become effective.
-- No direct grant, no role stacking and no delegation in this pilot.
+- No direct per-user permission grant and no delegation in this pilot. Multiple role assignments are permitted only for exact approved sets.
 
 ## 8. Authorization evaluation contract
 
@@ -379,14 +409,15 @@ The application service must evaluate every protected request in this order:
 1. Authenticate the server-side Session and global User.
 2. Resolve exactly one selected Membership, or a separate Platform principal where the endpoint is platform-only.
 3. Validate Session ownership, context version, Membership state and User ownership.
-4. Load the approved role-template version attached to that Membership.
-5. Resolve target resource and its authoritative Organization/Branch ownership from the database, not request identifiers.
-6. Enforce exact scope and any resource relationship predicate (assigned lecture, own Student record, etc.).
-7. Enforce User/Student/Employee/Organization/Branch lifecycle status.
-8. Apply required step-up/MFA and independent-approval conditions.
-9. Deny if permission/policy is missing, Draft, stale, unavailable or ambiguous.
-10. Perform the business operation and mandatory audit persistence in one transaction where state changes.
-11. Return success only after commit. Notifications are post-commit.
+4. Load every active RoleAssignment attached to that exact Membership, validate each assignment's state/version/provenance, and confirm that the complete role-ID set exactly matches an approved combination-policy entry. A single-role set follows the single-role approval path; a multi-role set requires the additional independent approval.
+5. Compute the permission union only from those active approved assignments on the selected Membership. Preserve the source RoleAssignment for each permission decision so revocation removes only the relevant contribution.
+6. Resolve target resource and its authoritative Organization/Branch ownership from the database, not request identifiers.
+7. Enforce exact scope and each permission's resource relationship predicate (assigned lecture, own Student record, etc.); the union never widens any predicate.
+8. Enforce User/Student/Employee/Organization/Branch lifecycle status and mandatory hard-deny rules.
+9. Apply required step-up/MFA and independent-approval conditions.
+10. Deny if permission/policy/role set is missing, Draft, stale, unavailable, unapproved or ambiguous.
+11. Perform the business operation and mandatory audit persistence in one transaction where state changes.
+12. Return success only after commit. Notifications are post-commit.
 
 The AuthorizationPort must receive the authenticated User, current Session and exactly one selected Membership (or separate Platform subject), requested permission and resolved resource scope. It must never accept client-supplied permission arrays or role labels as proof.
 
@@ -426,18 +457,19 @@ Requirement references inherited from the existing contract include REQ-021..025
 
 ## 10. Test obligations
 
-A new machine-readable contract catalogue is defined separately as `tests/contracts/rbac_permission_catalog_contracts.json`. It contains 50 Given/When/Then test obligations covering:
+A machine-readable contract catalogue is defined separately as `tests/contracts/rbac_permission_catalog_contracts.json`. It contains 60 Given/When/Then test obligations covering:
 - default-deny, role-label spoofing and selected-Membership isolation;
 - Organization/Branch/Platform boundaries and the narrow Organization Membership-registry exception;
 - role-specific Doctor/Supervisor/Student restrictions;
 - invitation/admission and Student/Employee eligibility;
 - standard and privileged role assignment / two-person approval;
 - last-administrator safety, revocation, transaction and audit atomicity;
+- exact approved role-set composition, same-Membership-only permission union, no transitive combinations, assignment provenance and concurrency;
 - exports, biometric protection and disabled delegation;
 - PostgreSQL direct-login, RLS/GRANT and concurrency evidence;
 - frontend navigation versus backend authorization.
 
-All 50 are specified only and not functionally executed. PostgreSQL cases must use direct `hudoorak_app` LOGIN for application assertions; a separate admin connection is only for disposable fixture setup/cleanup. No `SET ROLE` substitution is accepted as proof of direct app permissions.
+All 60 are specified only and not functionally executed. PostgreSQL cases must use direct `hudoorak_app` LOGIN for application assertions; a separate admin connection is only for disposable fixture setup/cleanup. No `SET ROLE` substitution is accepted as proof of direct app permissions.
 
 ## 11. Approval and rollout gates
 
@@ -446,8 +478,8 @@ All 50 are specified only and not functionally executed. PostgreSQL cases must u
 | Five tenant role families | Defined | Institution confirms role responsibility and delegation |
 | Scope/relationship semantics | Defined | Security review of enforcement and tenant isolation |
 | Candidate permission keys | 85 entries, draft identifiers | Canonical product/security approval and stable version |
-| One active role per Membership | Conservative pilot rule | Institution/Product confirms operational suitability |
-| No template customization/direct grants/delegation | Disabled in pilot | Future Product/Security review if needed |
+| Multiple active roles per Membership | Owner-approved design; exact-set, versioned allowlist; two-person approval for multi-role sets; no permission union across Memberships | Institution approves specific combinations; Security approves conflict/SoD checks; current approved combination list remains empty |
+| No template customization/direct grants/delegation | Disabled in pilot; multi-role sets separately allowlisted | Institution/Security approval for each exact role set and delegation remains disabled |
 | Institution/Branch Administrator assignment | Two distinct Institution Admins | Institution appoints authorized approvers and first-admin bootstrap |
 | Student registration decision | Institution Administrator | University confirms actual admissions authority |
 | Export step-up | Required before enablement for restricted export | Session/MFA policy approval |
@@ -455,7 +487,25 @@ All 50 are specified only and not functionally executed. PostgreSQL cases must u
 | API mapping | Existing interfaces documented | Canonical permission IDs and x-authz metadata review |
 | Persistence model | Not designed/approved by this document | Gate B physical schema, security and PostgreSQL review |
 
-AUTH-OPEN-12 remains **OPEN** until canonical permission identifiers, role mappings, assignment governance, Platform boundary, cache/revocation semantics, delegation policy, MFA step-up and audit boundaries receive the required approval. This document alone does not close Gate B or authorize implementation.
+AUTH-OPEN-12 remains **OPEN** until canonical permission identifiers, five role mappings, exact multi-role combination policy, assignment provenance/governance, Platform boundary, cache/revocation semantics, delegation policy, MFA step-up and audit boundaries receive the required approval. This document alone does not close Gate B or authorize implementation.
+
+### 11.1 Multi-role assignment and permission provenance
+
+A future persistence model must represent one RoleAssignment row per role-template assignment, rather than storing a comma-separated role list on Membership.
+
+Each assignment must retain:
+- User and exact Membership IDs;
+- immutable role-template ID and version;
+- assignment state and effective/revocation timestamps;
+- grantor and, for multi-role or privileged assignments, independent approver;
+- mandatory reason/source reference;
+- active combination-policy version and request/correlation reference.
+
+Adding a role must lock/revalidate the Membership and all active assignments, calculate the resultant exact role set, check the allowlist and hard incompatibilities, obtain required approvals, and commit assignment + audit atomically. Concurrent additions must not create a transient or final unapproved set.
+
+Removing a role must invalidate the effective permission calculation immediately. If another role in the same still-approved set independently supplies a permission, that permission remains and its remaining source must be recorded. No stale effective-permission cache may preserve a removed role's contribution. The implementation must retain provenance for both positive and negative authorization decisions.
+
+A multi-role addition requires two distinct authorized Institution Administrators as initiator and approver; neither may be the target User. A role-composition policy itself requires Institution Operations and Security approval before publication. This requirement is additional to, and does not replace, the two-person approval for elevated Institution/Branch Administrator assignments.
 
 ## 12. Explicit non-actions and next implementation boundary
 
