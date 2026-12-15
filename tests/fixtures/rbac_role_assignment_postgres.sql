@@ -3,7 +3,10 @@ CREATE SCHEMA rbac_trial;
 
 CREATE TABLE rbac_trial.users (
     user_id UUID PRIMARY KEY,
-    account_state TEXT NOT NULL CHECK (account_state IN ('active','suspended','disabled'))
+    account_state TEXT NOT NULL CHECK (account_state IN ('active','suspended','disabled')),
+    -- Test-local lock target: permits SELECT FOR UPDATE for the app login
+    -- without granting UPDATE on identity columns.
+    lock_version BIGINT NOT NULL DEFAULT 1 CHECK (lock_version > 0)
 );
 
 CREATE TABLE rbac_trial.memberships (
@@ -838,6 +841,7 @@ REVOKE ALL ON SCHEMA rbac_trial FROM PUBLIC;
 GRANT USAGE ON SCHEMA rbac_trial TO hudoorak_app;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA rbac_trial TO hudoorak_app;
+GRANT UPDATE (lock_version) ON rbac_trial.users TO hudoorak_app;
 GRANT INSERT,UPDATE ON rbac_trial.role_assignments TO hudoorak_app;
 GRANT INSERT ON rbac_trial.role_assignment_events TO hudoorak_app;
 GRANT UPDATE (membership_state,last_changed_by_user_id,last_reason_code,updated_at)
