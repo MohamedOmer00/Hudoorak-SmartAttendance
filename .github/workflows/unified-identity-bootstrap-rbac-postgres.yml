@@ -139,7 +139,7 @@ jobs:
             --env POOL_MODE=transaction \
             --env DEFAULT_POOL_SIZE=1 \
             --env MAX_CLIENT_CONN=20 \
-            edoburu/pgbouncer:1.24.1-p1
+            edoburu/pgbouncer:v1.26.1-p1
 
           ready=0
           for attempt in $(seq 1 30); do
