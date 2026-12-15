@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / RG-05 / RG-07 |
 | Version | 0.1 |
-| Status | ENGINEERING DESIGN PROPOSAL — READY FOR OWNER / SECURITY / INSTITUTIONAL REVIEW; NOT APPROVED FOR DDL OR RUNTIME |
+| Status | LOGICAL IDENTITY BOUNDARY ACCEPTED AS DESIGN BASELINE; PHYSICAL SCHEMA AND SECURITY POLICY REMAIN PROPOSALS; NOT APPROVED FOR DDL OR RUNTIME |
 | Parent | PR #14 — Membership Resolver & FastAPI request-context boundary |
 | Branch | `feature/hudoorak-user-session-membership-schema-design` |
 | Database target | PostgreSQL 18.x pilot |
@@ -14,7 +14,9 @@
 
 ## 1. Executive recommendation
 
-Adopt the following as the proposed persistence boundary for the identity foundation:
+**Owner decision (2026-12-15): accept the logical User / Session / Membership boundary and the security invariants below as Hudoorak's design baseline.** This acceptance is deliberately limited to logical responsibilities and trust boundaries. It does not approve physical DDL, SQLAlchemy persistence adapters, runtime activation, cookie/session configuration, platform permissions or unresolved Membership lifecycle rules.
+
+Adopt the following as the logical persistence boundary for the identity foundation:
 
 1. **User is global.** One Hudoorak account exists independently of any institution, Student record, Employee record, or Membership.
 2. **Membership is scoped access relationship, not a role.** It belongs to exactly one User and one Organization, and is either Organization-scoped or exactly one Branch-scoped.
@@ -25,7 +27,7 @@ Adopt the following as the proposed persistence boundary for the identity founda
 7. **New identity-owned primary keys use native PostgreSQL UUIDv4.** Existing Organization, Branch and Student integer primary keys remain unchanged.
 8. **No effective RBAC model is frozen here.** Membership existence alone grants no permissions; AUTH-OPEN-12 remains open.
 
-This is a design baseline proposal, not a production schema approval. The data shape below is sufficiently specific for review and later ORM/DDL work, but no persistence implementation may begin until the required owner, Security and institutional decisions are recorded.
+This is an accepted logical design baseline, not a physical schema or production security-policy approval. The proposed columns, PostgreSQL types, indexes and constraints below remain engineering proposals for Gate B review. No persistence implementation may begin until the required Security, Database and institutional decisions are recorded.
 
 ## 2. Existing project decisions preserved
 
@@ -558,26 +560,27 @@ These 46 cases are design obligations only. They have not been executed and do n
 |---|---|---|
 | Global User separate from Student/Employee/Membership | Accepted product direction | Preserve |
 | UUIDv4 for new identity IDs | Previously owner-approved direction | Preserve; public references for legacy rows remain AUTH-OPEN-13 |
-| User / Session / Membership table structure in this document | New engineering proposal | Project owner and backend/database review |
+| Logical User / Session / Membership responsibilities and relationships | ACCEPTED DESIGN BASELINE by owner on 2026-12-15 | Preserve; do not reinterpret as DDL approval |
+| Proposed physical columns, PostgreSQL types, indexes and constraints | Engineering proposal only | Backend/Database review at Gate B |
 | Organization/Branch membership coexistence and multiple-branch uniqueness | Open in HUD-BE-04.16 | Institution operations + Product decision |
-| Membership state transitions, suspension/ending/reactivation and removal authority | Open | Institution + Product decision; IF-MEM-002 remains unapproved |
-| Session idle/absolute profile and 60-minute secret renewal | AUTH-OPEN-01 open | Security + Product owner acceptance and pilot usability review |
+| Membership state transitions, suspension/ending/reactivation and removal authority | OPEN — explicitly excluded from logical-baseline acceptance | Institution + Product decision; IF-MEM-002 remains unapproved |
+| Session idle/absolute profile and 60-minute secret renewal | AUTH-OPEN-01 OPEN — explicitly excluded from logical-baseline acceptance | Security + Product owner acceptance and pilot usability review |
 | Immediate revocation and maximum stale-access window | AUTH-OPEN-01 open | Security decision plus concurrency/integration evidence |
-| Cookie name, flags, CSRF bootstrap, Origin and proxy trust | AUTH-OPEN-14 open | Security + Deployment approval |
+| Cookie name, flags, CSRF bootstrap, Origin and proxy trust | AUTH-OPEN-14 OPEN — explicitly excluded from logical-baseline acceptance | Security + Deployment approval |
 | Pre-tenant bootstrap access path and least-privilege proof | Newly identified critical blocker | Security + Database review; direct hudoorak_app PostgreSQL tests |
 | MFA/session assurance fields and step-up rules | AUTH-OPEN-02/03 open | Security decision; no NIST AAL is claimed |
 | Password hash parameters and credential storage | AUTH-OPEN-06 open | Security benchmark on target pilot host |
 | Contact normalization and uniqueness | AUTH-OPEN-07 open | Product/Security/Privacy acceptance |
-| Role, permission, Platform grant and delegation schema | AUTH-OPEN-12 open | Security/Product/Institution approval; no effective RBAC |
+| Role, permission, Platform grant and delegation schema | AUTH-OPEN-12 OPEN — Platform authorization explicitly excluded from logical-baseline acceptance | Security/Product/Institution approval; no effective RBAC |
 | Global audit scope/reads and security event retention | AUD-ERD-01 / AUD-ERD-02 review open | Security/Audit and Legal/Privacy approval |
 | Legacy Organization/Branch public references | AUTH-OPEN-13 partially open | Preserve integer PKs; approve additive mapping before exposure |
 | Browser cross-tab and lost-cookie response behavior during rotation | Open design detail | Browser integration tests and Security review |
 
 ## 12. Implementation gates and explicit non-actions
 
-**Gate A — design approval:** approve the table responsibilities, relationships, scope invariants, Session lifecycle semantics and remaining authority owners.
+**Gate A — logical baseline:** CLOSED for the User / Session / Membership responsibilities, relationships and security invariants accepted by the owner on 2026-12-15. The physical schema, session lifetime, cookie/CSRF policy, Platform grants and Membership lifecycle decisions remain open and are not covered by this closure.
 
-**Gate B — physical schema and bootstrap security review:** review all keys, constraints, indexes, deletion behavior, legacy integer FKs, pre-tenant bootstrap privilege boundary, migration order and downgrade/forward-recovery approach on a disposable PostgreSQL 18 database.
+**Gate B — physical schema and bootstrap security review:** OPEN. Review all keys, constraints, indexes, deletion behavior, legacy integer FKs, pre-tenant bootstrap privilege boundary, migration order and downgrade/forward-recovery approach on a disposable PostgreSQL 18 database. Resolve relevant authority decisions first.
 
 **Gate C — ORM and adapter implementation:** only after Gate A/B and relevant AUTH-OPEN decisions, implement SQLAlchemy models and repositories. Use the same active UnitOfWork for Session authentication, Membership revalidation, subject construction and tenant-context binding.
 
@@ -602,7 +605,9 @@ This PR increment performs none of Gates B–E. It adds no ORM code, database ob
 
 ## 14. Review conclusion
 
-**RECOMMEND APPROVAL OF THE LOGICAL USER / SESSION / MEMBERSHIP BOUNDARY AND THE SECURITY INVARIANTS IN THIS DOCUMENT, SUBJECT TO THE EXPLICIT AUTHORITY DECISIONS ABOVE.**
+**LOGICAL USER / SESSION / MEMBERSHIP BOUNDARY AND SECURITY INVARIANTS: ACCEPTED AS DESIGN BASELINE BY PROJECT OWNER ON 2026-12-15.**
+
+**PHYSICAL SCHEMA, SESSION POLICY, COOKIE/CSRF POLICY, PLATFORM AUTHORIZATION AND MEMBERSHIP LIFECYCLE: NOT APPROVED; THEIR AUTH-OPEN / INSTITUTIONAL GATES REMAIN OPEN.**
 
 The design is internally consistent with the approved Modular Monolith, the existing test-only domain/port contracts, the SQLAlchemy UnitOfWork boundary and the legacy Organization/Branch/Student schema.
 
