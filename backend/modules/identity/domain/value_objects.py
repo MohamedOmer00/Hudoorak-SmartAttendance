@@ -41,6 +41,12 @@ class ResourceScope:
 
     def __post_init__(self) -> None:
         kind = self.kind
+        if kind is not None and not isinstance(kind, ScopeKind):
+            try:
+                kind = ScopeKind(kind)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Resource scope kind is not recognized.") from exc
+            object.__setattr__(self, "kind", kind)
         if kind is None:
             if self.organization_id is None:
                 raise ValueError("PLATFORM scope must be explicit via ResourceScope.platform().")
