@@ -67,6 +67,11 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
             "test_revocation_pair_is_enforced_and_revoked_session_fails_closed",
             "test_user_membership_and_session_locks_are_held_until_request_commit",
             "test_membership_suspension_invalidates_future_bootstrap",
+            "test_savepoint_rollback_removes_capability_and_restores_transaction_local_guc",
+            "test_transaction_rollback_and_cross_backend_capability_replay_are_denied",
+            "test_user_credential_version_change_invalidates_existing_session",
+            "test_bootstrap_security_definer_owner_search_path_and_execute_grants",
+            "test_roleassignment_insert_and_event_are_rolled_back_with_request_transaction",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, tests)
