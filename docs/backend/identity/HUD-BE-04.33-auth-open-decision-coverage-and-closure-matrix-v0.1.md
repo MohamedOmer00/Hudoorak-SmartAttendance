@@ -150,3 +150,54 @@ The proposal status above is supplemented by the independent implementation work
 - PR #7 remains Draft, open and unmerged. Its current RLS policy limits the application role to BRANCH-scope audit/hold rows; it is explicitly **not full organization/branch tenant isolation**.
 
 These results are supplemental implementation and integration evidence, not blanket closure of the 397 proposal-local obligations. The four scoped audit/retention tests and five role tests have not yet been formally mapped one-to-one to AUD-T/HOLD-T/ERD-T identifiers in this matrix; therefore no proposal-local ID is credited as passed here. Likewise, these tests do not close Security/Audit or Legal/Privacy/Security review, do not execute the legacy Student/Branch preflight, and do not approve the physical identity ERD. **RG-04 and all AUTH-OPEN decisions therefore retain their existing blocked/open status unless separately closed through the formal rules in Section 5.**
+
+
+## 12. Exact PR #7 test-evidence mapping — 2026-12-14
+
+This section maps the actual test functions in PR #7 to the proposal-local obligations they exercise. **Mapping is not automatic test-ID credit:** an ID is marked PASS only when the executed test proves the complete assertion in the proposal. Partial overlap is recorded as PARTIAL and does not reduce the outstanding test count.
+
+### 12.1 Scoped audit and retention PostgreSQL tests
+
+Source: `tests/test_scoped_audit_retention_postgres.py` on PR #7 head `ef64488a63015d20892bd6670f8b746ba59ea70a`.
+
+| Executed test | Actual assertion | Related proposal IDs | Coverage decision |
+|---|---|---|---|
+| `test_audit_accepts_platform_organization_and_branch_scopes` | Inserts and reads one PLATFORM, one ORGANIZATION and one BRANCH AuditEvent with the expected null/non-null scope fields | AUD-T02, AUD-T03, AUD-T04 | PARTIAL: positive shape coverage only. Does not prove AUD-T01 backfill/count preservation, AUD-T04 same-Organization FK rejection, or AUD-T18 historical ID preservation. |
+| `test_audit_rejects_inconsistent_scope_columns` | Attempts PLATFORM scope with non-null organization_id and expects database IntegrityError | AUD-T02 | PARTIAL: one invalid PLATFORM shape only; does not cover all invalid scope combinations. |
+| `test_legal_hold_supports_three_scopes_and_separate_uniqueness` | Inserts all three hold scopes for the same record ID; then rejects duplicate active holds in each scope | HOLD-T02, HOLD-T03, HOLD-T04, HOLD-T05 | PARTIAL: proves allowed scope shapes and per-scope uniqueness. Does not prove trusted target loading/scope matching, actor authority, audit atomicity, release, or migration backfill. |
+| `test_non_audit_records_cannot_be_held_above_branch_scope` | Rejects GATE_EVENT at ORGANIZATION scope and GATE_CORRECTION at PLATFORM scope | HOLD-T02, HOLD-T03 | PARTIAL: exercises the non-branch AUDIT_EVENT-only constraint for two invalid examples; does not test every record type or target-scope matching. |
+
+### 12.2 Runtime database privilege PostgreSQL tests
+
+Source: `tests/test_runtime_database_privileges_postgres.py` on PR #7 head `ef64488a63015d20892bd6670f8b746ba59ea70a`.
+
+| Executed test | Actual assertion | Related proposal IDs | Coverage decision |
+|---|---|---|---|
+| `test_app_has_only_the_implemented_read_and_insert_surface` | Checks app SELECT/INSERT allowlists, no DELETE on the listed surface, and no table access to biometric or Alembic tables | AUD-T14 (indirect protection only) | PARTIAL / supplementary DB privilege evidence. It does not inspect audit metadata payloads or prove redaction. No AUD-T14 credit. |
+| `test_column_grants_keep_audit_and_hold_scope_immutable` | Confirms application role cannot insert/update scope_type or change hold tenant columns, while permitted columns remain writable | AUD-T13, HOLD-T06, HOLD-T07 | PARTIAL: prevents selecting scope/tenant columns through the tested SQL grants. Does not prove HTTP request spoofing rejection, trusted principal derivation or actual role-authority checks. No proposal ID credited. |
+| `test_rls_is_enabled_for_branch_only_audit_and_holds` | Confirms PostgreSQL RLS is enabled on both tables | AUD-T10, AUD-T11, AUD-T12 | PARTIAL: RLS-enabled flag only; does not prove effective row filtering for institution, branch or platform principals. No proposal ID credited. |
+| `test_worker_readonly_runtime_and_migrator_have_no_table_grants` | Confirms no table grants on the protected tables for the listed non-app roles and no audit-schema USAGE for worker/readonly | Supporting least-privilege control | Supplementary evidence; no direct AUD/HOLD proposal ID fully satisfied. |
+| `test_app_insert_defaults_scope_and_cannot_choose_platform_scope` | Inserts PLATFORM/ORGANIZATION rows as privileged fixture setup, switches to `hudoorak_app`, verifies those rows are invisible, verifies default BRANCH writes, and rejects explicit PLATFORM inserts | AUD-T10, AUD-T12, AUD-T13, HOLD-T06, HOLD-T07 | PARTIAL: proves the current app-role boundary for PLATFORM/ORGANIZATION visibility and inability to choose PLATFORM through tested column grants/RLS. It does not prove per-Organization/per-Branch isolation, nor actual platform-authorizer behavior. No proposal ID credited. |
+
+### 12.3 CI and owner-run execution evidence
+
+- PR #7 Backend Attendance Tests run #125 completed successfully on the exact PR head. The job performed restricted migration-role provisioning, migration execution, ORM/PostgreSQL metadata parity, and the full unit/PostgreSQL integration suite; the job log reports 95 tests passed.
+- The four scoped audit/retention tests and five runtime-role tests above are part of that CI suite.
+- The project owner separately ran the five runtime-role tests against `hudoorak_migration_test`; 5/5 passed.
+- The owner performed a read-only inspection of RLS policies, schema/table privileges and column grants on that disposable database; the transaction was rolled back.
+- The migration downgrade/upgrade round-trip and `alembic check` evidence applies to the tested scope-aware audit/retention revision. Do not infer a local downgrade/upgrade test of the later runtime-privilege revision from that result.
+
+### 12.4 What remains unproven
+
+The following remain unexecuted or unproven and must not be described as passed:
+
+- AUD-T01, AUD-T05..AUD-T09, AUD-T14..AUD-T18 in their full proposal meaning.
+- HOLD-T01, HOLD-T06..HOLD-T18 in their full proposal meaning.
+- All ERD-T, IMP-T, MEM-SCOPE and EMP-T obligations.
+- Effective row-level isolation between two Organizations and between two Branches, including a real server-established tenant context.
+- Identity create/contact state and audit atomicity; audit failure rollback for identity operations.
+- Actual institution/platform audit-read authorizers and hold placement/release authorities.
+- Legal hold target lookup with trusted scope derivation and race protection.
+- The full read-only Student/Organization/Branch legacy integrity preflight and full security catalog preflight scripts.
+
+**Updated evidence verdict:** PR #7 provides real schema, migration, least-privilege and bounded RLS integration evidence. It does not pass RG-04, does not close AUD-ERD-01/02 authority reviews, and does not establish full tenant isolation. The 397 proposal-local obligations remain 397 specified; this section maps partial overlaps but credits zero proposal-local IDs as fully passed.
