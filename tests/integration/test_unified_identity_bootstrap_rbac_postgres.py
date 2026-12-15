@@ -1863,12 +1863,16 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 """),{"old_digest":old})
 
     def test_revocation_pair_is_enforced_and_revoked_session_fails_closed(self) -> None:
-        with self.admin_engine.begin() as connection:
-            with self.assertRaises(IntegrityError):
-                connection.execute(text("""
-                    UPDATE identity.sessions SET revoked_at=clock_timestamp()
-                    WHERE session_id='60000000-0000-0000-0000-000000000201'
-                """))
+        with self.admin_engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                with self.assertRaises(IntegrityError):
+                    connection.execute(text("""
+                        UPDATE identity.sessions SET revoked_at=clock_timestamp()
+                        WHERE session_id='60000000-0000-0000-0000-000000000201'
+                    """))
+            finally:
+                transaction.rollback()
         with self.admin_engine.begin() as connection:
             connection.execute(text("""
                 UPDATE identity.sessions
