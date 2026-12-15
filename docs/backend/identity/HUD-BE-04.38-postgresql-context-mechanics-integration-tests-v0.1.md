@@ -78,3 +78,28 @@ The dedicated workflow passed on PostgreSQL 18.7 using a direct, non-privileged 
 - the arbitrary custom-GUC test passed as a documented residual-risk demonstration, not as tenant isolation.
 
 The corresponding workflow is Tenant Context PostgreSQL Mechanics. This proves the tested PostgreSQL 18.7/SQLAlchemy mechanics in CI only. The local Windows run remains pending. It does not prove a Hudoorak application UnitOfWork, Membership resolver, API authorization or RLS isolation.
+
+
+## 8. Local Windows verification
+
+On 2026-12-15, the project owner ran the exact suite locally on Windows 11 / Python 3.13.17 against the existing local PostgreSQL 18.7 database `hudoorak_migration_test`, using a direct `hudoorak_app` login. The password was supplied through a hidden PowerShell SecureString prompt and the environment URL was cleared in a `finally` block.
+
+Result:
+- 6 tests run;
+- 6 passed;
+- 0 failures;
+- 0 errors;
+- 0 skipped;
+- elapsed time 0.587 seconds.
+
+The six test names were:
+- `test_direct_app_login_can_set_arbitrary_custom_guc`;
+- `test_login_is_direct_hudoorak_app_and_not_privileged`;
+- `test_rollback_clears_transaction_local_context`;
+- `test_savepoint_rollback_restores_outer_transaction_context`;
+- `test_transaction_local_context_is_visible_then_cleared_after_commit_on_same_backend`;
+- `test_two_pooled_connections_do_not_share_transaction_local_context`.
+
+The custom-GUC case is a passing threat-demonstration test: it confirms that a shared app credential can set arbitrary custom settings. It is not evidence of secure tenant-context provenance or tenant isolation.
+
+This local result, together with CI push run #5/#7 and pull-request run #6/#8, closes verification of the PostgreSQL transaction-context mechanics test slice. It does not close application UnitOfWork, Membership bootstrap, API authorization, RLS or full tenant-isolation work.
