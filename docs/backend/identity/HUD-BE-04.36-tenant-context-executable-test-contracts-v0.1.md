@@ -134,3 +134,13 @@ Before implementing an identity/tenant adapter:
 9. Do not wire production routes or change RLS/GRANT until the required PostgreSQL, concurrency, pool-reuse and direct-app-login cases are implemented and green.
 
 **Current conclusion: test contract baseline prepared; functional tenant isolation remains unproven. RG-04 and RG-07 remain BLOCKED.**
+
+
+## 9. Catalog validator CI evidence — 2026-12-15
+
+Identity Contract and Foundation workflow run #42 completed successfully on the commit containing the catalog and validator:
+- 38 existing identity foundation tests passed;
+- all 8 new catalog integrity tests passed;
+- OpenAPI project invariant checks and OpenAPI 3.1 validation passed.
+
+Only the catalog definition and its structural integrity were executed. The 44 functional tenant-context contracts remain `SPECIFIED_NOT_EXECUTED`; the PostgreSQL, API, concurrency, GUC-threat and frontend behavior has not been validated by this run.
