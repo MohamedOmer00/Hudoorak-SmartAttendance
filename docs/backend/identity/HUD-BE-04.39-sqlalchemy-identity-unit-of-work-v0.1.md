@@ -89,3 +89,8 @@ All workflow steps passed:
 The nine UnitOfWork tests passed without skips or failures. They exercised selected-Membership revalidation, same backend connection for Session and context binding, explicit scope mapping, immutable one-time binding, commit/rollback cleanup on pooled connection reuse, explicit rollback, and concurrent tenant contexts.
 
 This is CI verification only. The project owner's local Windows run against `hudoorak_migration_test` remains required before this increment can be closed.
+
+
+## 8. Final PR verification
+
+Tenant Context PostgreSQL Mechanics pull-request run #22 passed on PostgreSQL 18.7. It passed compilation, 50 identity foundation and architecture tests, 8 catalog integrity tests, 6 low-level context tests, and all 9 SQLAlchemy UnitOfWork integration tests. Identity Contract and Foundation push run #84 passed after scoping its discovery to tests/identity. An earlier run #83 had failed because broad unit discovery imported the PostgreSQL integration module without SQLAlchemy installed; the test-selection pattern was corrected and run #84 passed. Local Windows verification of this new adapter suite remains pending.
