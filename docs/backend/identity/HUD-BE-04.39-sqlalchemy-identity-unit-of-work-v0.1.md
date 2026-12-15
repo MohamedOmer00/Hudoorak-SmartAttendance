@@ -94,3 +94,6 @@ This is CI verification only. The project owner's local Windows run against `hud
 ## 8. Final PR verification
 
 Tenant Context PostgreSQL Mechanics pull-request run #22 passed on PostgreSQL 18.7. It passed compilation, 50 identity foundation and architecture tests, 8 catalog integrity tests, 6 low-level context tests, and all 9 SQLAlchemy UnitOfWork integration tests. Identity Contract and Foundation push run #84 passed after scoping its discovery to tests/identity. An earlier run #83 had failed because broad unit discovery imported the PostgreSQL integration module without SQLAlchemy installed; the test-selection pattern was corrected and run #84 passed. Local Windows verification of this new adapter suite remains pending.
+
+
+Final documentation-inclusive verification on branch head 5e931d503f48c96e0b3994f93d42ef9bd46db959 also passed: Tenant Context PostgreSQL Mechanics push run #24 completed successfully with 50 identity/architecture tests, 8 catalog tests, 6 context mechanics tests and 9 UnitOfWork integration tests; Identity Contract and Foundation push run #85 completed successfully. The matching PR workflow run #22 had already passed on the same implementation before this documentation-only commit.
