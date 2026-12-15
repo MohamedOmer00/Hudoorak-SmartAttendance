@@ -658,11 +658,24 @@ BEGIN
         RETURN;
     END IF;
 
-    SELECT count(*),count(DISTINCT policy_version_id),min(policy_version_id)
-    INTO v_active_count,v_policy_count,v_policy_version_id
+    SELECT count(*),count(DISTINCT policy_version_id)
+    INTO v_active_count,v_policy_count
     FROM rbac_trial.role_assignments
     WHERE membership_id = p_membership_id
       AND assignment_state = 'active';
+
+    -- PostgreSQL has no min(uuid) aggregate. With exactly one distinct policy
+    -- version, fetch that UUID directly after counting the distinct versions.
+    IF v_policy_count = 1 THEN
+        SELECT policy_version_id
+        INTO v_policy_version_id
+        FROM rbac_trial.role_assignments
+        WHERE membership_id = p_membership_id
+          AND assignment_state = 'active'
+        LIMIT 1;
+    ELSE
+        v_policy_version_id := NULL;
+    END IF;
 
     IF v_active_count = 0 THEN
         RETURN;
