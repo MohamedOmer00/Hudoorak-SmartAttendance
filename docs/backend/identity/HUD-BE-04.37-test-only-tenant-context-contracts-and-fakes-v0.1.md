@@ -83,3 +83,9 @@ The following are not closed:
 - API schema/IF/REQ mapping and CSRF/idempotency details.
 
 No PostgreSQL, API or runtime authorization change is authorized by this document. RG-04 and RG-07 remain BLOCKED.
+
+
+
+### 2.1 Session-selected Membership binding
+
+A final consistency pass tightened `SessionPrincipal` to carry the server-resolved `active_membership_id` and `context_version`. `AuthorizationSubject` now rejects a Membership that is not exactly the Membership selected by that Session, in addition to checking User ownership and active status. This prevents a caller from assembling a valid User + Session + different Membership tuple in the contract layer. Two additional tests cover selected-membership mismatch and negative context versions.
