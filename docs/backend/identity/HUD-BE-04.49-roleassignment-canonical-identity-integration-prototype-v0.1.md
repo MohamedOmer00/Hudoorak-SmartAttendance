@@ -109,7 +109,7 @@ This work does not:
 - obtain Security, Database, Institution Operations, Legal or Privacy approval for role combinations or identity administration;
 - activate the Doctor+Supervisor combination or populate production approved role sets.
 
-The prototype includes test-only attribution columns on Membership for the older lifecycle-cascade test. Those columns are not adopted as production identity fields; production audit events must use the separately reviewed audit model.
+The integration fixture does not add actor/reason columns to canonical Membership. Its Membership lifecycle command records a synthetic append-only event in a separate protected `private_identity.membership_lifecycle_events` schema and changes RoleAssignment states in the same transaction. That journal is only a test harness for atomicity and attribution; it does not replace or approve the shared production audit ledger.
 
 The synthetic RoleAssignment tests may create rows with `assignment_state='active'` to verify the database state-machine constraints. This has no relationship to a live permission grant: no runtime PermissionResolver, route authorization or production role assignment is activated.
 
@@ -122,8 +122,8 @@ The synthetic RoleAssignment tests may create rows with `assignment_state='activ
 | Bind RoleAssignment composite User/Membership FK to `identity.memberships` | IMPLEMENTED IN DISPOSABLE FIXTURE |
 | Bind Membership Organization/Branch to tenant tables | IMPLEMENTED IN DISPOSABLE FIXTURE |
 | Bind Session selected Membership to the same User/Membership key | IMPLEMENTED IN DISPOSABLE FIXTURE |
-| App direct identity-table access | DENIED IN TEST ROLE; validated by passing integration tests |
-| RoleAssignment conformance tests against linked identity parents | PASSED — run 49590176132/job 152705140393; 32 integration + 10 static checks on disposable PostgreSQL 18.7 |
+| App direct identity-table access | DENIED IN TEST ROLE; amended fixture CI pending |
+| RoleAssignment conformance tests against linked identity parents | PREVIOUS BASELINE PASSED (32 + 10); amended 33-test fixture pending CI |
 | Formal identity physical-schema approval | OPEN |
 | Security/Database approval of function boundary, grants and lock protocol | OPEN |
 | Full PTB and identity race matrix | OPEN |
