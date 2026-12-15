@@ -20,6 +20,7 @@ on:
       - main
       - feature/hudoorak-gate-attendance-core
       - 'feature/hudoorak-identity-*'
+      - feature/hudoorak-tenant-context-contract
     paths:
       - "docs/backend/identity/**/*.yaml"
       - "docs/backend/identity/**/*.md"
