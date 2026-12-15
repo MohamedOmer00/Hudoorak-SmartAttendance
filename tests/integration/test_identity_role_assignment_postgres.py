@@ -1601,5 +1601,103 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             connection.rollback()
 
 
+
+    def test_membership_relationship_identity_is_immutable_even_for_privileged_sql(self) -> None:
+        candidate_user = new_id()
+        alternative_branch = uuid.uuid4().int % 10000000 + 50000000
+        with self.admin_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO identity.users(user_id,account_state) "
+                    "VALUES (:user_id,'active')"
+                ),
+                {"user_id": candidate_user},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO tenant.branches (id,organization_id,status) "
+                    "VALUES (:branch_id,1002,'active')"
+                ),
+                {"branch_id": alternative_branch},
+            )
+
+        attempts = (
+            (
+                "UPDATE identity.memberships SET membership_id=:new_id WHERE membership_id=:id",
+                {"new_id": new_id(), "id": self.membership_id},
+            ),
+            (
+                "UPDATE identity.memberships SET user_id=:new_user WHERE membership_id=:id",
+                {"new_user": candidate_user, "id": self.membership_id},
+            ),
+            (
+                "UPDATE identity.memberships SET organization_id=1002, branch_id=:branch_id "
+                "WHERE membership_id=:id",
+                {"branch_id": alternative_branch, "id": self.membership_id},
+            ),
+            (
+                "UPDATE identity.memberships SET scope_type='organization', branch_id=NULL "
+                "WHERE membership_id=:id",
+                {"id": self.membership_id},
+            ),
+            (
+                "UPDATE identity.memberships SET branch_id=:branch_id WHERE membership_id=:id",
+                {"branch_id": alternative_branch, "id": self.membership_id},
+            ),
+        )
+        for statement, params in attempts:
+            with self.subTest(statement=statement):
+                with self.assertRaises(DBAPIError):
+                    with self.admin_engine.begin() as connection:
+                        connection.execute(text(statement), params)
+
+    def test_none_and_platform_session_shapes_are_valid_only_with_null_membership(self) -> None:
+        sessions = (
+            ("none", bytes.fromhex("91" * 32), bytes.fromhex("92" * 32)),
+            ("platform", bytes.fromhex("93" * 32), bytes.fromhex("94" * 32)),
+        )
+        with self.admin_engine.begin() as connection:
+            for context_kind, secret_digest, csrf_digest in sessions:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO identity.sessions
+                            (session_id,user_id,session_secret_digest,csrf_token_digest,
+                             credential_version,selected_context_kind,selected_membership_id,
+                             context_version,session_policy_version,idle_expires_at,absolute_expires_at)
+                        VALUES
+                            (:session_id,:user_id,:secret_digest,:csrf_digest,1,:context_kind,NULL,
+                             0,'TEST_POLICY',CURRENT_TIMESTAMP + INTERVAL '1 hour',
+                             CURRENT_TIMESTAMP + INTERVAL '8 hours')
+                        """
+                    ),
+                    {
+                        "session_id": new_id(),
+                        "user_id": self.user_id,
+                        "secret_digest": secret_digest,
+                        "csrf_digest": csrf_digest,
+                        "context_kind": context_kind,
+                    },
+                )
+
+            stored = connection.execute(
+                text(
+                    """
+                    SELECT selected_context_kind, selected_membership_id
+                    FROM identity.sessions
+                    WHERE session_secret_digest IN (:none_digest, :platform_digest)
+                    ORDER BY selected_context_kind
+                    """
+                ),
+                {
+                    "none_digest": sessions[0][1],
+                    "platform_digest": sessions[1][1],
+                },
+            ).all()
+            self.assertEqual(
+                [(row[0], row[1]) for row in stored],
+                [("none", None), ("platform", None)],
+            )
+
 if __name__ == "__main__":
     unittest.main()
