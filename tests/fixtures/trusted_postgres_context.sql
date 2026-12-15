@@ -54,8 +54,9 @@ ALTER TABLE identity.memberships OWNER TO hudoorak_identity_owner;
 CREATE TABLE identity.sessions (
     session_id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
-    selected_context_kind TEXT NOT NULL CHECK (selected_context_kind = 'tenant_membership'),
-    selected_membership_id UUID NOT NULL,
+    selected_context_kind TEXT NOT NULL
+        CHECK (selected_context_kind IN ('none', 'tenant_membership', 'platform')),
+    selected_membership_id UUID NULL,
     session_secret_digest BYTEA NOT NULL UNIQUE CHECK (octet_length(session_secret_digest) = 32),
     session_state TEXT NOT NULL CHECK (session_state IN ('active', 'revoked')),
     credential_version BIGINT NOT NULL CHECK (credential_version > 0),
@@ -66,6 +67,10 @@ CREATE TABLE identity.sessions (
     CHECK (idle_expires_at <= absolute_expires_at),
     CHECK ((session_state = 'active' AND revoked_at IS NULL)
         OR (session_state = 'revoked' AND revoked_at IS NOT NULL)),
+    CHECK (
+        (selected_context_kind = 'tenant_membership' AND selected_membership_id IS NOT NULL)
+        OR (selected_context_kind IN ('none', 'platform') AND selected_membership_id IS NULL)
+    ),
     FOREIGN KEY (user_id, selected_membership_id)
         REFERENCES identity.memberships(user_id, membership_id)
         ON DELETE RESTRICT
@@ -204,6 +209,19 @@ BEGIN
     IF NOT FOUND THEN
         RETURN;
     END IF;
+
+    -- Cooperative transaction locks establish the same User -> Membership -> Session
+    -- order required of context-switch, suspension and revocation services. The
+    -- final state reads below occur only after these locks have been acquired.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
+    );
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
+    );
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
+    );
 
     SELECT u.credential_version
       INTO v_user_credential_version
@@ -412,6 +430,21 @@ VALUES
      '00000000-0000-4000-8000-000000000001', 'tenant_membership',
      '00000000-0000-4000-8000-000000000104', pg_catalog.decode(repeat('18', 32), 'hex'),
      'active', 1, 14, pg_catalog.clock_timestamp() + INTERVAL '1 hour',
+     pg_catalog.clock_timestamp() + INTERVAL '8 hours', NULL),
+    ('00000000-0000-4000-8000-000000000209',
+     '00000000-0000-4000-8000-000000000001', 'tenant_membership',
+     '00000000-0000-4000-8000-000000000101', pg_catalog.decode(repeat('2b', 32), 'hex'),
+     'active', 1, 15, pg_catalog.clock_timestamp() - INTERVAL '2 hours',
+     pg_catalog.clock_timestamp() - INTERVAL '1 hour', NULL),
+    ('00000000-0000-4000-8000-000000000210',
+     '00000000-0000-4000-8000-000000000001', 'none',
+     NULL, pg_catalog.decode(repeat('2c', 32), 'hex'),
+     'active', 1, 16, pg_catalog.clock_timestamp() + INTERVAL '1 hour',
+     pg_catalog.clock_timestamp() + INTERVAL '8 hours', NULL),
+    ('00000000-0000-4000-8000-000000000211',
+     '00000000-0000-4000-8000-000000000001', 'platform',
+     NULL, pg_catalog.decode(repeat('2d', 32), 'hex'),
+     'active', 1, 17, pg_catalog.clock_timestamp() + INTERVAL '1 hour',
      pg_catalog.clock_timestamp() + INTERVAL '8 hours', NULL);
 
 INSERT INTO app_data.attendance_records
