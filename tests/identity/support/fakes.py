@@ -40,6 +40,7 @@ from backend.modules.identity.domain.value_objects import (
     RegistrationDecision,
     RegistrationSubmission,
     ResourceScope,
+    SessionCredential,
     SessionDescriptor,
     SessionPrincipal,
     SessionSummary,
@@ -346,6 +347,10 @@ class FakeSessionStore:
         if record is None or not record["active"]:
             return None
         return record["descriptor"]  # type: ignore[return-value]
+
+    def authenticate(self, credential: SessionCredential) -> SessionDescriptor | None:
+        """Test-only lookup; production credentials require a verifier-backed adapter."""
+        return self.get_current(credential.value)
 
     def compare_and_set_membership_context(
         self,
