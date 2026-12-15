@@ -44,7 +44,11 @@ CREATE TABLE rbac_trial.role_templates (
     template_state TEXT NOT NULL CHECK (template_state IN ('draft','published','retired')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     published_at TIMESTAMPTZ NULL,
-    CONSTRAINT uq_trial_role_template_version UNIQUE (role_key,template_version)
+    CONSTRAINT uq_trial_role_template_version UNIQUE (role_key,template_version),
+    CONSTRAINT ck_trial_template_publication CHECK (
+        (template_state = 'draft' AND published_at IS NULL)
+        OR (template_state IN ('published','retired') AND published_at IS NOT NULL)
+    )
 );
 
 CREATE TABLE rbac_trial.role_template_scope_compatibility (
@@ -58,6 +62,61 @@ CREATE TABLE rbac_trial.role_template_permissions (
     permission_id TEXT NOT NULL REFERENCES rbac_trial.permissions(permission_id) ON DELETE RESTRICT,
     PRIMARY KEY (role_template_id,permission_id)
 );
+
+
+CREATE OR REPLACE FUNCTION rbac_trial.reject_published_role_template_mapping_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+DECLARE
+    v_role_template_id UUID;
+    v_permission_id TEXT;
+    v_template_state TEXT;
+    v_permission_state TEXT;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_role_template_id := OLD.role_template_id;
+        IF TG_TABLE_NAME = 'role_template_permissions' THEN
+            v_permission_id := OLD.permission_id;
+        END IF;
+    ELSE
+        v_role_template_id := NEW.role_template_id;
+        IF TG_TABLE_NAME = 'role_template_permissions' THEN
+            v_permission_id := NEW.permission_id;
+        END IF;
+    END IF;
+
+    SELECT template_state INTO v_template_state
+    FROM rbac_trial.role_templates
+    WHERE role_template_id = v_role_template_id;
+
+    IF v_template_state IN ('published','retired') THEN
+        RAISE EXCEPTION 'published RoleTemplate mappings are immutable'
+            USING ERRCODE = '55000';
+    END IF;
+
+    IF v_permission_id IS NOT NULL THEN
+        SELECT permission_state INTO v_permission_state
+        FROM rbac_trial.permissions
+        WHERE permission_id = v_permission_id;
+        IF v_permission_state IN ('published','retired') THEN
+            RAISE EXCEPTION 'published permission mappings are immutable'
+                USING ERRCODE = '55000';
+        END IF;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER trg_trial_role_template_permissions_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON rbac_trial.role_template_permissions
+FOR EACH ROW EXECUTE FUNCTION rbac_trial.reject_published_role_template_mapping_change();
+
+CREATE TRIGGER trg_trial_role_template_scopes_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON rbac_trial.role_template_scope_compatibility
+FOR EACH ROW EXECUTE FUNCTION rbac_trial.reject_published_role_template_mapping_change();
 
 CREATE TABLE rbac_trial.role_policy_versions (
     policy_version_id UUID PRIMARY KEY,
@@ -109,10 +168,11 @@ CREATE TABLE rbac_trial.role_combination_approvals (
 );
 
 CREATE TABLE rbac_trial.role_incompatibilities (
+    policy_version_id UUID NOT NULL REFERENCES rbac_trial.role_policy_versions(policy_version_id) ON DELETE RESTRICT,
     role_template_a_id UUID NOT NULL REFERENCES rbac_trial.role_templates(role_template_id) ON DELETE RESTRICT,
     role_template_b_id UUID NOT NULL REFERENCES rbac_trial.role_templates(role_template_id) ON DELETE RESTRICT,
     reason_code TEXT NOT NULL,
-    PRIMARY KEY (role_template_a_id,role_template_b_id),
+    PRIMARY KEY (policy_version_id,role_template_a_id,role_template_b_id),
     CONSTRAINT ck_trial_incompatibility_order CHECK (role_template_a_id < role_template_b_id)
 );
 
@@ -203,7 +263,8 @@ BEGIN
         RAISE EXCEPTION 'published or retired policy data is immutable: %.%', TG_TABLE_SCHEMA, TG_TABLE_NAME
             USING ERRCODE = '55000';
     END IF;
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
 END;
 $$;
 
@@ -661,7 +722,8 @@ BEGIN
       AND NOT EXISTS (
           SELECT 1
           FROM rbac_trial.role_incompatibilities ri
-          WHERE EXISTS (
+          WHERE ri.policy_version_id = v_policy_version_id
+          AND EXISTS (
               SELECT 1 FROM rbac_trial.role_assignments ra
               WHERE ra.membership_id = p_membership_id
                 AND ra.assignment_state = 'active'
