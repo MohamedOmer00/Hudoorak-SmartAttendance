@@ -95,6 +95,9 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
         self.assertIn("GRANT SELECT ON ALL TABLES IN SCHEMA rbac_trial TO hudoorak_app", self.fixture)
         self.assertIn("GRANT INSERT,UPDATE ON rbac_trial.role_assignments TO hudoorak_app", self.fixture)
         self.assertIn("GRANT UPDATE (membership_state", self.fixture)
+        self.assertIn("lock_version BIGINT NOT NULL DEFAULT 1", self.fixture)
+        self.assertIn("GRANT UPDATE (lock_version) ON rbac_trial.users TO hudoorak_app", self.fixture)
+        self.assertNotIn("GRANT UPDATE ON rbac_trial.users", self.fixture)
         self.assertNotIn("GRANT CREATE ON SCHEMA rbac_trial TO hudoorak_app", self.fixture)
 
     def test_fixture_contains_composite_membership_fk_and_two_role_cap(self) -> None:
