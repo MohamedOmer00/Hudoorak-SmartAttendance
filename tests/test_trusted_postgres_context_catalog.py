@@ -32,11 +32,13 @@ class TrustedPostgreSQLContextCatalogTests(unittest.TestCase):
             with self.subTest(contract=item["id"]):
                 self.assertIn(f"def test_{item['test_method']}(", self.integration)
 
-    def test_all_contracts_are_explicitly_pending_ci_not_claimed_as_passed(self) -> None:
-        self.assertEqual(self.catalog["status"], "IMPLEMENTED_CI_PENDING")
+    def test_all_contracts_reference_the_successful_postgresql_ci_execution(self) -> None:
+        expected = "EXECUTED_PASS_POSTGRESQL_18_7_DISPOSABLE_CI"
+        self.assertEqual(self.catalog["status"], expected)
+        self.assertEqual(self.catalog["workflow_run"], 49583584897)
+        self.assertEqual(self.catalog["workflow_job"], 152681344412)
         self.assertTrue(
-            all(item["status"] == "IMPLEMENTED_CI_PENDING"
-                for item in self.catalog["contracts"])
+            all(item["status"] == expected for item in self.catalog["contracts"])
         )
 
     def test_fixture_contains_fixed_purpose_security_definer_functions(self) -> None:
