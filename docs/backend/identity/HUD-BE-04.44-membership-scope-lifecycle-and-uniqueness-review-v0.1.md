@@ -4,8 +4,8 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 / Tenant Context |
-| Version | 0.1 |
-| Status | PROJECT OWNER ACCEPTED FOR PILOT: ORGANIZATION / BRANCH COEXISTENCE AND MULTI-BRANCH MEMBERSHIPS; OTHER LIFECYCLE POLICY DECISIONS OPEN |
+| Version | 0.2 |
+| Status | PROJECT OWNER ACCEPTED PILOT BASELINE: MEMBERSHIP CARDINALITY AND FOUR-STATE LIFECYCLE SEMANTICS; INSTITUTIONAL AUTHORITY MATRIX REMAINS OPEN |
 | Parent | HUD-BE-04.43 — Pre-tenant Session Bootstrap Security Design |
 | Related artifacts | HUD-BE-04.10, HUD-BE-04.16, HUD-BE-04.41, HUD-BE-04.42 |
 | Target database | PostgreSQL 18.x |
@@ -138,53 +138,99 @@ If institution policy permits only one Membership of any scope per User/Organiza
 
 No such alternative is selected by this proposal.
 
-## 5. Recommended definition of “current”
+## 5. Accepted definition of “current”
 
 A Membership is current if and only if `ended_at IS NULL`.
 
-Under this rule:
-- `pending` is current and reserves its uniqueness slot;
-- `active` is current and may authorize subject to exact scope and separate permission;
-- `suspended` is current but never authorizes;
-- `ended` is not current and has a non-NULL `ended_at`.
+The four persisted states have these definitive pilot semantics:
 
-Required consistency check after lifecycle approval:
+| State | Meaning | May authorize? | Reserves scope uniqueness? |
+|---|---|---:|---:|
+| `pending` | Relationship issued/requested but not yet activated | No | Yes |
+| `active` | Relationship approved and currently usable, subject to selected-scope and permission checks | Yes, if permission exists | Yes |
+| `suspended` | Relationship temporarily disabled pending review or resolution | No | Yes |
+| `ended` | Relationship permanently terminated; historical record only | No | No |
+
+Therefore:
+- `pending`, `active`, and `suspended` must have `ended_at IS NULL`.
+- `ended` must have a non-NULL `ended_at`.
+- Pending and suspended rows continue to reserve their exact scope slot. A duplicate relationship cannot be created merely to bypass a pending or suspended record.
+- An expired, rejected, withdrawn, or cancelled pending relationship transitions to `ended`; it is not physically deleted.
+- A suspended relationship remains the same historical/current relationship until it is reactivated or ended.
+
+Required database consistency check:
 
 ~~~sql
 CHECK (
   (membership_state = 'ended' AND ended_at IS NOT NULL)
   OR
-  (membership_state <> 'ended' AND ended_at IS NULL)
+  (membership_state IN ('pending', 'active', 'suspended') AND ended_at IS NULL)
 )
 ~~~
 
-This predicate avoids duplicate “current” relationships while a Membership is pending or temporarily suspended. A pending invitation/request that is withdrawn or declined must transition to the terminal ended state and retain its audit trail; it must not be deleted to free the unique slot.
+This is the accepted logical invariant for the pilot design. The exact timestamp precision, actor/reason fields, and audit linkage are physical-schema details to settle in Gate B before DDL.
 
-## 6. Lifecycle proposal
+## 6. Accepted four-state lifecycle and transition rules
 
-The following is the recommended lifecycle model, but transition authority belongs to the institution and Product owner.
+The following transition graph is the pilot baseline:
 
-| From | To | Recommendation | Authorization boundary |
+~~~text
+             +--------------------+
+             |                    v
+PENDING ---> ACTIVE <---------- SUSPENDED
+   |           |   ^                 |
+   |           |   |                 |
+   +---------> ENDED <---------------+
+                 ^
+                 |
+           (terminal state)
+~~~
+
+Allowed transitions:
+
+| From | To | Decision | Required behavior |
 |---|---|---|---|
-| PENDING | ACTIVE | Permit | Institution-authorized approver / invitation acceptance workflow |
-| PENDING | ENDED | Permit | Authorized cancellation, rejection or withdrawal workflow |
-| ACTIVE | SUSPENDED | Permit | Authorized institution administrator; reason and audit required |
-| ACTIVE | ENDED | Permit | Authorized institution authority; reason and audit required |
-| SUSPENDED | ACTIVE | Permit as reactivation | Explicit authorized review; audit; do not silently restore old Sessions |
-| SUSPENDED | ENDED | Permit | Authorized institution authority; reason and audit required |
-| ENDED | Any other state | Reject | Terminal history; create a new Membership with a new ID if a new relationship is authorized |
+| `pending` | `active` | ALLOW | Explicit approval/activation; record actor, time, source and audit event |
+| `pending` | `ended` | ALLOW | Rejection, withdrawal, cancellation or expiry; record terminal reason |
+| `active` | `suspended` | ALLOW | Immediate denial of new protected actions; revoke all Sessions selecting this Membership in the same transaction; mandatory reason and audit |
+| `active` | `ended` | ALLOW | Permanent termination; revoke all bound Sessions and write audit atomically |
+| `suspended` | `active` | ALLOW | Explicit reactivation after review; issue no automatic restoration of revoked Sessions; audit required |
+| `suspended` | `ended` | ALLOW | Permanent termination; audit required |
 
-Additional invariants:
+Forbidden transitions:
 
-- Do not mutate a Membership's User, Organization or Branch scope in place.
-- A branch transfer is: end old Branch Membership, then create a new Membership for the destination Branch.
-- Promotion from Branch to Organization scope is a new Organization Membership, not a widening of the Branch Membership.
-- Rejoining after an ended relationship creates a new Membership row and a new Membership ID.
-- Suspending a Membership denies new protected actions and revokes Sessions bound to it; reactivation does not resurrect old revoked Sessions automatically.
-- Membership existence is not a role and does not by itself grant permissions.
-- Membership changes must write mandatory audit evidence atomically with the state change.
+- `pending → suspended`: not allowed; a relationship that has never become active can be cancelled/ended instead.
+- `active → pending`: not allowed; do not roll an activated relationship back into an invitation/request state.
+- `ended → pending/active/suspended`: never allowed. ENDED is terminal.
+- `suspended → pending`: not allowed.
+- Any transition that changes `user_id`, `organization_id`, `scope_type`, or `branch_id` in place: not allowed.
 
-The schema needs an approved lifecycle reason/audit contract before mutation APIs or transition-specific columns are finalized. IF-MEM-002 remains unapproved; this proposal does not authorize a removal endpoint.
+Rejoining after `ended` creates a new Membership row with a new ID and a new authorization history. A branch transfer or scope change ends the old Membership and creates a separate new one; it is not an update to the old row.
+
+### 6.1 Authorization and transaction invariants
+
+- Only an explicitly authorized institutional workflow may activate, suspend, reactivate, or end a tenant Membership. A descriptive role label alone is never sufficient evidence of authority.
+- The exact role/permission matrix for these lifecycle actions remains an institutional sign-off item; no specific role is invented here.
+- Every transition must validate the expected current state and Membership version under a row lock or equivalent concurrency-safe compare-and-set.
+- Membership state change, Session revocation (where required), and mandatory audit event must commit atomically in one database transaction. If audit persistence fails, the entire transition rolls back.
+- Authorization and Session context resolution must observe the new state before allowing any subsequent protected action. A suspended or ended Membership is denied even if an old Session still carries its ID.
+- Reactivation does not revive prior Sessions. A user must authenticate/select a valid context again, creating a fresh Session binding under the approved session policy.
+- Repeated requests for the same already-completed transition must be idempotent or return a deterministic conflict; they must not create duplicate audit effects.
+- Membership presence is not a role and does not itself grant permissions.
+
+### 6.2 History and evidence
+
+The logical contract requires enough immutable evidence to establish:
+- previous state and new state;
+- Membership ID and exact Organization/Branch scope;
+- actor/principal and authorized action;
+- effective timestamp and request/correlation identifier;
+- mandatory reason for suspension, reactivation, rejection/cancellation, and ending;
+- associated Session revocations.
+
+The physical representation may be an append-only Membership event history linked to the global audit model; it must not rely only on overwriting the current state. The final table/column choice is part of Gate B and must preserve AUD-ERD-01 scope rules. No new audit schema is approved by this document.
+
+IF-MEM-002 remains unapproved as a public API/removal operation. This lifecycle model defines state semantics only; it does not authorize an endpoint or self-service removal capability.
 
 ## 7. Database constraint and index matrix
 
@@ -262,12 +308,10 @@ These accepted rules mean the two separate partial unique indexes in Section 4 a
 
 The following decisions remain open and must be resolved before final physical schema approval:
 
-3. Whether `pending` and `suspended` rows are current and uniqueness-reserving until ended.
-4. Whether the proposed lifecycle transitions and terminal nature of ENDED are accepted.
-5. Which institutional roles may issue, activate, suspend, reactivate or end each Membership scope, and what audit reason is mandatory.
+3. Which institutional roles and workflows may issue/approve, activate, suspend, reactivate or end each Membership scope, and what reason/evidence is mandatory. The state semantics and transition graph above are accepted as the project pilot baseline; institutional authorization mapping remains to be signed off.
 
-Until those remaining answers are recorded:
-- retain the two partial unique indexes as the accepted pilot cardinality design, but do not create them in DDL yet;
+Until the institutional authority matrix and Gate B security review are complete:
+- retain the two partial unique indexes and four-state lifecycle semantics as accepted logical design, but do not create them in DDL yet;
 - do not implement Membership mutation APIs;
 - do not infer access from descriptive role labels;
 - keep protected actions fail-closed.
@@ -280,12 +324,13 @@ Until those remaining answers are recorded:
 | Pre-tenant bootstrap recommendation | Documented in HUD-BE-04.43; Security/Database review remains open |
 | Membership scope evaluator | Exact-scope behavior preserved from existing test contracts |
 | Membership coexistence and multi-branch cardinality | ACCEPTED by project owner for pilot; two separate partial unique indexes selected at design level |
+| Four-state Membership lifecycle semantics and allowed transitions | ACCEPTED as pilot logical baseline; institutional authority matrix remains open |
 | Final physical schema approval | OPEN |
 | SQLAlchemy ORM / Alembic | NOT AUTHORIZED |
 | PostgreSQL identity integration tests | NOT STARTED |
 | Database privilege/RLS review | Later step; NOT STARTED |
 
-**Conclusion:** retain exact scope equality; accept Organization/Branch coexistence and multiple Branch Memberships as the pilot cardinality model; preserve distinct selected Membership contexts; and use the two separate current-row partial unique indexes in the eventual schema. The owner acceptance does not settle pending/suspended uniqueness semantics, lifecycle transition authority, or permission policy. Those remain open and must be resolved before ORM/Alembic implementation.
+**Conclusion:** retain exact scope equality; accept Organization/Branch coexistence and multiple Branch Memberships; define the four states and transition graph as specified; treat pending and suspended as current uniqueness-reserving rows; make ENDED terminal; revoke bound Sessions on suspension/ending; and require atomic audit. The exact institutional authority matrix remains open. ORM/Alembic and DDL remain blocked until Gate B closes.
 
 No code, database object, migration, role, grant, RLS policy or runtime behavior was changed.
 
