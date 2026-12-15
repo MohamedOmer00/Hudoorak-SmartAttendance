@@ -1038,3 +1038,19 @@ The current evidence establishes:
 The follow-up review in HUD-BE-04.18 Section 17 proposes the missing tenant-isolation test obligations. Those tests are proposals only; no TISO identifier is passed or credited. The Student preflight must be repeated with approved synthetic fixtures before claiming row-level integrity. The complete tenant-context/RLS suite must run as hudoorak_app, not as postgres or a table owner.
 
 **No database permissions, RLS policies, migrations, runtime code or production data were changed. RG-04 remains BLOCKED — NOT PASSED.**
+
+
+## 63. Synthetic tenant-isolation PostgreSQL probes — 2026-12-15
+
+A separate Draft child PR #9 was created on top of PR #7: `feature/hudoorak-tenant-isolation-probes`. It adds an executable PostgreSQL probe suite and a dedicated test design note:
+
+- `tests/test_tenant_isolation_postgres.py`
+- `docs/security/HUD-DB-TISO-001-synthetic-tenant-isolation-probes-v0.1.md`
+
+The test creates synthetic fixtures only: two Organizations, two Branches per Organization, one Student per Branch, and one branch-scoped audit event plus retention hold per Branch. Setup/cleanup use a disposable administrative connection; all visibility assertions use a direct `hudoorak_app` LOGIN connection, not `SET ROLE`. The suite restricts itself to local allowlisted test databases and requires Alembic head `20261214_perm01`.
+
+Backend Attendance Tests push run #129 and pull-request run #130 completed successfully on code head `6e9d1203105dd80f198772035cc7065204594de5`: 102 tests, with 4 explicitly expected failures. The passing baseline confirms that the real app login can read all marked fixture rows without tenant context: 2 Organizations, 4 Branches, 4 Students, 4 audit events and 4 holds. The expected failures show that no-context default deny, Organization isolation, Branch/audit/hold isolation and Student/Branch same-Organization integrity are not yet satisfied.
+
+This is diagnostic evidence of the current gap, not an isolation pass. The subsequent documentation-only PR #9 head is `07b2a1fe78baf1d6ea13f4cdeec0e94de427fa8d`; no runtime behavior changed. The user's local PostgreSQL database has not yet been run through this new suite.
+
+No PostgreSQL grant, role, RLS policy, ORM model, migration, API or runtime behavior was changed. PR #9 remains Draft/open/unmerged and is based on PR #7. **RG-04 remains BLOCKED — NOT PASSED.**
