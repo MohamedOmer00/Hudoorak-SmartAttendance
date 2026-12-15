@@ -109,5 +109,31 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
                 self.assertIn(required, tests)
 
 
+    def test_backend_pid_and_xid8_lifecycle_cases_are_exercised(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        self.assertRegex(
+            sql,
+            r"transaction_id\s+XID8\s+NOT NULL",
+        )
+        self.assertIn("pg_current_xact_id()", sql)
+        self.assertIn("pg_current_xact_id_if_assigned()", sql)
+
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "from sqlalchemy.pool import NullPool",
+            "test_physical_disconnect_and_reconnect_rejects_previous_capability",
+            "test_synthetic_backend_pid_collision_with_different_xid_is_denied",
+            "test_unassigned_xid_cannot_authorize_even_with_matching_backend_pid",
+            "test_xid8_type_and_values_across_32_bit_xid_boundary",
+            "test_xid8_function_returns_top_level_xid_inside_savepoint",
+            "pg_stat_activity",
+            "pg_current_xact_id_if_assigned",
+            "4294967295",
+            "4294967296",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, tests)
+
+
 if __name__ == "__main__":
     unittest.main()
