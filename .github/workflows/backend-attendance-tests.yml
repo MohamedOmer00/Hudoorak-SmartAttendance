@@ -32,7 +32,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
+      DATABASE_URL: postgresql+psycopg://hudoorak_migrator:ci_test_migrator_password@localhost:5432/hudoorak_test
       HUDOORAK_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
     steps:
       - name: Checkout repository
@@ -49,9 +49,32 @@ jobs:
           "psycopg[binary]>=3.2,<4"
           "fastapi>=0.115,<1"
           "httpx>=0.27,<1"
+      - name: Create restricted PostgreSQL migration roles
+        run: |
+          python - <<'PY'
+          import psycopg
+
+          admin_dsn = "postgresql://postgres:postgres@localhost:5432/postgres"
+          with psycopg.connect(admin_dsn, autocommit=True) as connection:
+              connection.execute("CREATE ROLE hudoorak_owner NOLOGIN")
+              connection.execute(
+                  "CREATE ROLE hudoorak_migrator LOGIN NOINHERIT "
+                  "PASSWORD 'ci_test_migrator_password'"
+              )
+              connection.execute("GRANT hudoorak_owner TO hudoorak_migrator")
+              connection.execute(
+                  "ALTER DATABASE hudoorak_test OWNER TO hudoorak_owner"
+              )
+
+          database_dsn = "postgresql://postgres:postgres@localhost:5432/hudoorak_test"
+          with psycopg.connect(database_dsn, autocommit=True) as connection:
+              connection.execute(
+                  "GRANT USAGE, CREATE ON SCHEMA public TO hudoorak_owner"
+              )
+          PY
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
-      - name: Apply migrations to disposable PostgreSQL 18
+      - name: Apply migrations using restricted migrator role
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
         run: alembic check
