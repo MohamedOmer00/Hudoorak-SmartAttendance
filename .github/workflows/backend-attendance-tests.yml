@@ -32,7 +32,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql+psycopg://hudoorak_migrator:ci_test_migrator_password@localhost:5432/hudoorak_test
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
       HUDOORAK_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hudoorak_test
     steps:
       - name: Checkout repository
@@ -75,8 +75,12 @@ jobs:
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
       - name: Apply migrations using restricted migrator role
+        env:
+          DATABASE_URL: postgresql+psycopg://hudoorak_migrator:ci_test_migrator_password@localhost:5432/hudoorak_test
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
+        env:
+          DATABASE_URL: postgresql+psycopg://hudoorak_migrator:ci_test_migrator_password@localhost:5432/hudoorak_test
         run: alembic check
       - name: Run unit and PostgreSQL integration tests
         run: python -m unittest discover -s tests -v
