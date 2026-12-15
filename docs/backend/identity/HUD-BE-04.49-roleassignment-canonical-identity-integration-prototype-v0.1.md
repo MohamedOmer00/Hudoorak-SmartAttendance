@@ -22,7 +22,7 @@ This work replaces those shadow parents with the canonical proposed schema names
 - `tenant.organizations`
 - `tenant.branches`
 
-RoleAssignment tables live in a separate `security_trial` schema and reference those canonical parent tables directly. The fixture contains no `security_trial.users` or `security_trial.memberships` tables.
+RoleAssignment tables live in a separate `security_trial` schema and reference those canonical parent tables directly. The fixture’s lower-case scope/state values follow the reviewed recommendation, but the institutional lifecycle vocabulary and coexistence rules are not approved. The fixture contains no `security_trial.users` or `security_trial.memberships` tables.
 
 **Important:** these are disposable PostgreSQL 18.7 tables implementing the reviewed physical-contract subset. They are not production tables and do not imply that HUD-BE-04.42 has received final physical-schema approval. This is the next engineering proof against the identity contract, not production DDL.
 
@@ -123,7 +123,7 @@ The synthetic RoleAssignment tests may create rows with `assignment_state='activ
 | Bind Membership Organization/Branch to tenant tables | IMPLEMENTED IN DISPOSABLE FIXTURE |
 | Bind Session selected Membership to the same User/Membership key | IMPLEMENTED IN DISPOSABLE FIXTURE |
 | App direct identity-table access | DENIED IN TEST ROLE; amended fixture tests passed |
-| RoleAssignment conformance tests against linked identity parents | PASSED — run 49592376420/job 152713001258; 33 integration + 10 static checks |
+| RoleAssignment conformance tests against linked identity parents | PASSED — run 49593412705/job 152716749571; 35 integration + 11 static checks |
 | Formal identity physical-schema approval | OPEN |
 | Security/Database approval of function boundary, grants and lock protocol | OPEN |
 | Full PTB and identity race matrix | OPEN |
