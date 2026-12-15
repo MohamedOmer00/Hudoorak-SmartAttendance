@@ -232,7 +232,7 @@
     "role_permission_evaluation": "UNION_ONLY_ACTIVE_APPROVED_ROLE_ASSIGNMENTS_ATTACHED_TO_THE_SINGLE_SELECTED_MEMBERSHIP; EVERY_PERMISSION_STILL_REQUIRES_ITS_OWN_SCOPE_RESOURCE_RELATIONSHIP_AND_HARD_DENY_CHECKS",
     "role_assignment_provenance": "Each assignment records role template version, Membership, grantor, approver when required, reason, effective time, revocation time and policy version",
     "role_combination_change": "Adding or revoking a role revalidates the resultant exact role set atomically; no intermediate unapproved combination may become effective",
-    "permission_source_tracking": "Each permission decision retains all active role-assignment sources; removing one role removes only its contribution unless another active role in the same approved set independently supplies the same permission",
+    "permission_source_tracking": "Each permission decision retains every contributing RoleAssignment ID and role-template version; revoking one role removes only that assignment's contribution unless another active role in the same approved exact set independently grants the same permission.",
     "role_assignment_audit_fields": [
       "user_id",
       "membership_id",
