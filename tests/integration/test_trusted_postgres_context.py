@@ -490,11 +490,13 @@ class TrustedPostgreSQLContextTests(unittest.TestCase):
                 """
                 SELECT EXISTS (
                     SELECT 1
-                    FROM pg_indexes
-                    WHERE schemaname = 'identity'
-                      AND tablename = 'sessions'
-                      AND indexdef ILIKE '%CREATE UNIQUE INDEX%'
-                      AND indexdef ILIKE '%(session_secret_digest)%'
+                    FROM pg_constraint c
+                    JOIN pg_class t ON t.oid = c.conrelid
+                    JOIN pg_namespace n ON n.oid = t.relnamespace
+                    WHERE n.nspname = 'identity'
+                      AND t.relname = 'sessions'
+                      AND c.contype = 'u'
+                      AND pg_catalog.pg_get_constraintdef(c.oid) = 'UNIQUE (session_secret_digest)'
                 )
                 """
             ).fetchone()[0]
@@ -553,9 +555,21 @@ class TrustedPostgreSQLContextTests(unittest.TestCase):
                     """
                 )
 
-        with self.engine.begin() as connection:
-            self.assertEqual(self.bootstrap(connection, DIGEST_A), [])
-            self.assertEqual(self.records(connection), [])
+        try:
+            with self.engine.begin() as connection:
+                self.assertEqual(self.bootstrap(connection, DIGEST_A), [])
+                self.assertEqual(self.records(connection), [])
+        finally:
+            # Restore the synthetic parent row so this test remains isolated
+            # from other tests that share the disposable fixture.
+            with psycopg.connect(as_libpq_url(ADMIN_URL)) as admin:
+                admin.execute(
+                    """
+                    UPDATE identity.memberships
+                    SET membership_state = 'active'
+                    WHERE membership_id = '00000000-0000-4000-8000-000000000101'
+                    """
+                )
 
 if __name__ == "__main__":
     unittest.main()
