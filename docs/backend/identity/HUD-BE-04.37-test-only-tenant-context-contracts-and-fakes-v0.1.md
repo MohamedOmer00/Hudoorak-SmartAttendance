@@ -89,3 +89,15 @@ No PostgreSQL, API or runtime authorization change is authorized by this documen
 ### 2.1 Session-selected Membership binding
 
 A final consistency pass tightened `SessionPrincipal` to carry the server-resolved `active_membership_id` and `context_version`. `AuthorizationSubject` now rejects a Membership that is not exactly the Membership selected by that Session, in addition to checking User ownership and active status. This prevents a caller from assembling a valid User + Session + different Membership tuple in the contract layer. Two additional tests cover selected-membership mismatch and negative context versions.
+
+
+## 8. Final branch-head CI evidence
+
+The latest implementation commit `84267bf88dbfc6b8e459add5edcc9982328517cf` passed both push workflow run #73 and pull-request workflow run #74:
+- OpenAPI identity invariants: 34 unique operations and 22 logical interface identifiers passed;
+- OpenAPI 3.1 validation passed;
+- identity architecture compilation/boundary checks passed;
+- 49 identity foundation tests passed;
+- 8 HUD-BE-04.36 catalog-integrity tests passed.
+
+The catalog validator checks specification structure only. The 44 TCTX functional cases remain unexecuted against production adapters or PostgreSQL.
