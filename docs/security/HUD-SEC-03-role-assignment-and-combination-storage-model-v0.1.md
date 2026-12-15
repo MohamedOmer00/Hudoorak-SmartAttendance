@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | Project | Hudoorak — SmartAttendance |
-| Version | 0.1 |
-| Status | POSTGRESQL CONFORMANCE PROTOTYPE DESIGN — NOT APPROVED FOR PRODUCTION DDL / ORM |
+| Version | 0.2 |
+| Status | POSTGRESQL 18.7 CONFORMANCE PROTOTYPE PASSED — NOT APPROVED FOR PRODUCTION DDL / ORM |
 | Date | 2026-12-15 |
 | Parent Gate | HUD-BE-04.47 — Gate B final engineering review |
 | Related policy | HUD-SEC-02 v0.3; owner-approved multi-role Membership model |
 | Target database | PostgreSQL 18.x |
-| Prototype | Separate disposable schema; direct hudoorak_app login for every app assertion |
+| Prototype | Separate disposable schema; direct hudoorak_app login for every app assertion; GitHub Actions run 49573428577 passed |
 | Explicit exclusions | No production identity schema, ORM, Alembic migration, real DB grants/RLS, SECURITY DEFINER, API binding or effective permission activation |
 
 ## 1. Purpose and decision
@@ -42,7 +42,7 @@ The real approved role-combination allowlist remains empty. CI fixtures are synt
 | security.role_combination_members | Exact member roles of the combination |
 | security.role_combination_approvals | Organization-specific Institution Operations and Security approval |
 | security.role_assignments | One independent role grant to one User/Membership |
-| security.role_assignment_events | Append-only assignment transition evidence in the prototype; not a substitute for AUD-ERD-01 |
+| security.role_assignment_events | Append-only assignment transition evidence with deterministic event_seq ordering in the prototype; not a substitute for AUD-ERD-01 |
 
 Production FKs must reference canonical identity.users and identity.memberships. The PostgreSQL test uses synthetic parent tables with the same User/Membership composite key shape.
 
@@ -229,7 +229,33 @@ It is not a replacement for the shared audit.audit_events ledger. Production mus
 
 ## 9. PostgreSQL conformance evidence
 
-The suite uses PostgreSQL 18.7 in a disposable CI database. Synthetic users and memberships mirror the accepted composite key shape; this is not an identity-module integration test.
+The suite uses PostgreSQL 18.7 in a disposable CI database named `hudoorak_rbac_test`, under the isolated `rbac_trial` schema. Synthetic users and memberships mirror the accepted composite key shape; this is not an identity-module integration test.
+
+### 9.1 Successful CI execution — 2026-12-15
+
+GitHub Actions workflow **RBAC RoleAssignment PostgreSQL Conformance** passed:
+
+- Workflow run: `49573428577`.
+- Job: `152644907591` — `rbac-role-assignment-postgres`.
+- Static contract/fixture checks: **12 passed**.
+- PostgreSQL integration tests: **25 passed**.
+- Total: **37 passing checks/tests**.
+- All **32** RBAC-PG-001..RBAC-PG-032 Given/When/Then contracts are recorded as executed successfully in the disposable prototype suite.
+
+The PostgreSQL suite verified direct `current_user = 'hudoorak_app'`, restricted role attributes, no schema CREATE, exact Membership ownership/scope, one- and two-role approved synthetic sets, missing approval and incompatible-set denial, max-two and duplicate guards, lifecycle transitions/cascades, append-only event history, rollback on event-write failure, source attribution, no cross-Membership permission union, policy immutability and concurrent conflicting additions.
+
+The successful test run does not certify the production identity tables, actual SQLAlchemy identity adapters, production AuthorizationPort, RLS/tenant isolation, or the pre-tenant bootstrap function. Expected PostgreSQL ERROR log entries from negative tests are deliberate assertions; the unittest suite completed with `OK` and zero failures/errors.
+
+### 9.2 Direct-login boundary and test-only lock column
+
+- Schema creation, seeding and schema teardown use the separate CI admin connection.
+- All application assertions use a real direct `hudoorak_app` login and verify `current_user`; no `SET ROLE` is used.
+- The app role is NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS, with `rbac_trial` USAGE but no CREATE.
+- The synthetic `rbac_trial.users` parent table includes a test-only `lock_version` column. The app role receives `UPDATE(lock_version)` only, allowing the PostgreSQL `SELECT ... FOR UPDATE` lock protocol without UPDATE privilege on `user_id` or `account_state`. This is a conformance-fixture technique, **not an approved production GRANT or a decision to add this column to `identity.users`**; production lock strategy and privilege boundaries remain under Security/Database review.
+- The event journal uses an identity-backed `event_seq` for deterministic append-only ordering. It is an isolated prototype journal, not the shared audit ledger.
+- The CI workflow drops the entire `rbac_trial` schema after the test suite and verifies it is absent.
+
+No production database, `hudoorak_dev`, or `hudoorak_migration_test` is touched.
 
 Every application-path assertion must use direct current_user = hudoorak_app. Schema/fixture creation and cleanup use a separate admin connection. The app login must have no superuser/createdb/createrole/replication/BYPASSRLS attributes. No SET ROLE is accepted. Test-local privileges are isolated to the prototype schema and are not production GRANT recommendations.
 
@@ -275,3 +301,17 @@ The prototype therefore does not create production ORM models or Alembic revisio
 4. PostgreSQL 18 CREATE TRIGGER: https://www.postgresql.org/docs/18/sql-createtrigger.html
 5. PostgreSQL 18 CREATE FUNCTION: https://www.postgresql.org/docs/18/sql-createfunction.html
 6. PostgreSQL 18 Partial Indexes: https://www.postgresql.org/docs/18/indexes-partial.html
+
+
+## 12. Prototype outcome and production boundary
+
+The PostgreSQL prototype is **passed as an isolated storage conformance experiment**. It does not approve production schema design or authorize ORM/Alembic work. The synthetic exact Doctor+Supervisor combination used in CI is only test data; the real project's `approved_sets` remains empty.
+
+Remaining before production implementation:
+- approve the physical User/Contact/Membership/Session schema and bootstrap strategy;
+- resolve credentials, contacts, session assurance, audit/legal/privacy and shared-GUC/RLS blockers;
+- approve canonical RBAC IDs and exact role combinations by Institution Operations and Security;
+- bind API operations to canonical permission IDs and test actual AuthorizationPort;
+- integrate RoleAssignment FKs with the real identity schema and rerun migrations/integration tests under direct app login.
+
+The current design retains the required User → Membership → RoleAssignments lock order. The CI-only `lock_version` permission is not a production privilege recommendation.
