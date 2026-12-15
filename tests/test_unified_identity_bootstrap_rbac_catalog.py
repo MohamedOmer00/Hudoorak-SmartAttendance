@@ -64,6 +64,8 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
     def test_integrated_suite_exercises_bootstrap_rls_roleassignment_and_adversarial_cases(self) -> None:
         tests = INTEGRATION.read_text(encoding="utf-8")
         for required in (
+            "test_roleassignment_rls_fails_closed_without_trusted_context",
+            "test_roleassignment_rls_denies_cross_branch_target_membership",
             "test_bootstrap_then_rls_read_then_roleassignment_write_in_one_transaction",
             "test_forged_gucs_without_private_capability_return_no_rows",
             "test_capability_replay_after_commit_fails_in_new_transaction",
