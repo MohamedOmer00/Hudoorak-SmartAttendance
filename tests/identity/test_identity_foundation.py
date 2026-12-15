@@ -125,6 +125,35 @@ class IdentityAndMembershipFakeTests(unittest.TestCase):
         with self.assertRaises(NotFoundOrOutOfScope):
             fake.assert_scope(context, ResourceScope(ref("org-001"), ref("branch-002")))
 
+    def test_membership_scope_does_not_cross_between_organization_and_branch_levels(self) -> None:
+        organization_membership = FakeMembershipContext()
+        organization_membership.add(MembershipSummary(
+            ref("membership-org"), ref("user-001"), ref("org-001"),
+            None, "active",
+        ))
+        organization_context = organization_membership.resolve_active(
+            "user-001", "membership-org"
+        )
+        with self.assertRaises(NotFoundOrOutOfScope):
+            organization_membership.assert_scope(
+                organization_context,
+                ResourceScope(ref("org-001"), ref("branch-001")),
+            )
+
+        branch_membership = FakeMembershipContext()
+        branch_membership.add(MembershipSummary(
+            ref("membership-branch"), ref("user-001"), ref("org-001"),
+            ref("branch-001"), "active",
+        ))
+        branch_context = branch_membership.resolve_active(
+            "user-001", "membership-branch"
+        )
+        with self.assertRaises(NotFoundOrOutOfScope):
+            branch_membership.assert_scope(
+                branch_context,
+                ResourceScope(ref("org-001")),
+            )
+
 
 class SecurityBoundaryFakeTests(unittest.TestCase):
     def test_authorization_fails_closed_when_policy_is_not_configured(self) -> None:
