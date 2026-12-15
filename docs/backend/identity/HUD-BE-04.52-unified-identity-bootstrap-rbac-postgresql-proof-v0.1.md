@@ -82,8 +82,8 @@ A passing first run is necessary but not sufficient for Gate B. Review and exten
 - rollback and savepoint capability invalidation;
 - backend PID reuse and XID wraparound assumptions;
 - cleanup/retention for expired capability rows;
-- secret rotation and Session revocation races against in-flight protected work;
-- User suspension and credential-version reset races;
+- secret rotation and Session revocation races against in-flight protected work (the disposable test now verifies the shared Session lock and post-revocation denial; production command integration remains open);
+- User suspension and credential-version reset races across every application state-changing path;
 - savepoint rollback, whole-transaction rollback and cross-backend capability replay;
 - bootstrap SECURITY DEFINER owner, hardened search_path, PUBLIC EXECUTE revocation and direct-app EXECUTE grant checks;
 - atomic rollback of the RoleAssignment row and its event when the request transaction is rolled back;
