@@ -130,7 +130,7 @@ Neither function is an HTTP/OpenAPI operation.
 - The capability row remains in the private table after commit, but it is unusable in later transactions because the top-level transaction ID no longer matches.
 - **Stale-row cleanup is an open production requirement.** The prototype uses a disposable database and does not implement a scheduled janitor. Production design must define bounded cleanup of committed stale capability rows, behavior for long-running/prepared transactions, metrics and retention. Request transactions must not use two-phase commit.
 - The same transaction must encompass Session/Membership revalidation, the tenant query/write, and required audit writes. Statement pooling or connection switching between bootstrap and protected work is forbidden. A transaction-pooling proxy is acceptable only if it guarantees the same backend for the entire explicit transaction.
-- The prototype currently proves the branch-scope path only. NONE, PLATFORM, Organization-scope policy, cookie/CSRF and full Session lifecycle remain separate contracts.
+- The positive authorization path currently proves Branch scope. NONE and PLATFORM context forms are explicitly rejected by the tenant resolver. Organization-scope policy, cookie/CSRF, idle/absolute-expiry edge policies beyond the tested examples, full Session lifecycle and proxy topology remain open.
 - Concurrency must later prove the agreed User → Membership → Session → RoleAssignment lock order and no stale context after suspension, revocation or context switching. The synthetic prototype does not claim to close that race gate.
 
 ## 9. Synthetic PostgreSQL proof
@@ -156,9 +156,9 @@ The tests are designed to verify:
 - temp-object shadowing cannot redirect schema-qualified SECURITY DEFINER queries;
 - the application cannot SET ROLE to a function owner or directly insert private context rows.
 
-**Evidence status: PASSED in the disposable CI proof only.** GitHub Actions workflow `Trusted PostgreSQL Context Conformance` run **49583584897**, job **152681344412**, completed successfully on PostgreSQL 18.7. The contract catalogue suite passed **10/10 static checks** and the direct `hudoorak_app` integration suite passed **16/16 tests** (26 checks/tests total). The log's PostgreSQL ERROR messages are expected negative-test evidence (denied direct table reads, denied SET ROLE/direct private-row insert, and prevented second context), not test-run failures. The test process completed with `Ran 16 tests ... OK`.
+**Evidence status: PASSED in the disposable CI proof only.** Latest branch-head GitHub Actions run **49586357200**, job **152691299368**, completed successfully on PostgreSQL 18.7. The static contract/fixture suite passed **10/10 checks**, and the direct `hudoorak_app` integration suite passed **23/23 tests** — **33 passing checks/tests total**. The evidence includes direct-table denial; narrowly scoped function EXECUTE and column privileges; NOLOGIN/non-privileged non-owner function roles; fixed `SECURITY DEFINER` ownership and search path; caller-forged ordinary GUC rejection; random/malformed/replayed capability rejection; NONE/PLATFORM rejection from tenant context; exact single-Membership scope; expiry/revocation/credential-version checks; and a concurrent Membership-suspension test proving the synthetic advisory-lock convention serializes with the in-flight bootstrap. The PostgreSQL ERROR log entries are expected negative-test evidence, not test-run failures. Both suites ended with `Ran 10 tests ... OK` and `Ran 23 tests ... OK`.
 
-This passing suite validates only the synthetic Branch-scope proof described above. It does **not** mark PTB-01..24, real identity integration, the full shared-GUC threat gate, security approvals or formal Gate B as closed.
+This passing suite validates only the synthetic PostgreSQL Branch-scope proof and its tested negative cases. It does **not** complete the full PTB-01..24 matrix, bind to the actual approved identity schema, validate production ORM/API adapters, prove all identity races, solve stale capability cleanup, approve the deployment proxy/session topology, or close the shared-GUC security decision. Security/Database approvals and formal Gate B remain open.
 
 ## 10. Work disposition
 
@@ -167,11 +167,11 @@ This passing suite validates only the synthetic Branch-scope proof described abo
 | Re-read HUD-BE-04.43 and existing PostgreSQL GUC mechanics evidence | COMPLETED |
 | Identify why the read-only bootstrap proposal does not solve GUC forgery | COMPLETED |
 | Advance transaction-bound private capability pointer as candidate | ENGINEERING RECOMMENDATION; SECURITY / DATABASE REVIEW REQUIRED |
-| Synthetic PostgreSQL direct-login adversarial proof | PASSED — run 49583584897/job 152681344412; 16 PostgreSQL + 10 static checks on disposable PG 18.7 |
-| Formal approval of bootstrap function and its owner/grants | OPEN |
-| Full PTB-01..24 verification | OPEN |
+| Synthetic PostgreSQL direct-login adversarial proof | PASSED — run 49586357200/job 152691299368; 23 PostgreSQL + 10 static checks on disposable PG 18.7 |
+| Formal approval of bootstrap/context functions, their owners, exact grants and RLS helper | OPEN — synthetic candidate proof passed, no production approval |
+| Full PTB-01..24 verification | OPEN — current direct-login synthetic proof covers a subset only |
 | Production context/RLS design | OPEN |
-| Real identity-schema integration and RoleAssignment FK binding | BLOCKED until bootstrap/GUC design and identity schema approval |
+| Real identity-schema integration and RoleAssignment FK binding | NEXT ENGINEERING WORKSTREAM; no production ORM/Alembic until physical contract and Security/Database gates approve |
 | ORM / Alembic | NOT AUTHORIZED |
 | Effective RBAC grants | NOT AUTHORIZED |
 
