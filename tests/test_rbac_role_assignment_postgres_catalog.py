@@ -122,7 +122,6 @@ class RbacRoleAssignmentPostgresCatalogueTests(unittest.TestCase):
 
     def test_catalogue_does_not_claim_production_or_real_identity_integration(self) -> None:
         self.assertIn("No production identity/RBAC schema", self.catalogue.get("production_scope", ""))
-        self.assertNotIn("production ORM", self.catalogue.get("production_scope", "").lower())
 
 
 if __name__ == "__main__":
