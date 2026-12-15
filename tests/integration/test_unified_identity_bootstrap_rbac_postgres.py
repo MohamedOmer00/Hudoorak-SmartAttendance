@@ -17,6 +17,7 @@ from threading import Barrier
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 
@@ -2436,6 +2437,256 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     UPDATE identity.sessions SET revoked_at=NULL,revocation_reason=NULL
                     WHERE session_id='60000000-0000-0000-0000-000000000201'
                 """))
+
+
+    def test_physical_disconnect_and_reconnect_rejects_previous_capability(self) -> None:
+        # NullPool guarantees that close() closes the physical PostgreSQL socket.
+        transient_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5},
+        )
+        token = None
+        old_backend_pid = None
+        old_xid = None
+        try:
+            with transient_engine.connect() as first:
+                with first.begin():
+                    old_backend_pid = first.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
+                    self.assertEqual(
+                        len(self._bootstrap(first, bytes.fromhex("a1" * 32))),
+                        1,
+                    )
+                    token = first.execute(
+                        text("SELECT current_setting('app.request_context_id', true)")
+                    ).scalar_one()
+                    old_xid = first.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+
+            # The physical client socket has now been closed by NullPool.
+            with self.admin_engine.begin() as admin:
+                still_connected = admin.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE pid=:pid AND usename=:username "
+                        "AND datname=current_database()"
+                    ),
+                    {"pid": old_backend_pid, "username": EXPECTED_APP_LOGIN},
+                ).scalar_one()
+                self.assertEqual(still_connected, 0)
+
+            with transient_engine.connect() as second:
+                with second.begin():
+                    new_backend_pid = second.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
+                    new_xid = second.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+                    self.assertNotEqual(old_xid, new_xid)
+
+                    # PID reuse is left to the operating system. Whether the
+                    # number matches or differs, a previous capability must fail.
+                    second.execute(
+                        text("SELECT set_config('app.request_context_id', :token, true)"),
+                        {"token": token},
+                    )
+                    self.assertEqual(self._visible_attendance(second), [])
+                    self.assertEqual(
+                        second.execute(
+                            text("SELECT count(*) FROM security_trial.role_assignments")
+                        ).scalar_one(),
+                        0,
+                    )
+        finally:
+            transient_engine.dispose()
+
+    def test_synthetic_backend_pid_collision_with_different_xid_is_denied(self) -> None:
+        # This is an explicit adversarial collision test, not a claim that the
+        # operating system recycled a real PostgreSQL PID during the test.
+        token = None
+        original_backend_pid = None
+        original_xid = None
+        with self.app_engine.begin() as first:
+            self.assertEqual(
+                len(self._bootstrap(first, bytes.fromhex("a1" * 32))),
+                1,
+            )
+            token = first.execute(
+                text("SELECT current_setting('app.request_context_id', true)")
+            ).scalar_one()
+            original_backend_pid = first.execute(
+                text("SELECT pg_backend_pid()")
+            ).scalar_one()
+            original_xid = first.execute(
+                text("SELECT pg_current_xact_id()::text")
+            ).scalar_one()
+
+        transient_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5},
+        )
+        try:
+            with transient_engine.connect() as fresh:
+                with fresh.begin():
+                    new_backend_pid = fresh.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
+                    new_xid = fresh.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+                    self.assertNotEqual(original_xid, new_xid)
+
+                    with self.admin_engine.begin() as admin:
+                        updated = admin.execute(
+                            text(
+                                "UPDATE private_auth.request_contexts "
+                                "SET backend_pid=:pid WHERE capability_id::text=:token"
+                            ),
+                            {"pid": new_backend_pid, "token": token},
+                        )
+                        self.assertEqual(updated.rowcount, 1)
+
+                    fresh.execute(
+                        text("SELECT set_config('app.request_context_id', :token, true)"),
+                        {"token": token},
+                    )
+                    self.assertEqual(self._visible_attendance(fresh), [])
+                    self.assertEqual(
+                        fresh.execute(
+                            text("SELECT count(*) FROM security_trial.role_assignments")
+                        ).scalar_one(),
+                        0,
+                    )
+        finally:
+            # Restore the fixture row so this adversarial mutation cannot
+            # contaminate later tests in the same PostgreSQL fixture.
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text(
+                        "UPDATE private_auth.request_contexts "
+                        "SET backend_pid=:pid WHERE capability_id::text=:token"
+                    ),
+                    {"pid": original_backend_pid, "token": token},
+                )
+            transient_engine.dispose()
+
+    def test_unassigned_xid_cannot_authorize_even_with_matching_backend_pid(self) -> None:
+        # A read-only transaction can have a backend PID but no assigned XID.
+        # Rebind only the disposable fixture row's PID to this backend, leaving
+        # its original XID intact, then prove the IF_ASSIGNED guard fails closed.
+        token = None
+        original_backend_pid = None
+        with self.app_engine.begin() as first:
+            self.assertEqual(
+                len(self._bootstrap(first, bytes.fromhex("a1" * 32))),
+                1,
+            )
+            token = first.execute(
+                text("SELECT current_setting('app.request_context_id', true)")
+            ).scalar_one()
+            original_backend_pid = first.execute(
+                text("SELECT pg_backend_pid()")
+            ).scalar_one()
+
+        transient_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5},
+        )
+        try:
+            with transient_engine.connect() as fresh:
+                with fresh.begin():
+                    new_backend_pid = fresh.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
+                    before = fresh.execute(
+                        text("SELECT pg_current_xact_id_if_assigned()::text")
+                    ).scalar_one()
+                    self.assertIsNone(before)
+
+                    with self.admin_engine.begin() as admin:
+                        updated = admin.execute(
+                            text(
+                                "UPDATE private_auth.request_contexts "
+                                "SET backend_pid=:pid WHERE capability_id::text=:token"
+                            ),
+                            {"pid": new_backend_pid, "token": token},
+                        )
+                        self.assertEqual(updated.rowcount, 1)
+
+                    fresh.execute(
+                        text("SELECT set_config('app.request_context_id', :token, true)"),
+                        {"token": token},
+                    )
+                    self.assertEqual(self._visible_attendance(fresh), [])
+                    after = fresh.execute(
+                        text("SELECT pg_current_xact_id_if_assigned()::text")
+                    ).scalar_one()
+                    self.assertIsNone(after)
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text(
+                        "UPDATE private_auth.request_contexts "
+                        "SET backend_pid=:pid WHERE capability_id::text=:token"
+                    ),
+                    {"pid": original_backend_pid, "token": token},
+                )
+            transient_engine.dispose()
+
+    def test_xid8_type_and_values_across_32_bit_xid_boundary(self) -> None:
+        with self.app_engine.connect() as connection:
+            with connection.begin():
+                initial = connection.execute(
+                    text(
+                        "SELECT pg_typeof(pg_current_xact_id_if_assigned())::text, "
+                        "pg_current_xact_id_if_assigned()::text"
+                    )
+                ).one()
+                self.assertEqual(initial[0], "xid8")
+                self.assertIsNone(initial[1])
+
+                ordered, lower, upper = connection.execute(
+                    text(
+                        "SELECT '4294967295'::xid8 < '4294967296'::xid8, "
+                        "'4294967295'::xid8::text, '4294967296'::xid8::text"
+                    )
+                ).one()
+                self.assertTrue(ordered)
+                self.assertEqual(lower, "4294967295")
+                self.assertEqual(upper, "4294967296")
+
+                # Constant-only comparisons and IF_ASSIGNED do not allocate XID.
+                self.assertIsNone(
+                    connection.execute(
+                        text("SELECT pg_current_xact_id_if_assigned()")
+                    ).scalar_one()
+                )
+
+                assigned = connection.execute(
+                    text("SELECT pg_current_xact_id()::text")
+                ).scalar_one()
+                still_assigned = connection.execute(
+                    text("SELECT pg_current_xact_id_if_assigned()::text")
+                ).scalar_one()
+                self.assertEqual(still_assigned, assigned)
+
+    def test_xid8_function_returns_top_level_xid_inside_savepoint(self) -> None:
+        with self.app_engine.connect() as connection:
+            with connection.begin():
+                top_level_xid = connection.execute(
+                    text("SELECT pg_current_xact_id()::text")
+                ).scalar_one()
+                with connection.begin_nested():
+                    savepoint_xid = connection.execute(
+                        text("SELECT pg_current_xact_id()::text")
+                    ).scalar_one()
+                    self.assertEqual(savepoint_xid, top_level_xid)
 
 
 
