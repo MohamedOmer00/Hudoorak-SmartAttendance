@@ -171,12 +171,14 @@ Authorization is evaluated as:
 
 All terms must be true. A scope match does not create a permission. A permission name in the frontend, role label, hidden menu item or client-supplied permission list is never proof.
 
-The AuthorizationPort must evaluate the exact route-declared permission against:
-- authenticated User;
-- selected Membership;
-- persisted role assignments/grants bound to that Membership;
-- exact resource scope;
-- current policy version and relevant lifecycle state.
+The existing `AuthorizationPort.require(principal, permission_key, scope)` shape is insufficient for this rule because `principal` is currently only a `UserPrincipal`, and the current test fake stores permissions by User ID. Before an authorization adapter is built, the port contract must become Membership-bound (for example, an authorization subject carrying the authenticated User, current Session and exactly one revalidated Membership). It must evaluate:
+- authenticated User and current Session;
+- the one selected Membership ID (not all Memberships for that User);
+- grants/roles explicitly bound to that Membership;
+- exact resource scope and operation;
+- current policy/lifecycle version.
+
+The adapter must not recover grants by querying all of a User's Memberships and unioning their permissions. The contract change is a prerequisite, not an implementation in this proposal.
 
 AUTH-OPEN-12 remains open. Until the permission catalogue, role mapping, assignment authority, scope overlap, delegation and revocation rules are approved, no effective RBAC grant or protected administrative route may be activated.
 
@@ -204,39 +206,42 @@ The proposed lifecycle is:
 HTTP request
   |
   v
-Session authentication
-  |  no valid session -> 401
-  v
-Load selected Membership reference from trusted server-side session
+Authenticate the Session credential (invalid/revoked -> 401)
   |
   v
-Reload Membership + Organization + Branch relationship
-  |  missing / wrong owner / ended / invalid scope -> fail closed
-  v
-Build immutable RequestAuthorizationContext
+Begin the protected-operation UnitOfWork / database transaction
   |
   v
-Resolve target resource scope from database
+Restricted identity-bootstrap read:
+revalidate Session + selected Membership ownership/state/scope
+(no tenant data query; no arbitrary Membership enumeration)
+  |  missing / wrong owner / suspended / ended / malformed -> fail closed
+  v
+Build immutable Membership-bound RequestAuthorizationContext
   |
   v
-AuthorizationPort.require(exact_permission, resource_scope)
-  |  denied -> 403 or non-enumerating 404
+Set transaction-local user/session/membership/tenant context
+on this exact transaction connection
+  |
   v
-Begin database transaction
+Resolve target resource + current grants/policy inside the transaction
   |
-  +--> set transaction-local tenant context
+  v
+Authorize exact permission against this exact Membership and scope
+  |  denied -> rollback; 403 or non-enumerating 404
+  v
+Lock/recheck revocation-sensitive Membership/grant/resource versions
   |
-  +--> execute tenant-scoped repository operations
+  v
+Execute scoped repository operation
   |
-  +--> recheck version/revocation for sensitive writes
-  |
-  +--> write business state + audit atomically where required
+  +--> append required audit in the same transaction
   |
   v
 Commit / rollback
   |
   v
-Transaction ends; local context disappears
+Transaction ends; local context disappears before pool return
   |
   v
 Return response (no success before commit)
@@ -401,3 +406,19 @@ These are genuine owner/security/institution decisions; engineering must not inv
 The current app's RLS policies do not yet provide this behavior. The PR #9 probes correctly demonstrate that gap. Do not change RLS, GRANTs, ORM, migrations, identity APIs or protected route activation based solely on this proposal.
 
 **RG-04 remains BLOCKED. RG-07 remains BLOCKED.**
+
+
+## 13. Required amendments from the security/engineering review
+
+The following are normative design clarifications and must be reflected in the future implementation contract:
+
+1. **Membership-bound authorization subject.** The current `AuthorizationPort.require(UserPrincipal, permission_key, ResourceScope)` does not identify the selected Membership. The future port must carry the exact Membership ID/context. The existing `FakeAuthorization` is keyed by User ID and therefore cannot prove the no-union rule. Do not implement an adapter against the current signature and claim Membership-specific authorization.
+2. **Exact scope by default.** The existing `FakeMembershipContext.assert_scope` compares the Branch only when the requested resource has a non-null Branch. Consequently, a Branch Membership can pass a generic scope assertion for an Organization-level resource (`resource_scope.branch_id is None`). The default comparison must be exact. Parent Organization metadata reads, if approved, need a separate explicit read-only relation/policy; they must not be a side effect of a null Branch ID.
+3. **Typed scope kind.** `ResourceScope(organization_id, branch_id=None)` cannot represent PLATFORM scope and overloads a null Branch to represent Organization scope. The future contract must use an explicit scope discriminator or separate Organization/Branch/Platform scope types. PLATFORM must never be represented by fabricated/null Organization IDs.
+4. **Session context mutation contract.** `SessionStorePort` can create a session with an optional Membership context and read/revoke it, but has no operation to atomically select/update the active Membership. The OpenAPI `PUT /me/membership-context` operation therefore lacks a corresponding accepted port method. Add a reviewed compare-and-set/update contract with a session context version before implementation.
+5. **Context bootstrap access.** Membership is resolved before tenant GUC is established. The design must specify a narrow bootstrap read path that can validate the authenticated User's own Session and selected Membership without granting broad Membership or tenant-table enumeration. This bootstrap path must be separately tested and reviewed; it cannot depend on an already established tenant context.
+6. **Transaction ordering / TOCTOU.** Membership, current grants and resource scope must be revalidated within the same UnitOfWork that performs the protected read/write. For mutations, authorization must not be completed outside the transaction and then trusted after a race. External MFA/provider work happens before the short transaction; after it completes, Session/Membership/grants are revalidated within the transaction. The approved concurrency strategy must ensure revocation and protected writes have a defined serialization/ordering outcome.
+7. **Session-wide context switching.** If active Membership is stored on the server-side Session, another tab sharing that Session may change it. The API needs a monotonic context version or equivalent compare-and-set semantics so stale tabs/requests detect context changes (409 or a documented safe retry), rather than silently acting under an unexpected context. Whether context is session-wide or per-client-tab remains a product/security decision.
+8. **Database threat boundary.** Transaction-local GUCs remain defense in depth against application query omissions, not a defense against arbitrary SQL under the shared `hudoorak_app` credential. Security must explicitly accept this residual risk or select stronger isolation before representing RLS as a boundary against application compromise.
+
+These clarifications supersede any conflicting generic flow above. No runtime code, API schema, ORM, migration, role, GRANT or RLS policy is changed by this addendum.
