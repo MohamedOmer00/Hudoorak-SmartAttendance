@@ -22,7 +22,7 @@ Adopt the following as the logical persistence boundary for the identity foundat
 2. **Membership is scoped access relationship, not a role.** It belongs to exactly one User and one Organization, and is either Organization-scoped or exactly one Branch-scoped.
 3. **Session is server-side and revocable.** The browser presents only a random opaque secret; the database stores only a verifier/digest. A Session is bound to one User and at most one selected tenant Membership at a time.
 4. **The selected Membership is authoritative only after server-side revalidation.** No browser-supplied User, Organization, Branch, role, permission or context version is trusted as authority.
-5. **Context Version is a monotonic compare-and-set version.** Each successful context change increments it exactly once; stale concurrent requests fail with HTTP 409.
+5. **Context Version is a monotonic compare-and-set version.** Each successful context change increments it exactly once; stale concurrent requests fail with HTTP 412 Precondition Failed.
 6. **A tenant Membership cannot represent Platform scope.** Platform authorization requires a separate Platform principal/grant resolution path. A null Membership is not proof of Platform authority.
 7. **New identity-owned primary keys use native PostgreSQL UUIDv4.** Existing Organization, Branch and Student integer primary keys remain unchanged.
 8. **No effective RBAC model is frozen here.** Membership existence alone grants no permissions; AUTH-OPEN-12 remains open.
@@ -490,7 +490,7 @@ This is a recommended narrow access boundary, not an approved `SECURITY DEFINER`
 
 For security-state mutations that touch multiple identity rows, use one documented lock order: **User → Membership → Session**. A session digest lookup may first identify the candidate internal Session/User keys, but the implementation must lock in this order and then revalidate the digest, ownership, status and context version under the locks before changing data.
 
-The membership-selection command must use a database compare-and-set against `context_version`. The first request with the current version may change the selected Membership and increment the version by one. A competing request carrying the old version must receive HTTP 409, not become an unauthenticated 401 merely because the first request rotated the browser secret.
+The membership-selection command must use a database compare-and-set against `context_version`. The first request with the current version may change the selected Membership and increment the version by one. A competing request carrying a stale version must receive HTTP 412 Precondition Failed, not become an unauthenticated 401 merely because the first request changed context. The same Session credential remains valid across ordinary context selection.
 
 Therefore:
 - a routine context switch changes only selected Membership and `context_version`;
@@ -504,10 +504,11 @@ Therefore:
 The current `hudoorak-identity-v1.openapi.yaml` definition of `selectMyMembershipContext` (IF-AUTH-003) accepts only `membership_id` and returns only `active_membership`. It does not currently carry an expected context version or return the new version/ETag.
 
 Before implementation, amend this **existing** operation (do not create a new IF ID or operationId) to:
-- require an `If-Match` precondition containing the last server-issued context version;
-- return the new context version in the response and as an `ETag`;
-- return the existing 409 Conflict response when the version is stale;
-- define a missing-precondition response (recommended 428 Precondition Required);
+- return a strong `ETag` for the current selected-context representation, incorporating the server-issued Context Version;
+- require `If-Match` with that strong ETag for a context change;
+- return the new Context Version in the response body and a new `ETag` after success;
+- return 412 Precondition Failed when the If-Match validator is stale (the existing 409 response may remain for separate domain conflicts);
+- return 428 Precondition Required when the required `If-Match` header is missing;
 - ensure the Membership list/bootstrap response exposes the current version and current selected Membership reference without making the client authoritative.
 
 This is an OpenAPI contract amendment that must pass the strict 34-operation contract validator. It is not implemented in this PR.
@@ -538,7 +539,7 @@ Proposed transaction:
 3. Acquire row locks in the defined order: User, requested Membership, then Session. Revalidate the digest, User state, selected context and requested Membership after the locks are held.
 4. Compare the caller's expected context version with the persisted `context_version`. The expected value is only an optimistic concurrency precondition, never authorization data.
 5. Validate that the requested Membership belongs to the authenticated User, is selectable under the approved lifecycle, and has a consistent Organization/Branch relationship.
-6. Reject if context version is stale; return 409 without changing state.
+6. Reject if context version is stale; return 412 Precondition Failed without changing state.
 7. Update `selected_context_kind` and `selected_membership_id`, then increment `context_version` exactly once. A normal context switch does **not** rotate the session secret or CSRF token; they remain bound to the authenticated Session, not to the selected Membership.
 8. Write the required audit record and commit atomically.
 9. Return the new context version/ETag only after successful commit; no new cookie or CSRF token is issued for a routine switch.
@@ -630,7 +631,7 @@ The following proposal-local acceptance cases are required before persistent ada
 | USM-T22 | Cookie-authenticated mutation omits or replays CSRF token | Request is rejected |
 | USM-T23 | Browser sends forged identity/tenant headers | Headers are ignored as authority |
 | USM-T24 | Membership selection uses current context_version | Version increments once and context is bound in the same transaction |
-| USM-T25 | Two tabs send the same expected version concurrently | Exactly one context update succeeds; the other receives 409 |
+| USM-T25 | Two tabs send the same expected version concurrently | Exactly one different-context update succeeds; the other receives 412 Precondition Failed |
 | USM-T26 | Context-selection transaction rolls back | Prior context/version/digest remain consistent; no half-rotated state |
 | USM-T27 | User logs out | Server-side Session is revoked; cookie deletion alone is insufficient |
 | USM-T28 | User revokes another User's session | No effect and no session-existence disclosure |
