@@ -122,8 +122,8 @@ The synthetic RoleAssignment tests may create rows with `assignment_state='activ
 | Bind RoleAssignment composite User/Membership FK to `identity.memberships` | IMPLEMENTED IN DISPOSABLE FIXTURE |
 | Bind Membership Organization/Branch to tenant tables | IMPLEMENTED IN DISPOSABLE FIXTURE |
 | Bind Session selected Membership to the same User/Membership key | IMPLEMENTED IN DISPOSABLE FIXTURE |
-| App direct identity-table access | DENIED IN TEST ROLE; validated by integration tests |
-| RoleAssignment conformance tests against linked identity parents | IMPLEMENTED; CI PENDING |
+| App direct identity-table access | DENIED IN TEST ROLE; validated by passing integration tests |
+| RoleAssignment conformance tests against linked identity parents | PASSED — run 49590176132/job 152705140393; 32 integration + 10 static checks on disposable PostgreSQL 18.7 |
 | Formal identity physical-schema approval | OPEN |
 | Security/Database approval of function boundary, grants and lock protocol | OPEN |
 | Full PTB and identity race matrix | OPEN |
