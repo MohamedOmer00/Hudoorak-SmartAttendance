@@ -1,0 +1,292 @@
+{
+  "catalog_id": "HUD-SEC-03-TESTS",
+  "version": "0.1",
+  "status": "SPECIFIED_AND_EXECUTED_IN_DISPOSABLE_POSTGRESQL_CI_ONLY",
+  "database": "PostgreSQL 18.7 disposable GitHub Actions service",
+  "application_login": "hudoorak_app direct LOGIN",
+  "fixture_identity": "separate admin connection for create/drop/fixtures only",
+  "production_scope": "No production identity/RBAC schema, DDL, ORM or migration is modified.",
+  "functional_cases_total": 28,
+  "cases": [
+    {
+      "id": "RBAC-PG-001",
+      "title": "Direct app assertions use hudoorak_app login",
+      "category": "connection_security",
+      "given": "The RBAC suite is running against the disposable PostgreSQL service.",
+      "when": "An application-path test opens its connection.",
+      "then": "current_user is hudoorak_app and no privileged role attributes are present.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-002",
+      "title": "The application role cannot create schema objects",
+      "category": "connection_security",
+      "given": "The direct hudoorak_app login is connected.",
+      "when": "It attempts CREATE in rbac_trial.",
+      "then": "The database denies schema CREATE; only the test admin provisions schema and fixtures.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-003",
+      "title": "Membership/User composite key rejects foreign ownership",
+      "category": "relational_integrity",
+      "given": "A RoleAssignment is proposed for a User and another User's Membership.",
+      "when": "The insert is attempted through hudoorak_app.",
+      "then": "The composite FK rejects the assignment.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-004",
+      "title": "Only compatible RoleTemplate scope can be assigned",
+      "category": "scope_compatibility",
+      "given": "A Branch-only Doctor template is selected for an Organization Membership.",
+      "when": "The assignment is attempted.",
+      "then": "The database rejects it before activation.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-005",
+      "title": "Duplicate current assignment for same role is rejected",
+      "category": "uniqueness",
+      "given": "A Membership already has a pending/active/suspended assignment for one RoleTemplate.",
+      "when": "A second current assignment of the same template is inserted.",
+      "then": "The partial unique index rejects the duplicate.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-006",
+      "title": "The pilot maximum of two current assignments is enforced",
+      "category": "composition",
+      "given": "A Membership already has two pending/active/suspended assignments.",
+      "when": "A third current assignment is inserted.",
+      "then": "A Membership lock and database guard reject the third assignment.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-007",
+      "title": "One approved single-role set can activate",
+      "category": "exact_set",
+      "given": "A Membership has one active assignment matching a published single-role combination and the Organization has both approval domains.",
+      "when": "The transaction commits.",
+      "then": "The exact one-role set is accepted.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-008",
+      "title": "The exact Doctor plus Supervisor set can activate in approved synthetic fixture",
+      "category": "exact_set",
+      "given": "One Membership has Doctor and Supervisor assignments, and the exact combination is published with distinct Operations and Security approvals.",
+      "when": "Both RoleAssignments become active in one transaction.",
+      "then": "The exact two-role set is accepted in the disposable fixture only.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-009",
+      "title": "Missing organization-specific combination approval is denied",
+      "category": "exact_set",
+      "given": "The combination is published but the target Organization lacks its approval rows.",
+      "when": "The second role is activated.",
+      "then": "The deferred exact-set guard rejects commit.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-010",
+      "title": "Unlisted Branch Administrator plus Doctor set is denied",
+      "category": "exact_set",
+      "given": "Single-role templates are valid but no exact Branch Administrator plus Doctor combination exists.",
+      "when": "The second role is activated.",
+      "then": "The complete set fails exact-set matching and the transaction rolls back.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-011",
+      "title": "Hard incompatibility overrides a mistakenly published combination",
+      "category": "separation_of_duties",
+      "given": "A synthetic combination row exists for Branch Administrator plus Supervisor, and an incompatibility rule is present.",
+      "when": "The complete role set is activated.",
+      "then": "The deferred guard rejects the set despite its combination row.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-012",
+      "title": "Assignment initiator/approver cannot be the target or each other",
+      "category": "approval",
+      "given": "A target User is receiving a RoleAssignment.",
+      "when": "The caller uses target as requester/approver or uses the same user for requester and approver.",
+      "then": "The CHECK/trigger rejects the assignment.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-013",
+      "title": "RoleAssignment state transitions follow the allowed graph",
+      "category": "lifecycle",
+      "given": "An assignment is pending, active or suspended.",
+      "when": "The caller requests a transition.",
+      "then": "Allowed transitions succeed; pending/active/suspended to terminal revoked/expired are accepted; forbidden transitions fail.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-014",
+      "title": "Revoked and expired RoleAssignments are terminal",
+      "category": "lifecycle",
+      "given": "An assignment is revoked or expired.",
+      "when": "The caller attempts to reactivate it.",
+      "then": "The state transition is rejected; a new Assignment ID is required.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-015",
+      "title": "Membership suspension suspends active RoleAssignments",
+      "category": "membership_cascade",
+      "given": "A Membership has active RoleAssignments.",
+      "when": "Membership is suspended with actor and reason.",
+      "then": "All active assignments become suspended in the same transaction.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-016",
+      "title": "Membership reactivation does not revive old RoleAssignments",
+      "category": "membership_cascade",
+      "given": "Membership and its RoleAssignments were suspended.",
+      "when": "Membership returns to active.",
+      "then": "The RoleAssignments remain suspended and require fresh approval/revalidation.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-017",
+      "title": "Membership ending terminally revokes all current RoleAssignments",
+      "category": "membership_cascade",
+      "given": "A Membership has pending, active and/or suspended RoleAssignments.",
+      "when": "Membership transitions to ended with reason and actor.",
+      "then": "All current assignments become revoked terminally and audit/evidence is recorded.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-018",
+      "title": "RoleAssignment event write failure rolls back state change",
+      "category": "atomicity",
+      "given": "A RoleAssignment state change requires an event record in the same transaction.",
+      "when": "The event trigger is forced to fail.",
+      "then": "The state mutation rolls back and no success is visible.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-019",
+      "title": "RoleAssignment event history is append-only",
+      "category": "audit_evidence",
+      "given": "A RoleAssignment event has been committed.",
+      "when": "The app attempts UPDATE or DELETE on the event.",
+      "then": "The event journal rejects mutation.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-020",
+      "title": "Published permission and RoleTemplate versions are immutable",
+      "category": "immutability",
+      "given": "A permission or RoleTemplate is published.",
+      "when": "The app tries to edit or delete the published version.",
+      "then": "Mutation is rejected.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-021",
+      "title": "Published RoleCombination members and approvals are immutable",
+      "category": "immutability",
+      "given": "A RoleCombination has been published.",
+      "when": "The app tries to alter its exact members or approvals.",
+      "then": "Mutation is rejected.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-022",
+      "title": "The policy version is immutable after publication",
+      "category": "immutability",
+      "given": "A role policy version has been published.",
+      "when": "The app tries to edit the policy version.",
+      "then": "Mutation is rejected.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-023",
+      "title": "The policy publisher requires at least one published combination",
+      "category": "publication",
+      "given": "A policy version is draft with no published combinations.",
+      "when": "The app or admin attempts to publish the policy.",
+      "then": "Publication is rejected until at least one exact combination is published.",
+      "execution_identity": "admin_fixture_or_app_path",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-024",
+      "title": "Role scope incompatibility is rejected even when permission scope is SELF",
+      "category": "scope_compatibility",
+      "given": "A role template does not accept the Membership scope.",
+      "when": "It carries permissions scoped SELF or ASSIGNED_RESOURCE.",
+      "then": "Membership-scope compatibility still rejects it.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-025",
+      "title": "Permission union only uses RoleAssignments on the selected Membership",
+      "category": "permission_provenance",
+      "given": "The same User has separate RoleAssignments on two Memberships.",
+      "when": "The effective permission query is constrained to one selected Membership.",
+      "then": "Only assignments on the selected Membership contribute; no cross-membership union occurs.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-026",
+      "title": "Overlapping permissions retain all contributing RoleAssignment sources",
+      "category": "permission_provenance",
+      "given": "Two roles in one approved set both include the same permission.",
+      "when": "The effective permission source query runs.",
+      "then": "Both contributing assignment IDs are represented in the result.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-027",
+      "title": "Concurrent conflicting additions cannot commit an unapproved set",
+      "category": "concurrency",
+      "given": "Two direct app connections attempt incompatible role additions to one Membership.",
+      "when": "Both transactions lock User/Membership and proceed concurrently.",
+      "then": "At most one valid single role commits; the incompatible pair is rejected.",
+      "execution_identity": "hudoorak_app_direct_login",
+      "status": "SPECIFIED_PENDING_CI"
+    },
+    {
+      "id": "RBAC-PG-028",
+      "title": "Fixture schema and data are removed after the suite",
+      "category": "fixture_safety",
+      "given": "The PostgreSQL conformance suite completes.",
+      "when": "Teardown runs using the admin connection.",
+      "then": "The isolated rbac_trial schema and synthetic fixtures are dropped; no application schema changes remain.",
+      "execution_identity": "separate_admin_fixture_setup",
+      "status": "SPECIFIED_PENDING_CI"
+    }
+  ]
+}
