@@ -422,3 +422,18 @@ The following are normative design clarifications and must be reflected in the f
 8. **Database threat boundary.** Transaction-local GUCs remain defense in depth against application query omissions, not a defense against arbitrary SQL under the shared `hudoorak_app` credential. Security must explicitly accept this residual risk or select stronger isolation before representing RLS as a boundary against application compromise.
 
 These clarifications supersede any conflicting generic flow above. No runtime code, API schema, ORM, migration, role, GRANT or RLS policy is changed by this addendum.
+
+
+## 14. Test-only contract/fake implementation alignment
+
+The first five remediation items from the security review have been reflected in the framework-free domain contracts and test fakes. See HUD-BE-04.37 for exact behavior and limitations.
+
+Normative interface updates:
+- `AuthorizationPort.require` and `can_delegate` receive `AuthorizationSubject` (User + Session + one active selected Membership).
+- Permission and scope fake grants are keyed by Membership ID, not User ID.
+- Scope comparison is exact by default.
+- `ScopeKind` distinguishes PLATFORM, ORGANIZATION and BRANCH; PLATFORM is explicit and carries no tenant identifiers.
+- `SessionDescriptor.context_version` and `SessionStorePort.compare_and_set_membership_context` define stale-tab/session context conflict behavior.
+- `UnitOfWorkPort.bind_tenant_context` defines a single immutable tenant context binding per active transaction.
+
+These are interface and test-fake changes only. No production provider, application use case, HTTP route, persistence implementation or PostgreSQL context propagation exists yet. The 44 TCTX functional contracts remain specified and are not thereby marked executed. No integration or RLS gate is closed.
