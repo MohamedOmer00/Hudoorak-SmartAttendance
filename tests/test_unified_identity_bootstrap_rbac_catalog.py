@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "fixtures" / "unified_identity_bootstrap_rbac_postgres.sql"
+INTEGRATION = ROOT / "integration" / "test_unified_identity_bootstrap_rbac_postgres.py"
+
+
+class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
+    def test_fixture_has_one_canonical_copy_of_each_parent_table(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        expected = (
+            "tenant.organizations",
+            "tenant.branches",
+            "identity.users",
+            "identity.memberships",
+            "identity.sessions",
+        )
+        for table in expected:
+            with self.subTest(table=table):
+                self.assertEqual(len(re.findall(rf"CREATE TABLE\\s+{re.escape(table)}\\s*\\(", sql, re.I)), 1)
+
+    def test_canonical_contract_has_no_legacy_session_or_membership_columns(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        identity_prefix = sql.split("-- Unified Bootstrap", 1)[0]
+        self.assertIn("scope_type TEXT", identity_prefix)
+        self.assertNotIn("scope_kind TEXT", identity_prefix)
+        self.assertIn("revocation_reason TEXT", identity_prefix)
+        self.assertIn("ck_identity_session_revocation_pair", identity_prefix)
+        self.assertNotIn("session_state TEXT", identity_prefix)
+
+    def test_bootstrap_is_transaction_backend_bound_and_uses_persisted_capability(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        self.assertIn("pg_backend_pid()", sql)
+        self.assertIn("pg_current_xact_id()", sql)
+        self.assertIn("pg_current_xact_id_if_assigned()", sql)
+        self.assertIn("app.request_context_id", sql)
+        self.assertIn("session_user <> 'hudoorak_app'", sql)
+        self.assertIn("one tenant context is already bound to this transaction", sql)
+
+    def test_force_rls_and_roleassignment_schema_are_in_same_fixture(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        for required in (
+            "ALTER TABLE identity.users FORCE ROW LEVEL SECURITY",
+            "ALTER TABLE identity.memberships FORCE ROW LEVEL SECURITY",
+            "ALTER TABLE identity.sessions FORCE ROW LEVEL SECURITY",
+            "ALTER TABLE app_data.attendance_records FORCE ROW LEVEL SECURITY",
+            "CREATE TABLE security_trial.role_assignments",
+            "CREATE TABLE private_auth.request_contexts",
+            "CREATE FUNCTION identity.resolve_session_bootstrap",
+            "CREATE FUNCTION private_auth.current_request_context",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, sql)
+
+    def test_integrated_suite_exercises_bootstrap_rls_roleassignment_and_adversarial_cases(self) -> None:
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "test_bootstrap_then_rls_read_then_roleassignment_write_in_one_transaction",
+            "test_forged_gucs_without_private_capability_return_no_rows",
+            "test_capability_replay_after_commit_fails_in_new_transaction",
+            "test_secret_rotation_invalidates_old_digest_and_accepts_only_new_digest",
+            "test_revocation_pair_is_enforced_and_revoked_session_fails_closed",
+            "test_user_membership_and_session_locks_are_held_until_request_commit",
+            "test_membership_suspension_invalidates_future_bootstrap",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, tests)
+
+
+if __name__ == "__main__":
+    unittest.main()
