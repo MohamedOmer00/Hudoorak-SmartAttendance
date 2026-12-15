@@ -20,11 +20,11 @@ class IdentityRoleAssignmentCatalogTests(unittest.TestCase):
         cls.integration = INTEGRATION.read_text(encoding="utf-8")
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_contract_catalog_has_32_unique_stable_ids(self) -> None:
+    def test_contract_catalog_has_33_unique_stable_ids(self) -> None:
         items = self.catalog["contracts"]
         ids = [item["id"] for item in items]
-        self.assertEqual(len(ids), 32)
-        self.assertEqual(ids, [f"IRAS-PG-{n:03d}" for n in range(1, 33)])
+        self.assertEqual(len(ids), 33)
+        self.assertEqual(ids, [f"IRAS-PG-{n:03d}" for n in range(1, 34)])
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_every_contract_maps_to_a_real_integration_test(self) -> None:
@@ -46,6 +46,10 @@ class IdentityRoleAssignmentCatalogTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE security_trial.memberships", self.fixture)
         self.assertNotIn("security_trial.users", self.fixture)
         self.assertNotIn("security_trial.memberships", self.fixture)
+        self.assertNotIn("last_changed_by_user_id UUID NULL REFERENCES identity.users", self.fixture)
+        self.assertNotIn("last_reason_code TEXT NULL", self.fixture)
+        self.assertIn("private_identity.membership_lifecycle_events", self.fixture)
+        self.assertIn("REVOKE ALL ON SCHEMA identity, tenant, security_trial FROM PUBLIC", self.fixture)
 
     def test_role_assignment_foreign_keys_reference_canonical_identity_tables(self) -> None:
         self.assertIn("REFERENCES identity.users(user_id)", self.fixture)
@@ -72,8 +76,10 @@ class IdentityRoleAssignmentCatalogTests(unittest.TestCase):
         self.assertNotIn("GRANT UPDATE ON identity.memberships", tail)
 
     def test_sensitive_parent_reads_are_inside_hardened_security_definer_functions(self) -> None:
-        self.assertGreaterEqual(self.fixture.count("SECURITY DEFINER"), 6)
-        self.assertGreaterEqual(self.fixture.count("SET search_path = pg_catalog, pg_temp"), 6)
+        self.assertGreaterEqual(self.fixture.count("SECURITY DEFINER"), 5)
+        self.assertGreaterEqual(self.fixture.count("SET search_path = pg_catalog, pg_temp"), 5)
+        self.assertIn("GRANT INSERT ON private_identity.membership_lifecycle_events TO hudoorak_security_fn_owner", self.fixture)
+        self.assertNotIn("cascade_membership_role_state", self.fixture)
         self.assertIn("ALTER FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT)", self.fixture)
         self.assertIn("REVOKE ALL ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT) FROM PUBLIC", self.fixture)
 
