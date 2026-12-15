@@ -55,6 +55,31 @@ CREATE TABLE identity.memberships (
 );
 ALTER TABLE identity.memberships OWNER TO hudoorak_identity_owner;
 
+CREATE OR REPLACE FUNCTION identity.reject_membership_identity_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+    IF NEW.membership_id IS DISTINCT FROM OLD.membership_id
+       OR NEW.user_id IS DISTINCT FROM OLD.user_id
+       OR NEW.organization_id IS DISTINCT FROM OLD.organization_id
+       OR NEW.scope_type IS DISTINCT FROM OLD.scope_type
+       OR NEW.branch_id IS DISTINCT FROM OLD.branch_id THEN
+        RAISE EXCEPTION 'Membership ownership and institutional scope are immutable; create a new relationship'
+            USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END;
+$function$;
+ALTER FUNCTION identity.reject_membership_identity_change()
+    OWNER TO hudoorak_identity_owner;
+REVOKE ALL ON FUNCTION identity.reject_membership_identity_change() FROM PUBLIC;
+
+CREATE TRIGGER trg_identity_membership_identity_immutable
+BEFORE UPDATE OF membership_id, user_id, organization_id, scope_type, branch_id
+ON identity.memberships
+FOR EACH ROW EXECUTE FUNCTION identity.reject_membership_identity_change();
+
 CREATE TABLE identity.sessions (
     session_id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
