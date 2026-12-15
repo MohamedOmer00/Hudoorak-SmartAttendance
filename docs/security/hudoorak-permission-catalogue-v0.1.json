@@ -1,0 +1,1738 @@
+{
+  "catalog_id": "HUD-SEC-02",
+  "title": "Hudoorak Permission Catalogue and Five Institutional Role Mapping",
+  "version": "0.1",
+  "status": "DRAFT_REVIEW_BASELINE_NO_EFFECTIVE_GRANTS",
+  "canonical": false,
+  "effective_grants_activated": 0,
+  "source_of_truth": "This JSON is the machine-readable proposal; the Markdown specification explains its semantics.",
+  "baselines": [
+    "HUD-SRS-001 v1.0",
+    "HUD-03.7",
+    "HUD-03.17",
+    "HUD-03.18",
+    "HUD-BE-04.27",
+    "HUD-BE-04.46"
+  ],
+  "roles": [
+    {
+      "role_id": "ROLE-INSTITUTION-ADMIN",
+      "name_ar": "مدير المؤسسة",
+      "name_en": "Institution Administrator",
+      "scope": "ORGANIZATION",
+      "assignment_policy": "PRIVILEGED_TWO_PERSON_APPROVAL",
+      "permissions": [
+        "HUD-PERM-001",
+        "HUD-PERM-002",
+        "HUD-PERM-003",
+        "HUD-PERM-004",
+        "HUD-PERM-005",
+        "HUD-PERM-006",
+        "HUD-PERM-007",
+        "HUD-PERM-008",
+        "HUD-PERM-017",
+        "HUD-PERM-018",
+        "HUD-PERM-019",
+        "HUD-PERM-020",
+        "HUD-PERM-021",
+        "HUD-PERM-022",
+        "HUD-PERM-023",
+        "HUD-PERM-024",
+        "HUD-PERM-025",
+        "HUD-PERM-026",
+        "HUD-PERM-027",
+        "HUD-PERM-028",
+        "HUD-PERM-029",
+        "HUD-PERM-030",
+        "HUD-PERM-031",
+        "HUD-PERM-032",
+        "HUD-PERM-033",
+        "HUD-PERM-034",
+        "HUD-PERM-035",
+        "HUD-PERM-040",
+        "HUD-PERM-041",
+        "HUD-PERM-042",
+        "HUD-PERM-043",
+        "HUD-PERM-063",
+        "HUD-PERM-064",
+        "HUD-PERM-071",
+        "HUD-PERM-072",
+        "HUD-PERM-073",
+        "HUD-PERM-074",
+        "HUD-PERM-075"
+      ]
+    },
+    {
+      "role_id": "ROLE-BRANCH-ADMIN",
+      "name_ar": "مدير الفرع",
+      "name_en": "Branch Administrator",
+      "scope": "BRANCH",
+      "assignment_policy": "PRIVILEGED_TWO_PERSON_APPROVAL",
+      "permissions": [
+        "HUD-PERM-001",
+        "HUD-PERM-002",
+        "HUD-PERM-003",
+        "HUD-PERM-004",
+        "HUD-PERM-005",
+        "HUD-PERM-006",
+        "HUD-PERM-007",
+        "HUD-PERM-008",
+        "HUD-PERM-019",
+        "HUD-PERM-021",
+        "HUD-PERM-026",
+        "HUD-PERM-027",
+        "HUD-PERM-028",
+        "HUD-PERM-029",
+        "HUD-PERM-036",
+        "HUD-PERM-037",
+        "HUD-PERM-038",
+        "HUD-PERM-039",
+        "HUD-PERM-044",
+        "HUD-PERM-045",
+        "HUD-PERM-060",
+        "HUD-PERM-061",
+        "HUD-PERM-062",
+        "HUD-PERM-065",
+        "HUD-PERM-066"
+      ]
+    },
+    {
+      "role_id": "ROLE-DOCTOR",
+      "name_ar": "الدكتور",
+      "name_en": "Doctor",
+      "scope": "ASSIGNED_RESOURCE",
+      "assignment_policy": "STANDARD_TEMPLATE_ASSIGNMENT",
+      "permissions": [
+        "HUD-PERM-001",
+        "HUD-PERM-002",
+        "HUD-PERM-003",
+        "HUD-PERM-004",
+        "HUD-PERM-005",
+        "HUD-PERM-006",
+        "HUD-PERM-007",
+        "HUD-PERM-008",
+        "HUD-PERM-046",
+        "HUD-PERM-047",
+        "HUD-PERM-048",
+        "HUD-PERM-049",
+        "HUD-PERM-050",
+        "HUD-PERM-051",
+        "HUD-PERM-052",
+        "HUD-PERM-067"
+      ]
+    },
+    {
+      "role_id": "ROLE-SUPERVISOR",
+      "name_ar": "المشرف",
+      "name_en": "Supervisor",
+      "scope": "BRANCH",
+      "assignment_policy": "STANDARD_TEMPLATE_ASSIGNMENT",
+      "permissions": [
+        "HUD-PERM-001",
+        "HUD-PERM-002",
+        "HUD-PERM-003",
+        "HUD-PERM-004",
+        "HUD-PERM-005",
+        "HUD-PERM-006",
+        "HUD-PERM-007",
+        "HUD-PERM-008",
+        "HUD-PERM-053",
+        "HUD-PERM-054",
+        "HUD-PERM-055",
+        "HUD-PERM-056",
+        "HUD-PERM-057",
+        "HUD-PERM-062"
+      ]
+    },
+    {
+      "role_id": "ROLE-STUDENT",
+      "name_ar": "الطالب",
+      "name_en": "Student",
+      "scope": "SELF",
+      "assignment_policy": "STANDARD_TEMPLATE_ASSIGNMENT",
+      "permissions": [
+        "HUD-PERM-001",
+        "HUD-PERM-002",
+        "HUD-PERM-003",
+        "HUD-PERM-004",
+        "HUD-PERM-005",
+        "HUD-PERM-006",
+        "HUD-PERM-007",
+        "HUD-PERM-008",
+        "HUD-PERM-009",
+        "HUD-PERM-010",
+        "HUD-PERM-011",
+        "HUD-PERM-012",
+        "HUD-PERM-013",
+        "HUD-PERM-014",
+        "HUD-PERM-015",
+        "HUD-PERM-016"
+      ]
+    }
+  ],
+  "platform_role_separate": {
+    "role_id": "ROLE-PLATFORM-ADMIN-SEPARATE-PRINCIPAL",
+    "name_ar": "مدير المنصة",
+    "name_en": "Platform Administrator",
+    "scope": "PLATFORM",
+    "assignment_policy": "SEPARATE_PLATFORM_PRINCIPAL_NOT_A_TENANT_MEMBERSHIP",
+    "permissions": [
+      "HUD-PERM-079",
+      "HUD-PERM-080",
+      "HUD-PERM-081",
+      "HUD-PERM-082",
+      "HUD-PERM-083",
+      "HUD-PERM-084"
+    ]
+  },
+  "policy": {
+    "default_decision": "DENY",
+    "selected_membership_context": "EXACTLY_ONE_SERVER_RESOLVED_ACTIVE_MEMBERSHIP_PER_TENANT_REQUEST",
+    "permission_union_across_memberships": false,
+    "role_stacking_per_membership": false,
+    "max_active_role_templates_per_membership": 1,
+    "role_template_editing_by_tenant": false,
+    "direct_user_permission_grants_in_pilot": false,
+    "delegation_enabled_in_pilot": false,
+    "all_permissions_delegable": false,
+    "explicit_deny_records": false,
+    "ungranted_or_unknown_permission": "DENY",
+    "cache_policy": "NO_CROSS_REQUEST_EFFECTIVE_PERMISSION_CACHE_IN_PILOT; RECOMPUTE_OR_REVALIDATE_PER_REQUEST",
+    "immutable_scope": "Membership and role assignment scope cannot be widened or moved in place",
+    "suspension_and_end": "Revoke bound sessions atomically with membership state and mandatory audit",
+    "reactivation": "Never revive prior sessions or assignments that are not otherwise valid",
+    "platform_boundary": "Platform identity/grant resolver is separate; Platform Administrator is not a tenant Membership role",
+    "branch_membership_admin": "Institution Administrator may manage the organization-owned Membership registry for branches in the same organization; this does not authorize branch operational data",
+    "branch_admin_ceiling": "Exact Branch only; eligible non-privileged staff Memberships; no Student admission, no Organization scope, no role assignment",
+    "doctor_boundary": "Assigned courses and lectures only; lecture close does not create checkout; no gate/device administration",
+    "supervisor_boundary": "Gate monitoring/manual verification/operational exceptions only; no Membership lifecycle or device credential administration",
+    "student_boundary": "Self records only after verified Student link; no other person's records",
+    "privileged_role_assignment": "Institution/Branch Administrator assignment requires two distinct authorized Institution Administrators; initiator and approver cannot be target",
+    "unresolved": "Formal institution sign-off, canonical permission IDs, security approval, session/MFA policy, audit/Legal/Privacy approval, and API x-authz mapping remain open"
+  },
+  "permissions": [
+    {
+      "permission_id": "HUD-PERM-001",
+      "key": "profile.read_self",
+      "resource": "user_profile",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "authenticated_user_id = target_user_id",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-002",
+      "key": "profile.update_self",
+      "resource": "user_profile",
+      "action": "update",
+      "scope": "SELF",
+      "relationship_predicate": "authenticated_user_id = target_user_id; allow-listed profile fields only",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "REAUTH_POLICY_PENDING",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-003",
+      "key": "sessions.read_self",
+      "resource": "session_metadata",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "session.user_id = authenticated_user_id; secret fields excluded",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-AUTH-007"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-004",
+      "key": "sessions.revoke_self",
+      "resource": "session_metadata",
+      "action": "revoke",
+      "scope": "SELF",
+      "relationship_predicate": "session.user_id = authenticated_user_id",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "REAUTH_POLICY_PENDING",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "IF-AUTH-008"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-005",
+      "key": "security.read_self",
+      "resource": "account_security_metadata",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "authenticated_user_id = target_user_id; never return secrets",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-AUTH-009"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-006",
+      "key": "security.manage_self",
+      "resource": "account_security_metadata",
+      "action": "manage",
+      "scope": "SELF",
+      "relationship_predicate": "authenticated_user_id = target_user_id; password/MFA/recovery controls",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_03_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_step_up",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "IF-AUTH-009"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-007",
+      "key": "memberships.list_self",
+      "resource": "membership_summary",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "membership.user_id = authenticated_user_id; return only owned memberships",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-AUTH-003"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-008",
+      "key": "memberships.select_self",
+      "resource": "membership_context",
+      "action": "select",
+      "scope": "SELF",
+      "relationship_predicate": "membership.user_id = authenticated_user_id AND membership is active/current",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-AUTH-003"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-009",
+      "key": "student.admission.claim_self",
+      "resource": "student_admission_claim",
+      "action": "submit",
+      "scope": "SELF",
+      "relationship_predicate": "claimant proves ownership and matches authoritative admission record",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "CONTACT_VERIFICATION_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "automated_authoritative_match",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-IDENTITY-001"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-010",
+      "key": "student.registration.submit_self",
+      "resource": "student_registration_request",
+      "action": "submit",
+      "scope": "SELF",
+      "relationship_predicate": "request.user_id = authenticated_user_id; rate-limited",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-IDENTITY-002"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-011",
+      "key": "student.registration.read_self",
+      "resource": "student_registration_request",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "request.user_id = authenticated_user_id",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-012",
+      "key": "student.schedule.read_self",
+      "resource": "student_schedule",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "student record linked to authenticated user; institution/branch match",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-013",
+      "key": "student.attendance.read_self",
+      "resource": "student_attendance",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "attendance.student_id belongs to authenticated user; no peer records",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-014",
+      "key": "student.requests.submit_self",
+      "resource": "student_excuse_or_request",
+      "action": "submit",
+      "scope": "SELF",
+      "relationship_predicate": "request relates only to own Student record",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-015",
+      "key": "student.requests.read_self",
+      "resource": "student_excuse_or_request",
+      "action": "read",
+      "scope": "SELF",
+      "relationship_predicate": "request.student_id belongs to authenticated user",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "self_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-016",
+      "key": "student.biometric_consent.manage_self",
+      "resource": "biometric_consent",
+      "action": "manage",
+      "scope": "SELF",
+      "relationship_predicate": "own Student identity only; consent/withdrawal metadata; no image or embedding read",
+      "data_sensitivity": "BIOMETRIC_RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "authenticated_user"
+      ],
+      "approval": "explicit_consent_workflow",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "HUD-FR-BIO-001"
+        ],
+        "notes": "This does not grant access to raw images, face embeddings, liveness scores or biometric storage."
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-017",
+      "key": "membership.directory.read.organization",
+      "resource": "membership_directory",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "selected active Organization Membership; target organization equals selected organization",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-MEM-001"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-018",
+      "key": "membership.detail.read.organization",
+      "resource": "membership_record",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "selected active Organization Membership; target membership belongs to selected organization",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-MEM-001"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-019",
+      "key": "membership.directory.read.branch",
+      "resource": "membership_directory",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "selected active Branch Membership; exact organization_id + branch_id match",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-MEM-001"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-020",
+      "key": "membership.invitation.issue_staff.organization",
+      "resource": "staff_invitation",
+      "action": "create",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "eligible staff only; branch target, if supplied, must belong to selected organization",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-IDENTITY-004"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-021",
+      "key": "membership.invitation.issue_staff.branch",
+      "resource": "staff_invitation",
+      "action": "create",
+      "scope": "BRANCH",
+      "relationship_predicate": "eligible staff only; exact selected branch; no student admission or elevated role",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-IDENTITY-004"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-022",
+      "key": "membership.lifecycle.activate.organization",
+      "resource": "membership",
+      "action": "activate",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "target membership belongs to selected organization; accepted invitation or approved student admission required",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_preconditions",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-023",
+      "key": "membership.lifecycle.suspend.organization",
+      "resource": "membership",
+      "action": "suspend",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "target membership belongs to selected organization; no self-action; privileged safeguards apply",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_reason",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-024",
+      "key": "membership.lifecycle.reactivate.organization",
+      "resource": "membership",
+      "action": "reactivate",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "target membership belongs to selected organization; suspension cleared; no session revival",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_reason",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-025",
+      "key": "membership.lifecycle.end.organization",
+      "resource": "membership",
+      "action": "end",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "target membership belongs to selected organization; terminal; last-admin invariant",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_reason",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-026",
+      "key": "membership.lifecycle.activate_staff.branch",
+      "resource": "staff_membership",
+      "action": "activate",
+      "scope": "BRANCH",
+      "relationship_predicate": "non-privileged staff membership in exact branch; valid accepted invitation",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_preconditions",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-027",
+      "key": "membership.lifecycle.suspend_staff.branch",
+      "resource": "staff_membership",
+      "action": "suspend",
+      "scope": "BRANCH",
+      "relationship_predicate": "non-privileged staff membership in exact branch; no self-action",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_reason",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-028",
+      "key": "membership.lifecycle.reactivate_staff.branch",
+      "resource": "staff_membership",
+      "action": "reactivate",
+      "scope": "BRANCH",
+      "relationship_predicate": "non-privileged staff membership in exact branch; suspension cleared",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_reason",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-029",
+      "key": "membership.lifecycle.end_staff.branch",
+      "resource": "staff_membership",
+      "action": "end",
+      "scope": "BRANCH",
+      "relationship_predicate": "non-privileged staff membership in exact branch; cannot target privileged administrator",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_reason",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-030",
+      "key": "student.registration.review.organization",
+      "resource": "student_registration_request",
+      "action": "decide",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "request belongs to selected organization; reviewer not the applicant; reason required",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "independent_reviewer",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "IF-IDENTITY-003"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-031",
+      "key": "organization.settings.read",
+      "resource": "organization_settings",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "selected Organization Membership; exact organization",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-032",
+      "key": "organization.settings.manage",
+      "resource": "organization_settings",
+      "action": "manage",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "selected Organization Membership; allowed settings only; precedence rules enforced",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-033",
+      "key": "branch.create.organization",
+      "resource": "branch_registry",
+      "action": "create",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "new branch is owned by selected organization",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-034",
+      "key": "branch.update.organization",
+      "resource": "branch_registry",
+      "action": "update",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "target branch belongs to selected organization; immutable ownership key",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-035",
+      "key": "branch.lifecycle.manage.organization",
+      "resource": "branch_registry",
+      "action": "manage",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "activate/deactivate only within selected organization; history retained",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-036",
+      "key": "branch.settings.read.branch",
+      "resource": "branch_settings",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "selected active Branch Membership; exact branch",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-037",
+      "key": "branch.settings.manage.branch",
+      "resource": "branch_settings",
+      "action": "manage",
+      "scope": "BRANCH",
+      "relationship_predicate": "selected active Branch Membership; exact branch; policy precedence enforced",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-038",
+      "key": "rooms.read.branch",
+      "resource": "rooms",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "room.branch_id equals selected branch",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-039",
+      "key": "rooms.manage.branch",
+      "resource": "rooms",
+      "action": "manage",
+      "scope": "BRANCH",
+      "relationship_predicate": "room.branch_id equals selected branch; capacity/code/availability invariants",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-040",
+      "key": "academic_structure.read.organization",
+      "resource": "academic_structure",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "course/department/term belongs to selected organization",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-041",
+      "key": "academic_structure.manage.organization",
+      "resource": "academic_structure",
+      "action": "manage",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "course/department/term belongs to selected organization; no cross-organization links",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-042",
+      "key": "schedule.read.organization",
+      "resource": "schedule",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "schedule belongs to selected organization",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-043",
+      "key": "schedule.manage.organization",
+      "resource": "schedule",
+      "action": "manage",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "schedule belongs to selected organization; target branch must be child of same organization",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-044",
+      "key": "schedule.read.branch",
+      "resource": "schedule",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "schedule.branch_id equals selected branch",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-045",
+      "key": "schedule.manage.branch",
+      "resource": "schedule",
+      "action": "manage",
+      "scope": "BRANCH",
+      "relationship_predicate": "schedule.branch_id equals selected branch; room/lecture ownership checked",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-046",
+      "key": "doctor.assigned_courses.read",
+      "resource": "course_assignment",
+      "action": "read",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "doctor has current assignment to the target course within current branch",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-047",
+      "key": "doctor.assigned_lectures.read",
+      "resource": "lecture",
+      "action": "read",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "doctor is assigned to the exact lecture and branch",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-048",
+      "key": "doctor.assigned_rosters.read",
+      "resource": "lecture_roster",
+      "action": "read",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "roster belongs to an assigned lecture; minimum student fields only",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-049",
+      "key": "lecture.start.assigned",
+      "resource": "lecture_session",
+      "action": "start",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "doctor is the assigned lecturer; lecture schedule and branch are valid",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation_with_audit",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-050",
+      "key": "lecture.close.assigned",
+      "resource": "lecture_session",
+      "action": "close",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "doctor is the assigned lecturer; no per-lecture checkout is created",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation_with_audit",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-051",
+      "key": "lecture.attendance.read.assigned",
+      "resource": "lecture_attendance",
+      "action": "read",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "attendance belongs only to the exact assigned lecture",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-052",
+      "key": "lecture.attendance.record.assigned",
+      "resource": "lecture_attendance",
+      "action": "record",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "record only through approved lecture attendance workflow; not an unrestricted manual correction",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-053",
+      "key": "gate.dashboard.read.branch",
+      "resource": "gate_dashboard",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "gate belongs to exact selected branch",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "supervisor"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-054",
+      "key": "gate.events.read.branch",
+      "resource": "gate_events",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "events belong to exact selected branch; minimize personal data",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "supervisor"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-055",
+      "key": "attendance.gate.manual",
+      "resource": "gate_attendance",
+      "action": "record",
+      "scope": "BRANCH",
+      "relationship_predicate": "authorized staff verification; card/student-number match; reason; exact branch; audit",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "supervisor"
+      ],
+      "approval": "manual_verification_evidence_and_audit",
+      "audit_required": true,
+      "status": "EXISTING_LITERAL_REVIEW_REQUIRED",
+      "legacy_literal": "attendance.gate.manual"
+    },
+    {
+      "permission_id": "HUD-PERM-056",
+      "key": "gate.exceptions.read.branch",
+      "resource": "attendance_exception",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "exception belongs to exact selected branch; filtered to operational need",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "supervisor"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-057",
+      "key": "gate.sync_status.read.branch",
+      "resource": "device_sync_status",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "sync status belongs to exact selected branch; no credential or payload exposure",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "supervisor"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-058",
+      "key": "gate.exceptions.resolve.branch",
+      "resource": "attendance_exception",
+      "action": "resolve",
+      "scope": "BRANCH",
+      "relationship_predicate": "exact branch; reason and audit; no change to raw event; independent review for high impact",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-059",
+      "key": "attendance.gate.correct",
+      "resource": "gate_attendance",
+      "action": "correct",
+      "scope": "BRANCH",
+      "relationship_predicate": "separate authorized correction workflow; original event retained; reason and independent review",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": true,
+      "status": "EXISTING_LITERAL_REVIEW_REQUIRED",
+      "legacy_literal": "attendance.gate.correct"
+    },
+    {
+      "permission_id": "HUD-PERM-060",
+      "key": "attendance.points.manage",
+      "resource": "attendance_point",
+      "action": "manage",
+      "scope": "BRANCH",
+      "relationship_predicate": "point belongs to exact branch; Branch Administrator only",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "EXISTING_LITERAL_REVIEW_REQUIRED",
+      "legacy_literal": "attendance.points.manage"
+    },
+    {
+      "permission_id": "HUD-PERM-061",
+      "key": "attendance.devices.manage",
+      "resource": "attendance_device",
+      "action": "manage",
+      "scope": "BRANCH",
+      "relationship_predicate": "device registered to exact branch; credential lifecycle is separate machine identity",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "EXISTING_LITERAL_REVIEW_REQUIRED",
+      "legacy_literal": "attendance.devices.manage"
+    },
+    {
+      "permission_id": "HUD-PERM-062",
+      "key": "devices.status.read.branch",
+      "resource": "device_status",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "device belongs to exact branch; no secrets",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "supervisor",
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-063",
+      "key": "reports.attendance.aggregate.read.organization",
+      "resource": "attendance_aggregate_report",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "aggregated data for selected organization; no unnecessary student-level detail",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-064",
+      "key": "reports.attendance.aggregate.export.organization",
+      "resource": "attendance_aggregate_report",
+      "action": "export",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "same organization; export fields allow-listed; export audited",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-065",
+      "key": "reports.attendance.summary.read.branch",
+      "resource": "attendance_summary_report",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "aggregate/summary for exact selected branch",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-066",
+      "key": "reports.attendance.summary.export.branch",
+      "resource": "attendance_summary_report",
+      "action": "export",
+      "scope": "BRANCH",
+      "relationship_predicate": "same branch; export fields allow-listed; export audited",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "branch_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-067",
+      "key": "reports.lecture.read.assigned",
+      "resource": "lecture_report",
+      "action": "read",
+      "scope": "ASSIGNED_RESOURCE",
+      "relationship_predicate": "only lectures assigned to the Doctor",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "doctor"
+      ],
+      "approval": "assignment_relation",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-068",
+      "key": "audit.events.read.organization",
+      "resource": "audit_event_projection",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "organization-owned events only; legal/security audit approval required",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_AUD_ERD_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": false,
+      "status": "RESERVED_DISABLED_PILOT"
+    },
+    {
+      "permission_id": "HUD-PERM-069",
+      "key": "audit.events.read.branch",
+      "resource": "audit_event_projection",
+      "action": "read",
+      "scope": "BRANCH",
+      "relationship_predicate": "exact branch events only; legal/security audit approval required",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_AUD_ERD_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": false,
+      "status": "RESERVED_DISABLED_PILOT"
+    },
+    {
+      "permission_id": "HUD-PERM-070",
+      "key": "retention.holds.manage",
+      "resource": "legal_hold",
+      "action": "manage",
+      "scope": "BRANCH",
+      "relationship_predicate": "legal/privacy-authorized personnel only; scope-aware holds",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "LEGAL_PRIVACY_SECURITY_APPROVAL_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": true,
+      "status": "EXISTING_LITERAL_REVIEW_REQUIRED",
+      "legacy_literal": "retention.holds.manage"
+    },
+    {
+      "permission_id": "HUD-PERM-071",
+      "key": "role.catalog.read.organization",
+      "resource": "role_template_catalogue",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "approved built-in role templates only; no authority from display labels",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-RBAC-001"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-072",
+      "key": "permission.matrix.read.organization",
+      "resource": "permission_matrix",
+      "action": "read",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "read-only view of approved policy version; Draft values visibly labelled",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_in_scope",
+      "audit_required": false,
+      "status": {
+        "interface_refs": [
+          "IF-RBAC-002"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-073",
+      "key": "role.assignment.assign.standard.organization",
+      "resource": "membership_role_assignment",
+      "action": "assign",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "only approved Student/Doctor/Supervisor template; target membership and Student/Employee link eligible",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_02_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "single_actor_with_audit",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "IF-RBAC-003"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-074",
+      "key": "role.assignment.assign.privileged.organization",
+      "resource": "privileged_role_assignment",
+      "action": "assign",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "Institution Admin or Branch Admin only; two distinct authorized Institution Admins; target is not either actor",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_02_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "two_person_distinct_institution_admins",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "IF-RBAC-003"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-075",
+      "key": "role.assignment.revoke.organization",
+      "resource": "membership_role_assignment",
+      "action": "revoke",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "target role assignment belongs to selected organization; last-admin invariant; no self action",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_01_02_14_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "institution_admin"
+      ],
+      "approval": "independent_review_for_privileged_role",
+      "audit_required": true,
+      "status": {
+        "interface_refs": [
+          "IF-RBAC-003"
+        ]
+      }
+    },
+    {
+      "permission_id": "HUD-PERM-076",
+      "key": "delegation.request.organization",
+      "resource": "permission_delegation",
+      "action": "request",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "disabled for pilot; future bounded permission subset only",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": false,
+      "status": "RESERVED_DISABLED_PILOT",
+      "interface_refs": [
+        "IF-RBAC-004"
+      ]
+    },
+    {
+      "permission_id": "HUD-PERM-077",
+      "key": "delegation.decide.organization",
+      "resource": "permission_delegation",
+      "action": "decide",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "disabled for pilot; requester cannot approve own request",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": true,
+      "status": "RESERVED_DISABLED_PILOT",
+      "interface_refs": [
+        "IF-RBAC-004"
+      ]
+    },
+    {
+      "permission_id": "HUD-PERM-078",
+      "key": "delegation.revoke.organization",
+      "resource": "permission_delegation",
+      "action": "revoke",
+      "scope": "ORGANIZATION",
+      "relationship_predicate": "disabled for pilot; future explicit reviewer/grantor authority",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": true,
+      "status": "RESERVED_DISABLED_PILOT",
+      "interface_refs": [
+        "IF-RBAC-004"
+      ]
+    },
+    {
+      "permission_id": "HUD-PERM-079",
+      "key": "platform.organizations.read",
+      "resource": "platform_organization",
+      "action": "read",
+      "scope": "PLATFORM",
+      "relationship_predicate": "Platform principal only; metadata fields only",
+      "data_sensitivity": "CONFIDENTIAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "platform_admin"
+      ],
+      "approval": "platform_policy_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-080",
+      "key": "platform.organizations.create",
+      "resource": "platform_organization",
+      "action": "create",
+      "scope": "PLATFORM",
+      "relationship_predicate": "Platform principal only; institution bootstrap controls required",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "platform_admin"
+      ],
+      "approval": "platform_two_person_candidate",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-081",
+      "key": "platform.organizations.lifecycle.manage",
+      "resource": "platform_organization",
+      "action": "manage",
+      "scope": "PLATFORM",
+      "relationship_predicate": "Platform principal only; no automatic tenant content access",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "platform_admin"
+      ],
+      "approval": "platform_two_person_candidate",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-082",
+      "key": "platform.subscriptions.manage",
+      "resource": "platform_subscription",
+      "action": "manage",
+      "scope": "PLATFORM",
+      "relationship_predicate": "Platform principal only; billing/subscription metadata only",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "platform_admin"
+      ],
+      "approval": "platform_policy_only",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-083",
+      "key": "platform.settings.manage",
+      "resource": "platform_settings",
+      "action": "manage",
+      "scope": "PLATFORM",
+      "relationship_predicate": "Platform principal only; platform configuration allow-list",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUTH_OPEN_12_PLATFORM_REVIEW_REQUIRED",
+      "delegable": false,
+      "grantable_by": [
+        "platform_admin"
+      ],
+      "approval": "platform_two_person_candidate",
+      "audit_required": true,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-084",
+      "key": "platform.health.read",
+      "resource": "platform_service_health",
+      "action": "read",
+      "scope": "PLATFORM",
+      "relationship_predicate": "Platform principal only; operational metadata, no tenant business records",
+      "data_sensitivity": "INTERNAL",
+      "step_up": "NONE_PROPOSED",
+      "delegable": false,
+      "grantable_by": [
+        "platform_admin"
+      ],
+      "approval": "platform_policy_only",
+      "audit_required": false,
+      "status": "CANDIDATE_ONLY"
+    },
+    {
+      "permission_id": "HUD-PERM-085",
+      "key": "platform.audit.read",
+      "resource": "platform_audit_projection",
+      "action": "read",
+      "scope": "PLATFORM",
+      "relationship_predicate": "platform events only; Audit/Legal/Privacy approval required",
+      "data_sensitivity": "RESTRICTED",
+      "step_up": "AUD_ERD_LEGAL_PRIVACY_APPROVAL_REQUIRED",
+      "delegable": false,
+      "grantable_by": [],
+      "approval": "NOT_APPROVED",
+      "audit_required": false,
+      "status": "RESERVED_DISABLED_PILOT"
+    }
+  ]
+}
