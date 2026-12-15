@@ -1,0 +1,1116 @@
+
+
+CREATE SCHEMA identity AUTHORIZATION hudoorak_identity_owner;
+CREATE SCHEMA tenant AUTHORIZATION hudoorak_tenant_owner;
+CREATE SCHEMA security_trial AUTHORIZATION hudoorak_security_owner;
+CREATE SCHEMA private_identity AUTHORIZATION hudoorak_security_owner;
+
+CREATE TABLE tenant.organizations (
+    organization_id INTEGER PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('active', 'inactive', 'suspended'))
+);
+ALTER TABLE tenant.organizations OWNER TO hudoorak_tenant_owner;
+
+CREATE TABLE tenant.branches (
+    id INTEGER PRIMARY KEY,
+    organization_id INTEGER NOT NULL REFERENCES tenant.organizations(organization_id) ON DELETE RESTRICT,
+    status TEXT NOT NULL CHECK (status IN ('active', 'inactive', 'suspended')),
+    CONSTRAINT uq_identity_trial_branch_org_pair UNIQUE (organization_id, id)
+);
+ALTER TABLE tenant.branches OWNER TO hudoorak_tenant_owner;
+
+CREATE TABLE identity.users (
+    user_id UUID PRIMARY KEY,
+    account_state TEXT NOT NULL CHECK (account_state IN ('pending', 'active', 'suspended', 'disabled')),
+    credential_version BIGINT NOT NULL DEFAULT 1 CHECK (credential_version > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    suspended_at TIMESTAMPTZ NULL,
+    disabled_at TIMESTAMPTZ NULL
+);
+ALTER TABLE identity.users OWNER TO hudoorak_identity_owner;
+
+CREATE TABLE identity.memberships (
+    membership_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    organization_id INTEGER NOT NULL REFERENCES tenant.organizations(organization_id) ON DELETE RESTRICT,
+    scope_type TEXT NOT NULL CHECK (scope_type IN ('organization', 'branch')),
+    branch_id INTEGER NULL,
+    membership_state TEXT NOT NULL CHECK (membership_state IN ('pending', 'active', 'suspended', 'ended')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at TIMESTAMPTZ NULL,
+    CONSTRAINT uq_identity_membership_user_pair UNIQUE (user_id, membership_id),
+    CONSTRAINT ck_identity_membership_scope_shape CHECK (
+        (scope_type = 'organization' AND branch_id IS NULL)
+        OR (scope_type = 'branch' AND branch_id IS NOT NULL)
+    ),
+    CONSTRAINT fk_identity_membership_branch_org
+        FOREIGN KEY (organization_id, branch_id)
+        REFERENCES tenant.branches(organization_id, id) ON DELETE RESTRICT,
+    CONSTRAINT ck_identity_membership_ended_timestamp CHECK (
+        (membership_state = 'ended' AND ended_at IS NOT NULL)
+        OR (membership_state <> 'ended' AND ended_at IS NULL)
+    )
+);
+ALTER TABLE identity.memberships OWNER TO hudoorak_identity_owner;
+
+CREATE OR REPLACE FUNCTION identity.reject_membership_identity_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+    IF NEW.membership_id IS DISTINCT FROM OLD.membership_id
+       OR NEW.user_id IS DISTINCT FROM OLD.user_id
+       OR NEW.organization_id IS DISTINCT FROM OLD.organization_id
+       OR NEW.scope_type IS DISTINCT FROM OLD.scope_type
+       OR NEW.branch_id IS DISTINCT FROM OLD.branch_id THEN
+        RAISE EXCEPTION 'Membership ownership and institutional scope are immutable; create a new relationship'
+            USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END;
+$function$;
+ALTER FUNCTION identity.reject_membership_identity_change()
+    OWNER TO hudoorak_identity_owner;
+REVOKE ALL ON FUNCTION identity.reject_membership_identity_change() FROM PUBLIC;
+
+CREATE TRIGGER trg_identity_membership_identity_immutable
+BEFORE UPDATE OF membership_id, user_id, organization_id, scope_type, branch_id
+ON identity.memberships
+FOR EACH ROW EXECUTE FUNCTION identity.reject_membership_identity_change();
+
+CREATE TABLE identity.sessions (
+    session_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    session_secret_digest BYTEA NOT NULL UNIQUE
+        CHECK (octet_length(session_secret_digest) = 32),
+    csrf_token_digest BYTEA NOT NULL CHECK (octet_length(csrf_token_digest) = 32),
+    credential_version BIGINT NOT NULL CHECK (credential_version > 0),
+    selected_context_kind TEXT NOT NULL
+        CHECK (selected_context_kind IN ('none', 'tenant_membership', 'platform')),
+    selected_membership_id UUID NULL,
+    context_version BIGINT NOT NULL DEFAULT 0 CHECK (context_version >= 0),
+    session_policy_version TEXT NOT NULL,
+    issued_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_activity_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    idle_expires_at TIMESTAMPTZ NOT NULL,
+    absolute_expires_at TIMESTAMPTZ NOT NULL,
+    last_reauthenticated_at TIMESTAMPTZ NULL,
+    last_secret_rotated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    secret_version BIGINT NOT NULL DEFAULT 1 CHECK (secret_version > 0),
+    revoked_at TIMESTAMPTZ NULL,
+    revocation_reason TEXT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_identity_session_user_membership
+        FOREIGN KEY (user_id, selected_membership_id)
+        REFERENCES identity.memberships(user_id, membership_id) ON DELETE RESTRICT,
+    CONSTRAINT ck_identity_session_context_shape CHECK (
+        (selected_context_kind = 'tenant_membership' AND selected_membership_id IS NOT NULL)
+        OR (selected_context_kind IN ('none', 'platform') AND selected_membership_id IS NULL)
+    ),
+    CONSTRAINT ck_identity_session_expiry CHECK (
+        issued_at < absolute_expires_at
+        AND idle_expires_at <= absolute_expires_at
+    )
+);
+ALTER TABLE identity.sessions OWNER TO hudoorak_identity_owner;
+
+CREATE INDEX ix_identity_memberships_user_created
+    ON identity.memberships (user_id, created_at DESC);
+CREATE INDEX ix_identity_sessions_user_issued
+    ON identity.sessions (user_id, issued_at DESC);
+CREATE INDEX ix_identity_sessions_selected_membership
+    ON identity.sessions (selected_membership_id);
+
+
+CREATE TABLE security_trial.permissions (
+    permission_id TEXT PRIMARY KEY,
+    permission_key TEXT NOT NULL UNIQUE,
+    resource_key TEXT NOT NULL,
+    action_key TEXT NOT NULL,
+    scope_kind TEXT NOT NULL,
+    permission_state TEXT NOT NULL CHECK (permission_state IN ('draft','published','retired')),
+    delegable BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMPTZ NULL
+);
+
+CREATE TABLE security_trial.role_templates (
+    role_template_id UUID PRIMARY KEY,
+    role_key TEXT NOT NULL,
+    template_version INTEGER NOT NULL CHECK (template_version > 0),
+    display_name TEXT NOT NULL,
+    template_state TEXT NOT NULL CHECK (template_state IN ('draft','published','retired')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMPTZ NULL,
+    CONSTRAINT uq_trial_role_template_version UNIQUE (role_key,template_version),
+    CONSTRAINT ck_trial_template_publication CHECK (
+        (template_state = 'draft' AND published_at IS NULL)
+        OR (template_state IN ('published','retired') AND published_at IS NOT NULL)
+    )
+);
+
+CREATE TABLE security_trial.role_template_scope_compatibility (
+    role_template_id UUID NOT NULL REFERENCES security_trial.role_templates(role_template_id) ON DELETE RESTRICT,
+    scope_type TEXT NOT NULL CHECK (scope_type IN ('organization','branch')),
+    PRIMARY KEY (role_template_id,scope_type)
+);
+
+CREATE TABLE security_trial.role_template_permissions (
+    role_template_id UUID NOT NULL REFERENCES security_trial.role_templates(role_template_id) ON DELETE RESTRICT,
+    permission_id TEXT NOT NULL REFERENCES security_trial.permissions(permission_id) ON DELETE RESTRICT,
+    PRIMARY KEY (role_template_id,permission_id)
+);
+
+
+CREATE OR REPLACE FUNCTION security_trial.reject_published_role_template_mapping_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_role_template_id UUID;
+    v_permission_id TEXT;
+    v_template_state TEXT;
+    v_permission_state TEXT;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_role_template_id := OLD.role_template_id;
+        IF TG_TABLE_NAME = 'role_template_permissions' THEN
+            v_permission_id := OLD.permission_id;
+        END IF;
+    ELSE
+        v_role_template_id := NEW.role_template_id;
+        IF TG_TABLE_NAME = 'role_template_permissions' THEN
+            v_permission_id := NEW.permission_id;
+        END IF;
+    END IF;
+
+    SELECT template_state INTO v_template_state
+    FROM security_trial.role_templates
+    WHERE role_template_id = v_role_template_id;
+
+    IF v_template_state IN ('published','retired') THEN
+        RAISE EXCEPTION 'published RoleTemplate mappings are immutable'
+            USING ERRCODE = '55000';
+    END IF;
+
+    IF v_permission_id IS NOT NULL THEN
+        SELECT permission_state INTO v_permission_state
+        FROM security_trial.permissions
+        WHERE permission_id = v_permission_id;
+        IF v_permission_state IN ('published','retired') THEN
+            RAISE EXCEPTION 'published permission mappings are immutable'
+                USING ERRCODE = '55000';
+        END IF;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_role_template_permissions_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON security_trial.role_template_permissions
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_role_template_mapping_change();
+
+CREATE TRIGGER trg_trial_role_template_scopes_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON security_trial.role_template_scope_compatibility
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_role_template_mapping_change();
+
+CREATE TABLE security_trial.role_policy_versions (
+    policy_version_id UUID PRIMARY KEY,
+    version_number INTEGER NOT NULL UNIQUE CHECK (version_number > 0),
+    policy_state TEXT NOT NULL CHECK (policy_state IN ('draft','published','retired')),
+    created_by_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    published_by_user_id UUID NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMPTZ NULL,
+    change_reference TEXT NOT NULL,
+    CONSTRAINT ck_trial_policy_publication CHECK (
+        (policy_state = 'draft' AND published_at IS NULL)
+        OR (policy_state IN ('published','retired') AND published_at IS NOT NULL)
+    )
+);
+
+CREATE TABLE security_trial.role_combinations (
+    combination_id UUID PRIMARY KEY,
+    policy_version_id UUID NOT NULL REFERENCES security_trial.role_policy_versions(policy_version_id) ON DELETE RESTRICT,
+    combination_key TEXT NOT NULL,
+    scope_type TEXT NOT NULL CHECK (scope_type IN ('organization','branch')),
+    combination_state TEXT NOT NULL CHECK (combination_state IN ('draft','published','retired')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMPTZ NULL,
+    CONSTRAINT uq_trial_combination_key UNIQUE (policy_version_id,combination_key),
+    CONSTRAINT ck_trial_combination_publication CHECK (
+        (combination_state = 'draft' AND published_at IS NULL)
+        OR (combination_state IN ('published','retired') AND published_at IS NOT NULL)
+    )
+);
+
+CREATE TABLE security_trial.role_combination_members (
+    combination_id UUID NOT NULL REFERENCES security_trial.role_combinations(combination_id) ON DELETE RESTRICT,
+    role_template_id UUID NOT NULL REFERENCES security_trial.role_templates(role_template_id) ON DELETE RESTRICT,
+    PRIMARY KEY (combination_id,role_template_id)
+);
+
+CREATE TABLE security_trial.role_combination_approvals (
+    combination_id UUID NOT NULL REFERENCES security_trial.role_combinations(combination_id) ON DELETE RESTRICT,
+    organization_id INTEGER NOT NULL REFERENCES tenant.organizations(organization_id) ON DELETE RESTRICT,
+    approval_domain TEXT NOT NULL CHECK (approval_domain IN ('institution_operations','security')),
+    decision TEXT NOT NULL CHECK (decision IN ('approved','rejected')),
+    approved_by_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    approved_at TIMESTAMPTZ NOT NULL,
+    reason_code TEXT NOT NULL,
+    review_reference TEXT NOT NULL,
+    PRIMARY KEY (combination_id,organization_id,approval_domain),
+    CONSTRAINT uq_trial_combination_approver UNIQUE (combination_id,organization_id,approved_by_user_id)
+);
+
+CREATE TABLE security_trial.role_incompatibilities (
+    policy_version_id UUID NOT NULL REFERENCES security_trial.role_policy_versions(policy_version_id) ON DELETE RESTRICT,
+    role_template_a_id UUID NOT NULL REFERENCES security_trial.role_templates(role_template_id) ON DELETE RESTRICT,
+    role_template_b_id UUID NOT NULL REFERENCES security_trial.role_templates(role_template_id) ON DELETE RESTRICT,
+    reason_code TEXT NOT NULL,
+    PRIMARY KEY (policy_version_id,role_template_a_id,role_template_b_id),
+    CONSTRAINT ck_trial_incompatibility_order CHECK (role_template_a_id < role_template_b_id)
+);
+
+CREATE TABLE security_trial.role_assignments (
+    assignment_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,
+    membership_id UUID NOT NULL,
+    role_template_id UUID NOT NULL REFERENCES security_trial.role_templates(role_template_id) ON DELETE RESTRICT,
+    policy_version_id UUID NOT NULL REFERENCES security_trial.role_policy_versions(policy_version_id) ON DELETE RESTRICT,
+    assignment_state TEXT NOT NULL CHECK (assignment_state IN ('pending','active','suspended','revoked','expired')),
+    requested_by_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    approved_by_user_id UUID NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    last_changed_by_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    reason_code TEXT NOT NULL,
+    source_reference TEXT NULL,
+    request_correlation_id UUID NOT NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    first_activated_at TIMESTAMPTZ NULL,
+    suspended_at TIMESTAMPTZ NULL,
+    revoked_at TIMESTAMPTZ NULL,
+    expired_at TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_trial_assignment_user_membership
+        FOREIGN KEY (user_id,membership_id)
+        REFERENCES identity.memberships(user_id,membership_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT ck_trial_assignment_actor_not_target CHECK (
+        requested_by_user_id <> user_id
+        AND last_changed_by_user_id <> user_id
+        AND (approved_by_user_id IS NULL OR approved_by_user_id <> user_id)
+        AND (approved_by_user_id IS NULL OR approved_by_user_id <> requested_by_user_id)
+    ),
+    CONSTRAINT ck_trial_assignment_state_timestamps CHECK (
+        (assignment_state = 'pending'
+            AND first_activated_at IS NULL AND suspended_at IS NULL
+            AND revoked_at IS NULL AND expired_at IS NULL)
+        OR
+        (assignment_state = 'active'
+            AND first_activated_at IS NOT NULL AND suspended_at IS NULL
+            AND revoked_at IS NULL AND expired_at IS NULL)
+        OR
+        (assignment_state = 'suspended'
+            AND first_activated_at IS NOT NULL AND suspended_at IS NOT NULL
+            AND revoked_at IS NULL AND expired_at IS NULL)
+        OR
+        (assignment_state = 'revoked' AND revoked_at IS NOT NULL AND expired_at IS NULL)
+        OR
+        (assignment_state = 'expired' AND expired_at IS NOT NULL AND revoked_at IS NULL)
+    )
+);
+
+CREATE UNIQUE INDEX uq_trial_role_assignment_current_role
+ON security_trial.role_assignments (membership_id,role_template_id)
+WHERE assignment_state IN ('pending','active','suspended');
+
+CREATE INDEX ix_trial_role_assignment_membership_state
+ON security_trial.role_assignments (membership_id,assignment_state);
+
+CREATE INDEX ix_trial_role_assignment_user_membership_state
+ON security_trial.role_assignments (user_id,membership_id,assignment_state);
+
+CREATE INDEX ix_trial_role_assignment_template_state
+ON security_trial.role_assignments (role_template_id,assignment_state);
+
+CREATE TABLE security_trial.role_assignment_events (
+    event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
+    event_id UUID PRIMARY KEY,
+    assignment_id UUID NOT NULL REFERENCES security_trial.role_assignments(assignment_id) ON DELETE RESTRICT,
+    from_state TEXT NULL,
+    to_state TEXT NOT NULL,
+    actor_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    reason_code TEXT NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX ix_trial_assignment_events_assignment_time
+ON security_trial.role_assignment_events (assignment_id,event_seq);
+
+CREATE OR REPLACE FUNCTION security_trial.reject_published_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_state TEXT;
+BEGIN
+    v_state := to_jsonb(OLD) ->> TG_ARGV[0];
+    IF v_state IN ('published','retired') THEN
+        RAISE EXCEPTION 'published or retired policy data is immutable: %.%', TG_TABLE_SCHEMA, TG_TABLE_NAME
+            USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_permission_immutable
+BEFORE UPDATE OR DELETE ON security_trial.permissions
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_mutation('permission_state');
+
+CREATE TRIGGER trg_trial_template_immutable
+BEFORE UPDATE OR DELETE ON security_trial.role_templates
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_mutation('template_state');
+
+CREATE TRIGGER trg_trial_policy_immutable
+BEFORE UPDATE OR DELETE ON security_trial.role_policy_versions
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_mutation('policy_state');
+
+CREATE TRIGGER trg_trial_combination_immutable
+BEFORE UPDATE OR DELETE ON security_trial.role_combinations
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_mutation('combination_state');
+
+CREATE OR REPLACE FUNCTION security_trial.reject_published_combination_member_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_combination_id UUID;
+    v_state TEXT;
+BEGIN
+    v_combination_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.combination_id ELSE NEW.combination_id END;
+    SELECT combination_state INTO v_state
+    FROM security_trial.role_combinations
+    WHERE combination_id = v_combination_id;
+    IF v_state IN ('published','retired') THEN
+        RAISE EXCEPTION 'members of a published/retired combination are immutable'
+            USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_combination_members_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON security_trial.role_combination_members
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_combination_member_change();
+
+CREATE OR REPLACE FUNCTION security_trial.reject_published_approval_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_combination_id UUID;
+    v_state TEXT;
+BEGIN
+    v_combination_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.combination_id ELSE NEW.combination_id END;
+    SELECT combination_state INTO v_state
+    FROM security_trial.role_combinations
+    WHERE combination_id = v_combination_id;
+    IF v_state IN ('published','retired') THEN
+        RAISE EXCEPTION 'approvals for a published/retired combination are immutable'
+            USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_combination_approvals_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON security_trial.role_combination_approvals
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_published_approval_change();
+
+CREATE OR REPLACE FUNCTION security_trial.validate_combination_publication()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_policy_state TEXT;
+    v_member_count INTEGER;
+    v_bad_scope_count INTEGER;
+BEGIN
+    IF NEW.combination_state = 'published' AND OLD.combination_state <> 'published' THEN
+        SELECT policy_state INTO v_policy_state
+        FROM security_trial.role_policy_versions
+        WHERE policy_version_id = NEW.policy_version_id;
+
+        IF v_policy_state <> 'draft' THEN
+            RAISE EXCEPTION 'combination must be assembled while policy is draft'
+                USING ERRCODE = '23514';
+        END IF;
+
+        SELECT count(*) INTO v_member_count
+        FROM security_trial.role_combination_members
+        WHERE combination_id = NEW.combination_id;
+
+        IF v_member_count < 1 OR v_member_count > 2 THEN
+            RAISE EXCEPTION 'combination must contain one or two role templates'
+                USING ERRCODE = '23514';
+        END IF;
+
+        SELECT count(*) INTO v_bad_scope_count
+        FROM security_trial.role_combination_members cm
+        WHERE cm.combination_id = NEW.combination_id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM security_trial.role_template_scope_compatibility sc
+              WHERE sc.role_template_id = cm.role_template_id
+                AND sc.scope_type = NEW.scope_type
+          );
+
+        IF v_bad_scope_count > 0 THEN
+            RAISE EXCEPTION 'combination contains a role incompatible with its Membership scope'
+                USING ERRCODE = '23514';
+        END IF;
+
+        IF EXISTS (
+            SELECT 1
+            FROM security_trial.role_combination_members cm
+            JOIN security_trial.role_templates rt USING (role_template_id)
+            WHERE cm.combination_id = NEW.combination_id
+              AND rt.template_state <> 'published'
+        ) THEN
+            RAISE EXCEPTION 'all member RoleTemplates must be published'
+                USING ERRCODE = '23514';
+        END IF;
+
+        NEW.published_at := CURRENT_TIMESTAMP;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_combination_publish_guard
+BEFORE UPDATE OF combination_state ON security_trial.role_combinations
+FOR EACH ROW EXECUTE FUNCTION security_trial.validate_combination_publication();
+
+CREATE OR REPLACE FUNCTION security_trial.validate_policy_publication()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.policy_state = 'published' AND OLD.policy_state = 'draft' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM security_trial.role_combinations
+            WHERE policy_version_id = NEW.policy_version_id
+              AND combination_state = 'published'
+        ) THEN
+            RAISE EXCEPTION 'a published policy requires at least one published exact combination'
+                USING ERRCODE = '23514';
+        END IF;
+        NEW.published_at := CURRENT_TIMESTAMP;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_policy_publish_guard
+BEFORE UPDATE OF policy_state ON security_trial.role_policy_versions
+FOR EACH ROW EXECUTE FUNCTION security_trial.validate_policy_publication();
+
+CREATE OR REPLACE FUNCTION security_trial.lock_and_guard_role_assignment()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_user_id UUID;
+    v_membership_id UUID;
+    v_membership_state TEXT;
+    v_membership_scope TEXT;
+    v_template_state TEXT;
+    v_current_count INTEGER;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'RoleAssignment rows are not deleted; revoke or expire them'
+            USING ERRCODE = '55000';
+    END IF;
+
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.assignment_state <> 'pending' THEN
+            RAISE EXCEPTION 'new RoleAssignments must begin in pending state'
+                USING ERRCODE = '23514';
+        END IF;
+        v_user_id := NEW.user_id;
+        v_membership_id := NEW.membership_id;
+    ELSE
+        IF NEW.assignment_id <> OLD.assignment_id
+           OR NEW.user_id <> OLD.user_id
+           OR NEW.membership_id <> OLD.membership_id
+           OR NEW.role_template_id <> OLD.role_template_id
+           OR NEW.policy_version_id <> OLD.policy_version_id
+           OR NEW.requested_by_user_id <> OLD.requested_by_user_id
+           OR NEW.requested_at <> OLD.requested_at THEN
+            RAISE EXCEPTION 'RoleAssignment identity/provenance fields are immutable'
+                USING ERRCODE = '55000';
+        END IF;
+
+        IF NEW.assignment_state <> OLD.assignment_state AND NOT (
+            (OLD.assignment_state = 'pending' AND NEW.assignment_state IN ('active','revoked','expired'))
+            OR (OLD.assignment_state = 'active' AND NEW.assignment_state IN ('suspended','revoked','expired'))
+            OR (OLD.assignment_state = 'suspended' AND NEW.assignment_state IN ('active','revoked','expired'))
+        ) THEN
+            RAISE EXCEPTION 'forbidden RoleAssignment state transition: % -> %',
+                OLD.assignment_state, NEW.assignment_state
+                USING ERRCODE = '23514';
+        END IF;
+
+        v_user_id := OLD.user_id;
+        v_membership_id := OLD.membership_id;
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            'hudoorak:identity:user:' || v_user_id::TEXT,
+            20261215
+        )
+    );
+    PERFORM 1 FROM identity.users WHERE user_id = v_user_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'RoleAssignment User does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            'hudoorak:identity:membership:' || v_membership_id::TEXT,
+            20261215
+        )
+    );
+
+    SELECT membership_state,scope_type
+    INTO v_membership_state,v_membership_scope
+    FROM identity.memberships
+    WHERE membership_id = v_membership_id AND user_id = v_user_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'RoleAssignment does not reference a Membership owned by the User'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.last_changed_by_user_id IS NULL OR NEW.last_changed_by_user_id = NEW.user_id THEN
+        RAISE EXCEPTION 'RoleAssignment change actor is missing or is the target User'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.requested_by_user_id = NEW.user_id
+       OR (NEW.approved_by_user_id IS NOT NULL
+           AND (NEW.approved_by_user_id = NEW.user_id
+                OR NEW.approved_by_user_id = NEW.requested_by_user_id)) THEN
+        RAISE EXCEPTION 'self-approval or same requester/approver is forbidden'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM security_trial.role_template_scope_compatibility sc
+        WHERE sc.role_template_id = NEW.role_template_id
+          AND sc.scope_type = v_membership_scope
+    ) THEN
+        RAISE EXCEPTION 'RoleTemplate is incompatible with Membership scope'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.assignment_state = 'active' THEN
+        IF v_membership_state <> 'active' THEN
+            RAISE EXCEPTION 'RoleAssignment cannot be active under a non-active Membership'
+                USING ERRCODE = '23514';
+        END IF;
+
+        SELECT template_state INTO v_template_state
+        FROM security_trial.role_templates
+        WHERE role_template_id = NEW.role_template_id;
+
+        IF v_template_state <> 'published' THEN
+            RAISE EXCEPTION 'only a published RoleTemplate can be activated'
+                USING ERRCODE = '23514';
+        END IF;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM security_trial.role_policy_versions
+            WHERE policy_version_id = NEW.policy_version_id
+              AND policy_state = 'published'
+        ) THEN
+            RAISE EXCEPTION 'only a published role policy version can be used'
+                USING ERRCODE = '23514';
+        END IF;
+        NEW.first_activated_at := COALESCE(NEW.first_activated_at,CURRENT_TIMESTAMP);
+        NEW.suspended_at := NULL;
+        NEW.revoked_at := NULL;
+        NEW.expired_at := NULL;
+    ELSIF NEW.assignment_state = 'suspended' THEN
+        NEW.suspended_at := CURRENT_TIMESTAMP;
+        NEW.revoked_at := NULL;
+        NEW.expired_at := NULL;
+    ELSIF NEW.assignment_state = 'revoked' THEN
+        NEW.revoked_at := CURRENT_TIMESTAMP;
+        NEW.expired_at := NULL;
+    ELSIF NEW.assignment_state = 'expired' THEN
+        NEW.expired_at := CURRENT_TIMESTAMP;
+        NEW.revoked_at := NULL;
+    ELSIF NEW.assignment_state = 'pending' THEN
+        NEW.first_activated_at := NULL;
+        NEW.suspended_at := NULL;
+        NEW.revoked_at := NULL;
+        NEW.expired_at := NULL;
+    END IF;
+
+    IF NEW.assignment_state IN ('pending','active','suspended') THEN
+        SELECT count(*) INTO v_current_count
+        FROM security_trial.role_assignments
+        WHERE membership_id = v_membership_id
+          AND assignment_state IN ('pending','active','suspended')
+          AND assignment_id <> COALESCE(NEW.assignment_id,'00000000-0000-0000-0000-000000000000'::UUID);
+
+        IF v_current_count >= 2 THEN
+            RAISE EXCEPTION 'pilot cap is two current RoleAssignments per Membership'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    NEW.updated_at := CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_role_assignment_guard
+BEFORE INSERT OR UPDATE OR DELETE ON security_trial.role_assignments
+FOR EACH ROW EXECUTE FUNCTION security_trial.lock_and_guard_role_assignment();
+
+CREATE OR REPLACE FUNCTION security_trial.record_role_assignment_event()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_from_state TEXT;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        v_from_state := NULL;
+    ELSE
+        IF NEW.assignment_state = OLD.assignment_state THEN
+            RETURN NEW;
+        END IF;
+        v_from_state := OLD.assignment_state;
+    END IF;
+
+    IF current_setting('security_trial.fail_assignment_event',TRUE) = 'on' THEN
+        RAISE EXCEPTION 'synthetic assignment event write failure'
+            USING ERRCODE = 'XX000';
+    END IF;
+
+    INSERT INTO security_trial.role_assignment_events (
+        event_id,assignment_id,from_state,to_state,actor_user_id,reason_code
+    )
+    VALUES (
+        gen_random_uuid(),NEW.assignment_id,v_from_state,NEW.assignment_state,
+        NEW.last_changed_by_user_id,NEW.reason_code
+    );
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_trial_role_assignment_event
+AFTER INSERT OR UPDATE ON security_trial.role_assignments
+FOR EACH ROW EXECUTE FUNCTION security_trial.record_role_assignment_event();
+
+CREATE OR REPLACE FUNCTION security_trial.reject_assignment_event_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'RoleAssignment events are append-only'
+        USING ERRCODE = '55000';
+END;
+$$;
+
+CREATE TRIGGER trg_trial_assignment_event_immutable
+BEFORE UPDATE OR DELETE ON security_trial.role_assignment_events
+FOR EACH ROW EXECUTE FUNCTION security_trial.reject_assignment_event_mutation();
+
+CREATE OR REPLACE FUNCTION security_trial.assert_exact_active_role_set(p_membership_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_user_id UUID;
+    v_org_id INTEGER;
+    v_scope TEXT;
+    v_membership_state TEXT;
+    v_active_count INTEGER;
+    v_policy_count INTEGER;
+    v_policy_version_id UUID;
+    v_combination_id UUID;
+    v_approval_domain_count INTEGER;
+    v_distinct_approver_count INTEGER;
+    v_bad_multi_approval_count INTEGER;
+BEGIN
+    SELECT user_id,organization_id,scope_type,membership_state
+    INTO v_user_id,v_org_id,v_scope,v_membership_state
+    FROM identity.memberships
+    WHERE membership_id = p_membership_id;
+
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    SELECT count(*),count(DISTINCT policy_version_id)
+    INTO v_active_count,v_policy_count
+    FROM security_trial.role_assignments
+    WHERE membership_id = p_membership_id
+      AND assignment_state = 'active';
+
+    -- PostgreSQL has no min(uuid) aggregate. With exactly one distinct policy
+    -- version, fetch that UUID directly after counting the distinct versions.
+    IF v_policy_count = 1 THEN
+        SELECT policy_version_id
+        INTO v_policy_version_id
+        FROM security_trial.role_assignments
+        WHERE membership_id = p_membership_id
+          AND assignment_state = 'active'
+        LIMIT 1;
+    ELSE
+        v_policy_version_id := NULL;
+    END IF;
+
+    IF v_active_count = 0 THEN
+        RETURN;
+    END IF;
+
+    IF v_membership_state <> 'active' THEN
+        RAISE EXCEPTION 'active RoleAssignments require an active Membership'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF v_active_count > 2 THEN
+        RAISE EXCEPTION 'more than two active RoleAssignments are forbidden'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF v_policy_count <> 1 THEN
+        RAISE EXCEPTION 'all active RoleAssignments must use one policy version'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM security_trial.role_policy_versions
+        WHERE policy_version_id = v_policy_version_id
+          AND policy_state = 'published'
+    ) THEN
+        RAISE EXCEPTION 'active RoleAssignments require a published policy version'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT c.combination_id
+    INTO v_combination_id
+    FROM security_trial.role_combinations c
+    WHERE c.policy_version_id = v_policy_version_id
+      AND c.scope_type = v_scope
+      AND c.combination_state = 'published'
+      AND (
+          SELECT count(*) FROM security_trial.role_combination_members cm
+          WHERE cm.combination_id = c.combination_id
+      ) = v_active_count
+      AND NOT EXISTS (
+          SELECT 1
+          FROM security_trial.role_assignments ra
+          WHERE ra.membership_id = p_membership_id
+            AND ra.assignment_state = 'active'
+            AND NOT EXISTS (
+                SELECT 1 FROM security_trial.role_combination_members cm
+                WHERE cm.combination_id = c.combination_id
+                  AND cm.role_template_id = ra.role_template_id
+            )
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM security_trial.role_combination_members cm
+          WHERE cm.combination_id = c.combination_id
+            AND NOT EXISTS (
+                SELECT 1 FROM security_trial.role_assignments ra
+                WHERE ra.membership_id = p_membership_id
+                  AND ra.assignment_state = 'active'
+                  AND ra.role_template_id = cm.role_template_id
+            )
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM security_trial.role_incompatibilities ri
+          WHERE ri.policy_version_id = v_policy_version_id
+          AND EXISTS (
+              SELECT 1 FROM security_trial.role_assignments ra
+              WHERE ra.membership_id = p_membership_id
+                AND ra.assignment_state = 'active'
+                AND ra.role_template_id = ri.role_template_a_id
+          )
+          AND EXISTS (
+              SELECT 1 FROM security_trial.role_assignments rb
+              WHERE rb.membership_id = p_membership_id
+                AND rb.assignment_state = 'active'
+                AND rb.role_template_id = ri.role_template_b_id
+          )
+      )
+    LIMIT 1;
+
+    IF v_combination_id IS NULL THEN
+        RAISE EXCEPTION 'complete active RoleTemplate set does not match a published exact RoleCombination'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT count(DISTINCT approval_domain),count(DISTINCT approved_by_user_id)
+    INTO v_approval_domain_count,v_distinct_approver_count
+    FROM security_trial.role_combination_approvals
+    WHERE combination_id = v_combination_id
+      AND organization_id = v_org_id
+      AND decision = 'approved'
+      AND approval_domain IN ('institution_operations','security');
+
+    IF v_approval_domain_count <> 2 OR v_distinct_approver_count <> 2 THEN
+        RAISE EXCEPTION 'exact combination lacks distinct Institution Operations and Security approval'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF v_active_count > 1 THEN
+        SELECT count(*) INTO v_bad_multi_approval_count
+        FROM security_trial.role_assignments ra
+        WHERE ra.membership_id = p_membership_id
+          AND ra.assignment_state = 'active'
+          AND (
+              ra.approved_by_user_id IS NULL
+              OR ra.requested_by_user_id = ra.approved_by_user_id
+              OR ra.approved_by_user_id = ra.user_id
+              OR ra.requested_by_user_id = ra.user_id
+          );
+
+        IF v_bad_multi_approval_count > 0 THEN
+            RAISE EXCEPTION 'multi-role assignment requires distinct non-target requester and approver'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION security_trial.deferred_role_set_check()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_membership_id UUID;
+BEGIN
+    v_membership_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.membership_id ELSE NEW.membership_id END;
+    PERFORM security_trial.assert_exact_active_role_set(v_membership_id);
+    RETURN NULL;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER trg_trial_exact_role_set
+AFTER INSERT OR UPDATE OR DELETE ON security_trial.role_assignments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION security_trial.deferred_role_set_check();
+
+CREATE TABLE private_identity.membership_lifecycle_events (
+    event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
+    event_id UUID PRIMARY KEY,
+    membership_id UUID NOT NULL REFERENCES identity.memberships(membership_id) ON DELETE RESTRICT,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    from_state TEXT NOT NULL,
+    to_state TEXT NOT NULL,
+    actor_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    reason_code TEXT NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE private_identity.membership_lifecycle_events
+    OWNER TO hudoorak_security_owner;
+
+CREATE OR REPLACE FUNCTION private_identity.reject_lifecycle_event_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+    RAISE EXCEPTION 'Membership lifecycle events are append-only'
+        USING ERRCODE = '55000';
+END;
+$function$;
+ALTER FUNCTION private_identity.reject_lifecycle_event_mutation()
+    OWNER TO hudoorak_security_owner;
+REVOKE ALL ON FUNCTION private_identity.reject_lifecycle_event_mutation() FROM PUBLIC;
+
+CREATE TRIGGER trg_trial_membership_lifecycle_event_immutable
+BEFORE UPDATE OR DELETE ON private_identity.membership_lifecycle_events
+FOR EACH ROW EXECUTE FUNCTION private_identity.reject_lifecycle_event_mutation();
+
+CREATE OR REPLACE FUNCTION identity.transition_membership_state(
+    p_membership_id UUID,
+    p_new_state TEXT,
+    p_actor_user_id UUID,
+    p_reason_code TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_user_id UUID;
+    v_current_state TEXT;
+BEGIN
+    IF session_user <> 'hudoorak_app' THEN
+        RAISE EXCEPTION 'Membership transition is restricted to the direct application login'
+            USING ERRCODE = '42501';
+    END IF;
+
+    SELECT m.user_id INTO v_user_id
+    FROM identity.memberships AS m
+    WHERE m.membership_id = p_membership_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Membership does not exist' USING ERRCODE = '23503';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
+    );
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:membership:' || p_membership_id::TEXT, 20261215)
+    );
+
+    SELECT m.membership_state INTO v_current_state
+    FROM identity.memberships AS m
+    WHERE m.membership_id = p_membership_id AND m.user_id = v_user_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Membership owner changed or Membership disappeared'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF p_actor_user_id IS NULL OR p_actor_user_id = v_user_id
+       OR p_reason_code IS NULL OR pg_catalog.length(p_reason_code) = 0 THEN
+        RAISE EXCEPTION 'Membership transition actor and reason are required'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF p_new_state NOT IN ('active', 'suspended', 'ended') THEN
+        RAISE EXCEPTION 'unsupported Membership target state'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NOT (
+        (v_current_state = 'active' AND p_new_state IN ('suspended', 'ended'))
+        OR (v_current_state = 'suspended' AND p_new_state IN ('active', 'ended'))
+        OR (v_current_state = 'pending' AND p_new_state IN ('active', 'suspended', 'ended'))
+    ) THEN
+        RAISE EXCEPTION 'forbidden Membership transition: % -> %',
+            v_current_state, p_new_state
+            USING ERRCODE = '23514';
+    END IF;
+
+    PERFORM ra.assignment_id
+    FROM security_trial.role_assignments AS ra
+    WHERE ra.membership_id = p_membership_id
+      AND ra.assignment_state IN ('pending', 'active', 'suspended')
+    ORDER BY ra.assignment_id
+    FOR UPDATE;
+
+    INSERT INTO private_identity.membership_lifecycle_events (
+        event_id, membership_id, user_id, from_state, to_state,
+        actor_user_id, reason_code
+    )
+    VALUES (
+        pg_catalog.gen_random_uuid(), p_membership_id, v_user_id,
+        v_current_state, p_new_state, p_actor_user_id, p_reason_code
+    );
+
+    UPDATE identity.memberships
+    SET membership_state = p_new_state,
+        ended_at = CASE
+            WHEN p_new_state = 'ended' THEN pg_catalog.clock_timestamp()
+            ELSE NULL
+        END,
+        updated_at = pg_catalog.clock_timestamp()
+    WHERE membership_id = p_membership_id;
+
+    -- The lifecycle cascade is part of this fixed-purpose transaction command.
+    -- Suspension suspends currently active assignments; ending revokes every
+    -- pending, active or suspended assignment. Reactivation never revives roles.
+    IF p_new_state = 'suspended' THEN
+        UPDATE security_trial.role_assignments
+        SET assignment_state = 'suspended',
+            last_changed_by_user_id = p_actor_user_id,
+            reason_code = p_reason_code,
+            updated_at = pg_catalog.clock_timestamp()
+        WHERE membership_id = p_membership_id
+          AND assignment_state = 'active';
+    ELSIF p_new_state = 'ended' THEN
+        UPDATE security_trial.role_assignments
+        SET assignment_state = 'revoked',
+            last_changed_by_user_id = p_actor_user_id,
+            reason_code = p_reason_code,
+            revoked_at = pg_catalog.clock_timestamp(),
+            updated_at = pg_catalog.clock_timestamp()
+        WHERE membership_id = p_membership_id
+          AND assignment_state IN ('pending','active','suspended');
+    END IF;
+END;
+$function$;
+
+
+GRANT USAGE ON SCHEMA identity, security_trial, private_identity TO hudoorak_security_fn_owner;
+GRANT SELECT (user_id) ON identity.users TO hudoorak_security_fn_owner;
+GRANT SELECT (membership_id, user_id, organization_id, scope_type,
+              membership_state, ended_at)
+    ON identity.memberships TO hudoorak_security_fn_owner;
+GRANT UPDATE (updated_at, membership_state, ended_at)
+    ON identity.memberships TO hudoorak_security_fn_owner;
+GRANT INSERT ON private_identity.membership_lifecycle_events TO hudoorak_security_fn_owner;
+GRANT SELECT ON ALL TABLES IN SCHEMA security_trial TO hudoorak_security_fn_owner;
+GRANT UPDATE ON security_trial.role_assignments TO hudoorak_security_fn_owner;
+GRANT INSERT ON security_trial.role_assignment_events TO hudoorak_security_fn_owner;
+
+ALTER FUNCTION security_trial.lock_and_guard_role_assignment()
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION security_trial.record_role_assignment_event()
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION security_trial.assert_exact_active_role_set(UUID)
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION security_trial.deferred_role_set_check()
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+
+REVOKE ALL ON FUNCTION security_trial.lock_and_guard_role_assignment() FROM PUBLIC;
+REVOKE ALL ON FUNCTION security_trial.record_role_assignment_event() FROM PUBLIC;
+REVOKE ALL ON FUNCTION security_trial.assert_exact_active_role_set(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION security_trial.deferred_role_set_check() FROM PUBLIC;
+REVOKE ALL ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT)
+    TO hudoorak_app;
+
+REVOKE ALL ON SCHEMA identity, tenant, security_trial FROM PUBLIC;
+GRANT USAGE ON SCHEMA identity, security_trial TO hudoorak_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA security_trial TO hudoorak_app;
+GRANT INSERT, UPDATE ON security_trial.role_assignments TO hudoorak_app;
