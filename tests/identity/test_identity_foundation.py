@@ -39,6 +39,7 @@ from backend.modules.identity.ports.contracts import (
     PasswordHasherPort,
     RateLimitPolicyPort,
     RegistrationReviewPort,
+    SessionAuthenticatorPort,
     SessionStorePort,
     UnitOfWorkPort,
 )
@@ -528,7 +529,7 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
 
 
 class PortShapeTests(unittest.TestCase):
-    def test_test_fakes_structurally_implement_all_thirteen_ports(self) -> None:
+    def test_test_fakes_structurally_implement_all_fourteen_ports(self) -> None:
         fixtures = [
             (FakeIdentityContext(), IdentityContextPort),
             (FakeMembershipContext(), MembershipContextPort),
@@ -537,6 +538,7 @@ class PortShapeTests(unittest.TestCase):
             (FakeContactVerification(), ContactVerificationPort),
             (FakeMfaVerifier(), MfaVerifierPort),
             (FakeSessionStore(), SessionStorePort),
+            (FakeSessionStore(), SessionAuthenticatorPort),
             (FakeInvitationTokens(), InvitationTokenPort),
             (FakeRegistrationReview(), RegistrationReviewPort),
             (FakeAuditWriter(), AuditWriterPort),
