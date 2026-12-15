@@ -223,3 +223,12 @@ HUD-BE-04.18 Section 17 now specifies supplemental TISO-T01..TISO-T21 obligation
 The next required data test must use synthetic data containing at least two Organizations and multiple Branches per Organization. The Student preflight then needs both valid and deliberately invalid cross-tenant relationship cases. The tenant-policy suite must execute as hudoorak_app, not postgres or a table owner.
 
 **Status remains unchanged:** no AUTH-OPEN decision is closed by this evidence; RG-04 remains BLOCKED — NOT PASSED. No privilege or RLS change is justified until the per-table policy and server-context design is approved and the negative tests demonstrate the need.
+
+
+## 14. TISO executable-probe evidence — 2026-12-15
+
+PR #9 (`feature/hudoorak-tenant-isolation-probes`) adds a first PostgreSQL integration-test subset using a real `hudoorak_app` login and disposable synthetic fixtures: 2 Organizations, 4 Branches, 4 Students, 4 branch audit events and 4 branch retention holds.
+
+CI push run #129 and pull-request run #130 succeeded on code head `6e9d1203105dd80f198772035cc7065204594de5` (102 tests, 4 expected failures). The baseline verified that all marked fixture rows are visible without tenant context. Expected failures record missing default deny, missing Organization/Branch filtering, missing audit/hold tenant filtering and missing Student-to-Branch same-Organization enforcement.
+
+Do not credit any of TISO-T01..TISO-T21 as fully passed from this initial diagnostic subset. A passing baseline exposure test is evidence of a security gap, and expected failures are not passed tests. The suite does not yet prove Membership-authenticated context, write isolation, connection-pool safety or effective per-user authorization. RG-04 remains BLOCKED.
