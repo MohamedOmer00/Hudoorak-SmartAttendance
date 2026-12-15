@@ -15,7 +15,7 @@ CATALOG_PATH = ROOT.parent / "docs" / "security" / "hudoorak-permission-catalogu
 CONTRACT_PATH = ROOT / "contracts" / "rbac_permission_catalog_contracts.json"
 
 EXPECTED_PERMISSION_COUNT = 85
-EXPECTED_CONTRACT_CASE_COUNT = 60
+EXPECTED_CONTRACT_CASE_COUNT = 92
 EXPECTED_TENANT_ROLES = {
     "ROLE-INSTITUTION-ADMIN",
     "ROLE-BRANCH-ADMIN",
@@ -177,7 +177,8 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
         policy = self.catalog["policy"]
         combos = self.catalog["role_combinations"]
         self.assertTrue(policy["role_stacking_per_membership"])
-        self.assertIsNone(policy["max_active_role_templates_per_membership"])
+        self.assertEqual(policy["max_active_role_templates_per_membership"], 2)
+        self.assertEqual(combos["max_roles_per_membership"], 2)
         self.assertIn("EXACT_VERSIONED_ALLOWLIST", policy["role_composition_allowlist"])
         self.assertEqual(combos["approved_sets"], [])
         self.assertEqual(len(combos["candidate_sets"]), 1)
@@ -210,6 +211,90 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
         self.assertTrue(required.issubset(fields))
         self.assertIn("TWO_DISTINCT_AUTHORIZED_INSTITUTION_ADMINISTRATORS",
                       self.catalog["role_combinations"]["candidate_sets"][0]["assignment_approval"])
+
+    def test_role_assignment_limit_and_single_membership_binding_are_explicit(self) -> None:
+        policy = self.catalog["policy"]
+        self.assertTrue(policy["role_stacking_per_membership"])
+        self.assertEqual(policy["max_active_role_templates_per_membership"], 2)
+        self.assertIn("ONE_INDEPENDENT_ROLE_ASSIGNMENT_ROW", policy["role_assignment_model"])
+        self.assertFalse(policy["permission_union_across_memberships"])
+        self.assertTrue(policy["permission_union_within_selected_membership"])
+
+    def test_only_exact_doctor_supervisor_pair_is_a_candidate_and_not_approved(self) -> None:
+        combinations = self.catalog["role_combinations"]
+        self.assertEqual(combinations["approved_sets"], [])
+        self.assertEqual(len(combinations["candidate_sets"]), 1)
+        pair = combinations["candidate_sets"][0]
+        self.assertEqual(set(pair["role_ids"]), {"ROLE-DOCTOR", "ROLE-SUPERVISOR"})
+        self.assertEqual(pair["scope"], "BRANCH")
+        self.assertEqual(pair["status"], "PROPOSED_NOT_APPROVED")
+        self.assertIn("INSTITUTION_OPERATIONS", pair["required_approvals"])
+        self.assertIn("SECURITY", pair["required_approvals"])
+        self.assertFalse(pair["target_self_approval_allowed"])
+
+    def test_branch_admin_supervisor_is_hard_incompatible(self) -> None:
+        hard_pairs = [
+            set(item["role_ids"])
+            for item in self.catalog["role_combinations"]["hard_incompatibilities"]
+        ]
+        self.assertIn({"ROLE-BRANCH-ADMIN", "ROLE-SUPERVISOR"}, hard_pairs)
+
+    def test_branch_admin_doctor_pair_is_deferred_not_implicitly_allowed(self) -> None:
+        combinations = self.catalog["role_combinations"]
+        deferred = combinations["deferred_sets"]
+        self.assertEqual(len(deferred), 1)
+        pair = deferred[0]
+        self.assertEqual(set(pair["role_ids"]), {"ROLE-BRANCH-ADMIN", "ROLE-DOCTOR"})
+        self.assertEqual(pair["status"], "NOT_ALLOWED_IN_PILOT_PENDING_CONFLICT_CONTROLS")
+        self.assertNotIn(
+            {"ROLE-BRANCH-ADMIN", "ROLE-DOCTOR"},
+            [set(item["role_ids"]) for item in combinations["candidate_sets"]],
+        )
+
+    def test_role_templates_declare_membership_scope_compatibility(self) -> None:
+        compatibility = {
+            role["role_id"]: set(role["membership_scope_compatibility"])
+            for role in self.roles
+        }
+        self.assertEqual(compatibility["ROLE-INSTITUTION-ADMIN"], {"ORGANIZATION"})
+        self.assertEqual(compatibility["ROLE-BRANCH-ADMIN"], {"BRANCH"})
+        self.assertEqual(compatibility["ROLE-DOCTOR"], {"BRANCH"})
+        self.assertEqual(compatibility["ROLE-SUPERVISOR"], {"BRANCH"})
+        self.assertEqual(compatibility["ROLE-STUDENT"], {"ORGANIZATION", "BRANCH"})
+
+    def test_role_assignment_state_machine_is_explicit_and_terminal(self) -> None:
+        transitions = self.catalog["policy"]["role_assignment_transitions"]
+        self.assertEqual(
+            transitions["allowed"],
+            {
+                "pending": ["active", "revoked", "expired"],
+                "active": ["suspended", "revoked", "expired"],
+                "suspended": ["active", "revoked", "expired"],
+                "revoked": [],
+                "expired": [],
+            },
+        )
+        self.assertEqual(set(transitions["terminal_states"]), {"revoked", "expired"})
+        self.assertIn("does not reactivate", transitions["membership_reactivation"].lower())
+
+    def test_membership_suspension_and_ending_propagate_to_role_assignments(self) -> None:
+        transitions = self.catalog["policy"]["role_assignment_transitions"]
+        self.assertIn("suspended", transitions["membership_suspension"])
+        self.assertIn("revoked", transitions["membership_ending"])
+        self.assertIn("does not reactivate", transitions["membership_reactivation"].lower())
+
+    def test_role_assignment_mutations_serialize_on_membership_lock(self) -> None:
+        policy = self.catalog["policy"]
+        self.assertIn("LOCK MEMBERSHIP ROW FIRST", policy["role_assignment_lock_order"])
+        self.assertIn("count and exact-set validation", policy["max_role_assignments_is_enforced_transactionally"])
+        self.assertIn("atomic", policy["role_combination_change"])
+
+    def test_role_permission_sources_are_preserved_and_hard_denies_override(self) -> None:
+        policy = self.catalog["policy"]
+        self.assertIn("RoleAssignment IDs", policy["permission_source_tracking"])
+        self.assertIn("HARD_DENY_CHECKS", policy["role_permission_evaluation"])
+        self.assertTrue(policy["role_union_hard_denies"])
+        self.assertFalse(policy["permission_union_across_memberships"])
 
     def test_branch_admin_has_no_organization_or_privileged_role_authority(self) -> None:
         keys = {
