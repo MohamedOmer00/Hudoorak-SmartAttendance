@@ -24,6 +24,7 @@ from backend.modules.identity.domain.value_objects import (
     RegistrationSubmission,
     ResourceScope,
     ScopeKind,
+    SessionCredential,
     SessionPrincipal,
     UserPrincipal,
 )
@@ -83,6 +84,14 @@ def authorization_subject(
 
 
 class OpaqueReferenceTests(unittest.TestCase):
+    def test_session_credential_is_hidden_from_repr(self) -> None:
+        credential = SessionCredential("high-entropy-test-secret")
+        self.assertNotIn("high-entropy-test-secret", repr(credential))
+
+    def test_empty_session_credential_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            SessionCredential("")
+
     def test_identifier_remains_opaque_and_does_not_assume_uuid_or_integer(self) -> None:
         self.assertEqual(ref("STU-00017").value, "STU-00017")
         self.assertEqual(ref("user_external/ref:7").value, "user_external/ref:7")
