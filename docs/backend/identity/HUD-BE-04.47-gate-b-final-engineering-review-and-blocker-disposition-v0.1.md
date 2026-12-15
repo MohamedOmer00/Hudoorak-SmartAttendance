@@ -169,7 +169,7 @@ This proves PostgreSQL 18 can enforce the proposed RoleAssignment storage contra
 
 ### Formal Gate B decision
 
-The engineering consistency review and isolated RBAC storage conformance prototype are complete. PostgreSQL 18.7 CI passed 25 direct-login integration tests plus 12 static catalogue/fixture checks (run 49573428577). Formal Gate B remains OPEN/BLOCKED.
+The engineering consistency review and isolated RBAC storage conformance prototype are complete. PostgreSQL 18.7 CI passed 25 direct-login integration tests plus 12 static catalogue/fixture checks (run 49573925459). Formal Gate B remains OPEN/BLOCKED.
 
 Gate B cannot close while GB-01, GB-03..GB-11 and the institutional/security approval portions of GB-12/GB-13 remain unresolved. The prototype is not authorization to create production identity/RBAC objects, run Alembic on hudoorak_dev, change grants/RLS, bind APIs, or activate permissions.
 
@@ -203,7 +203,7 @@ No production ORM, Alembic migration, identity/RBAC DDL, SECURITY DEFINER functi
 ## 11. RoleAssignment PostgreSQL prototype evidence — 2026-12-15
 
 The isolated HUD-SEC-03 prototype passed on GitHub Actions:
-- Workflow run `49573428577`, job `152644907591`.
+- Workflow run `49573925459`, job `152646653660`.
 - PostgreSQL 18.7 disposable database `hudoorak_rbac_test`.
 - **25** integration tests passed using direct `hudoorak_app` LOGIN for application assertions.
 - **12** static contract/fixture checks passed.
