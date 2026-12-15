@@ -4,7 +4,7 @@ import re
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "fixtures" / "unified_identity_bootstrap_rbac_postgres.sql"
 INTEGRATION = ROOT / "integration" / "test_unified_identity_bootstrap_rbac_postgres.py"
 
