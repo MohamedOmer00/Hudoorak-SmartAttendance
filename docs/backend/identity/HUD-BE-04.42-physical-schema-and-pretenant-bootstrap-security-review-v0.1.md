@@ -372,6 +372,7 @@ This PR has not:
 1. PostgreSQL 18, `CREATE FUNCTION`: SECURITY DEFINER executes with the function owner's privileges; secure functions must exclude untrusted schemas from `search_path`, put `pg_temp` last, and revoke default PUBLIC EXECUTE before selectively granting access: https://www.postgresql.org/docs/18/sql-createfunction.html
 2. PostgreSQL 18, Row Security Policies: default-deny when RLS is enabled without an applicable policy; superusers and BYPASSRLS roles bypass RLS; table owners normally bypass unless FORCE ROW LEVEL SECURITY applies; security-definer functions can access data unavailable to callers: https://www.postgresql.org/docs/18/ddl-rowsecurity.html
 3. PostgreSQL 18, CREATE POLICY: USING / WITH CHECK semantics and policy scope: https://www.postgresql.org/docs/18/sql-createpolicy.html
+4. PostgreSQL 18, Binary String Functions: built-in `sha256(bytea)` returns a binary SHA-256 digest; this avoids adding `pgcrypto` solely for Session-secret lookup: https://www.postgresql.org/docs/18/functions-binarystring.html
 4. HUD-BE-04.10 — PostgreSQL Physical ERD and Constraint Proposal.
 5. HUD-BE-04.16 — Membership Scope and Uniqueness Proposal.
 6. HUD-BE-04.19 — Session Lifetime, Renewal and Revocation Proposal.
@@ -398,6 +399,6 @@ Verified successful workflow steps:
 - Identity Foundation and Architecture unit tests: **52 passed**;
 - Tenant Context executable test catalog: **8 passed**.
 
-This is regression evidence for the unchanged OpenAPI/domain-contract/test catalog on the review branch. It does not execute the proposed USM-T01..T46 or BOOT-T01..T26 cases, does not prove a database-backed Session/Membership adapter, and does not approve schema, Security Definer functions, roles, RLS or grants.
+This is regression evidence for the unchanged OpenAPI/domain-contract/test catalog on the review branch. It does not execute the proposed USM-T01..T46 or BOOT-T01..T28 cases, does not prove a database-backed Session/Membership adapter, and does not approve schema, Security Definer functions, roles, RLS or grants.
 
 The workflow was explicitly extended to trigger on this review branch and on PRs targeting its parent design branch. The PR remains Draft and unmerged.
