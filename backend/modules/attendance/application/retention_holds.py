@@ -116,7 +116,6 @@ def place_retention_hold(
         session.flush()
         session.add(
             AuditEvent(
-                scope_type="BRANCH",
                 organization_id=organization_id,
                 branch_id=branch_id,
                 actor_type="USER",
