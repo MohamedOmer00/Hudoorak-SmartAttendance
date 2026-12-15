@@ -8,7 +8,7 @@ on:
       - "tests/fixtures/trusted_postgres_context.sql"
       - "tests/fixtures/identity_role_assignment_postgres.sql"
       - "tests/test_bootstrap_identity_reconciliation.py"
-      - "docs/backend/identity/HUD-BE-04.50-*.md"
+      - "docs/backend/identity/HUD-BE-04.5*.md"
       - ".github/workflows/bootstrap-identity-contract-reconciliation.yml"
   pull_request:
     branches:
@@ -17,7 +17,7 @@ on:
       - "tests/fixtures/trusted_postgres_context.sql"
       - "tests/fixtures/identity_role_assignment_postgres.sql"
       - "tests/test_bootstrap_identity_reconciliation.py"
-      - "docs/backend/identity/HUD-BE-04.50-*.md"
+      - "docs/backend/identity/HUD-BE-04.5*.md"
       - ".github/workflows/bootstrap-identity-contract-reconciliation.yml"
 
 permissions:
