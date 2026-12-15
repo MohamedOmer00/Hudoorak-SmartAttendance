@@ -131,3 +131,31 @@ The current test branch head was checked by the Backend Attendance Tests workflo
 - Alembic upgrade and ORM metadata check completed successfully in both workflow runs.
 
 This is successful execution of the diagnostic test suite, **not** proof that tenant isolation passes. Four expected failures are explicit remaining security gaps. No RLS or GRANT change was applied by these runs; CI used its disposable `hudoorak_test` service database only.
+
+
+## 10. Local Windows PostgreSQL verification — 2026-12-15
+
+The user executed the same probe suite locally against the allowlisted disposable database `hudoorak_migration_test`, using the separate PostgreSQL administrator URL for fixture setup/cleanup and a direct `hudoorak_app` login for visibility checks.
+
+Observed result:
+
+```text
+Ran 7 tests in 0.553s
+OK (expected failures=4)
+Tenant isolation test exit code: 0
+```
+
+Passed:
+- the baseline exposure probe;
+- direct non-privileged `hudoorak_app` login identity;
+- synthetic fixture topology: 2 Organizations and 4 Branches (with 4 Students and 4 branch audit/hold fixtures created for the suite).
+
+Expected failures:
+- no-context default deny;
+- Organization boundary;
+- Branch/audit/hold boundary;
+- Student/Branch same-Organization integrity.
+
+The run exited with code 0 because these four known gaps are deliberately marked `expectedFailure`. This is **not** a tenant-isolation pass. It reproduces the CI finding on the user's local PostgreSQL 18.7 test database. No GRANT, REVOKE, role, RLS policy or migration was changed. The user's `hudoorak_dev` database remains out of scope.
+
+The test's `finally` block removed the three connection/allowlist environment variables. Fixture cleanup is registered to run before disposing the administrative engine. The console output does not separately report cleanup row counts, so cleanup completion is supported by normal test teardown but not independently counted in this run.
