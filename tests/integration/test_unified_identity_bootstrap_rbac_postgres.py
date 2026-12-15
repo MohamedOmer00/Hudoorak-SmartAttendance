@@ -2066,5 +2066,46 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
 
 
+    def test_session_revocation_serializes_after_inflight_bootstrap(self) -> None:
+        with self.app_engine.connect() as request_connection:
+            request_tx=request_connection.begin()
+            self.assertEqual(len(self._bootstrap(request_connection,bytes.fromhex("a1"*32))),1)
+            with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://","postgresql://",1)) as admin:
+                lock_available=admin.execute(
+                    "SELECT pg_try_advisory_xact_lock(pg_catalog.hashtextextended(%s,%s))",
+                    ("hudoorak:identity:session:60000000-0000-0000-0000-000000000201",20261215)
+                ).fetchone()[0]
+                admin.rollback()
+            self.assertFalse(lock_available,"Session revocation must serialize behind the in-flight request.")
+            request_tx.rollback()
+
+        with self.admin_engine.begin() as connection:
+            for lock_key in (
+                "hudoorak:identity:user:60000000-0000-0000-0000-000000000001",
+                "hudoorak:identity:membership:60000000-0000-0000-0000-000000000101",
+                "hudoorak:identity:session:60000000-0000-0000-0000-000000000201",
+            ):
+                connection.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtextextended(:key,20261215))"),
+                    {"key":lock_key}
+                )
+            connection.execute(text("""
+                UPDATE identity.sessions
+                SET revoked_at=clock_timestamp(),revocation_reason='CI_CONCURRENT_REVOCATION'
+                WHERE session_id='60000000-0000-0000-0000-000000000201'
+            """))
+        try:
+            with self.app_engine.begin() as connection:
+                self.assertEqual(self._bootstrap(connection,bytes.fromhex("a1"*32)),[])
+                self.assertEqual(self._visible_attendance(connection),[])
+        finally:
+            with self.admin_engine.begin() as connection:
+                connection.execute(text("""
+                    UPDATE identity.sessions SET revoked_at=NULL,revocation_reason=NULL
+                    WHERE session_id='60000000-0000-0000-0000-000000000201'
+                """))
+
+
+
 if __name__ == "__main__":
     unittest.main()
