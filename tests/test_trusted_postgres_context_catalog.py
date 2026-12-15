@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 CONTRACTS = ROOT / "contracts" / "trusted_postgres_context_contracts.json"
 FIXTURE = ROOT / "fixtures" / "trusted_postgres_context.sql"
 INTEGRATION = ROOT / "integration" / "test_trusted_postgres_context.py"
