@@ -111,6 +111,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         ddl = FIXTURE_SQL.read_text(encoding="utf-8")
         with cls.admin_engine.begin() as connection:
             connection.exec_driver_sql("DROP SCHEMA IF EXISTS security_trial CASCADE")
+            connection.exec_driver_sql("DROP SCHEMA IF EXISTS private_identity CASCADE")
             connection.exec_driver_sql("DROP SCHEMA IF EXISTS identity CASCADE")
             connection.exec_driver_sql("DROP SCHEMA IF EXISTS tenant CASCADE")
 
@@ -130,12 +131,13 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         if hasattr(cls, "admin_engine"):
             with cls.admin_engine.begin() as connection:
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS security_trial CASCADE")
+                connection.exec_driver_sql("DROP SCHEMA IF EXISTS private_identity CASCADE")
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS identity CASCADE")
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS tenant CASCADE")
                 remaining = connection.execute(
                     text(
                         "SELECT count(*) FROM pg_namespace "
-                        "WHERE nspname IN ('security_trial','identity','tenant')"
+                        "WHERE nspname IN ('security_trial','private_identity','identity','tenant')"
                     )
                 ).scalar_one()
                 if remaining:
@@ -1527,13 +1529,12 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         ('security_trial','record_role_assignment_event'),
                         ('security_trial','assert_exact_active_role_set'),
                         ('security_trial','deferred_role_set_check'),
-                        ('security_trial','cascade_membership_role_state'),
                         ('identity','transition_membership_state')
                     )
                     """
                 )
             ).all()
-            self.assertEqual(len(functions), 6)
+            self.assertEqual(len(functions), 5)
             for name, is_definer, function_owner, config in functions:
                 self.assertTrue(is_definer, name)
                 self.assertEqual(function_owner, "hudoorak_security_fn_owner", name)
@@ -1545,6 +1546,60 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             with self.assertRaises(DBAPIError):
                 connection.execute(text("SET ROLE hudoorak_security_fn_owner"))
             connection.rollback()
+
+
+    def test_membership_transition_writes_protected_append_only_lifecycle_event(self) -> None:
+        with self.app_engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    SELECT identity.transition_membership_state(
+                        :membership_id, 'suspended', :actor_id, 'JOURNAL_TEST'
+                    )
+                    """
+                ),
+                {"membership_id": self.membership_id, "actor_id": SEED_USERS["grantor"]},
+            )
+
+        with self.admin_engine.connect() as connection:
+            event = connection.execute(
+                text(
+                    """
+                    SELECT membership_id, user_id, from_state, to_state,
+                           actor_user_id, reason_code
+                    FROM private_identity.membership_lifecycle_events
+                    WHERE membership_id=:membership_id
+                    ORDER BY event_seq DESC LIMIT 1
+                    """
+                ),
+                {"membership_id": self.membership_id},
+            ).one()
+            self.assertEqual(str(event[0]), self.membership_id)
+            self.assertEqual(str(event[1]), self.user_id)
+            self.assertEqual(event[2:4], ("active", "suspended"))
+            self.assertEqual(str(event[4]), SEED_USERS["grantor"])
+            self.assertEqual(event[5], "JOURNAL_TEST")
+
+            with self.assertRaises(DBAPIError):
+                connection.execute(
+                    text(
+                        """
+                        UPDATE private_identity.membership_lifecycle_events
+                        SET reason_code='TAMPERED'
+                        WHERE membership_id=:membership_id
+                        """
+                    ),
+                    {"membership_id": self.membership_id},
+                )
+            connection.rollback()
+
+        with self.app_engine.connect() as connection:
+            with self.assertRaises(DBAPIError):
+                connection.execute(
+                    text("SELECT * FROM private_identity.membership_lifecycle_events")
+                )
+            connection.rollback()
+
 
 if __name__ == "__main__":
     unittest.main()
