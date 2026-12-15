@@ -57,6 +57,12 @@ jobs:
           admin_dsn = "postgresql://postgres:postgres@localhost:5432/postgres"
           with psycopg.connect(admin_dsn, autocommit=True) as connection:
               connection.execute("CREATE ROLE hudoorak_owner NOLOGIN")
+              connection.execute("CREATE ROLE hudoorak_runtime NOLOGIN")
+              connection.execute("CREATE ROLE hudoorak_app LOGIN")
+              connection.execute("CREATE ROLE hudoorak_worker LOGIN")
+              connection.execute("CREATE ROLE hudoorak_readonly LOGIN")
+              connection.execute("GRANT hudoorak_runtime TO hudoorak_app")
+              connection.execute("GRANT hudoorak_runtime TO hudoorak_worker")
               connection.execute(
                   "CREATE ROLE hudoorak_migrator LOGIN NOINHERIT "
                   "PASSWORD 'ci_test_migrator_password'"
