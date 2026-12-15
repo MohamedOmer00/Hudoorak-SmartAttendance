@@ -301,6 +301,9 @@ class RbacPermissionCatalogueTests(unittest.TestCase):
                     self.assertEqual(
                         case["execution_identity"], "hudoorak_app_direct_login"
                     )
+                    self.assertEqual(
+                        case.get("fixture_setup_identity"), "separate_admin_fixture_setup"
+                    )
 
     def test_critical_negative_and_privileged_cases_are_present(self) -> None:
         self.assertTrue(REQUIRED_SECURITY_CASES.issubset(self.case_by_id))
