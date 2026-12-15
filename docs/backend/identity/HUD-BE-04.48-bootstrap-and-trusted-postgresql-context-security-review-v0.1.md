@@ -156,7 +156,9 @@ The tests are designed to verify:
 - temp-object shadowing cannot redirect schema-qualified SECURITY DEFINER queries;
 - the application cannot SET ROLE to a function owner or directly insert private context rows.
 
-**Evidence status:** test suite and CI workflow are added as a synthetic proof. Test results are pending until a successful PostgreSQL 18.7 workflow run is inspected. Passing this suite will not mark PTB-01..24 or formal Gate B as closed.
+**Evidence status: PASSED in the disposable CI proof only.** GitHub Actions workflow `Trusted PostgreSQL Context Conformance` run **49583584897**, job **152681344412**, completed successfully on PostgreSQL 18.7. The contract catalogue suite passed **10/10 static checks** and the direct `hudoorak_app` integration suite passed **16/16 tests** (26 checks/tests total). The log's PostgreSQL ERROR messages are expected negative-test evidence (denied direct table reads, denied SET ROLE/direct private-row insert, and prevented second context), not test-run failures. The test process completed with `Ran 16 tests ... OK`.
+
+This passing suite validates only the synthetic Branch-scope proof described above. It does **not** mark PTB-01..24, real identity integration, the full shared-GUC threat gate, security approvals or formal Gate B as closed.
 
 ## 10. Work disposition
 
@@ -165,7 +167,7 @@ The tests are designed to verify:
 | Re-read HUD-BE-04.43 and existing PostgreSQL GUC mechanics evidence | COMPLETED |
 | Identify why the read-only bootstrap proposal does not solve GUC forgery | COMPLETED |
 | Advance transaction-bound private capability pointer as candidate | ENGINEERING RECOMMENDATION; SECURITY / DATABASE REVIEW REQUIRED |
-| Synthetic PostgreSQL direct-login adversarial proof | IMPLEMENTED; CI RESULT PENDING |
+| Synthetic PostgreSQL direct-login adversarial proof | PASSED — run 49583584897/job 152681344412; 16 PostgreSQL + 10 static checks on disposable PG 18.7 |
 | Formal approval of bootstrap function and its owner/grants | OPEN |
 | Full PTB-01..24 verification | OPEN |
 | Production context/RLS design | OPEN |
