@@ -585,3 +585,41 @@ Epoch scope and sequencing; witness provider/technology/hosting; checkpoint repr
 
 **Protocol consequences and tests**
 The witness is an independent freshness authority, not merely another table or replica controlled by the Control Plane. DC-06 is covered by AT-06 (authority-state rollback) and AT-22 (authority/audit disaster recovery); these remain specified acceptance tests and have NOT been implemented or run. No production implementation is authorized.
+
+
+## 8.7 DC-07 owner decision — ACCEPTED: signing-key lifecycle and compromise response
+
+The project owner accepted purpose-separated signing keys, protected key custody, controlled rotation, emergency revocation and explicit compromise response. This is a vendor-neutral design decision only; it does not authorize implementation or production changes.
+
+**Key-purpose and authorization contract**
+- Signing keys MUST be purpose-separated. A generation-assertion key cannot be implicitly reused for admission, ingress authorization, audit, evidence or another protocol domain.
+- Every signed object and verification policy MUST identify and enforce its key purpose, protocol/domain, issuer, audience, environment and target scope as applicable.
+- A signing request is accepted only from an authenticated workload identity explicitly authorized for that key and exact purpose/operation/scope. Possession of a runtime identity, database access, restore permission or key ID does not imply signing permission.
+- Signing authority MUST be isolated behind a trusted key-management/signing boundary. Private keys SHOULD be non-exportable where supported. Application, database, restore-orchestrator and ordinary operator identities MUST NOT be able to extract keys or invoke unrestricted signing.
+- Signing operations require least privilege, separation of duties, rate/anomaly monitoring and audit. The exact identity and authorization mechanism remains an implementation decision.
+
+**Controlled rotation**
+1. Provision a replacement key within the approved purpose and scope.
+2. Validate key status, custody, signing authorization and verifier trust/distribution before activation.
+3. Move authorized signers and verifiers through a bounded transition window.
+4. Confirm that the new key is in use and that required verifiers recognize its status.
+5. Retire the old key and reject new signatures from it after the approved overlap ends.
+- Old/new overlap MUST be finite and explicitly bounded. No indefinite dual acceptance or automatic fallback to an older key is permitted.
+- Exact overlap duration, rollout ordering, verifier cache behavior and propagation objectives remain open decisions.
+
+**Emergency revocation and compromise response**
+- On suspected or confirmed compromise, disable/revoke the affected key through an independently authorized emergency path and cause verifiers to reject it under the approved revocation policy.
+- Identify every assertion, generation, lease, preflight evidence object and authority decision signed by or dependent on the compromised key. Reassess currentness and trust; revoke, quarantine or reissue affected artifacts as required.
+- Establish replacement trust using a separately authorized key and verified public-key/verifier metadata. A replacement key does not retroactively make signatures from a compromised key trustworthy.
+- If the incident may have altered Control Plane state, reconcile authority history against the independent DC-06 anti-rollback witness and advance/re-establish authority state as required before reactivation. Key replacement alone MUST NOT clear authority quarantine.
+- Revocation is not considered complete merely when a request is sent. Relevant verifiers/enforcement points must acknowledge or independently demonstrate rejection of the key and affected artifacts. Until then, status remains pending/uncertain and affected targets stay fenced as necessary.
+- Unknown, revoked, disabled, expired, wrong-purpose, wrong-scope or unverifiable keys fail closed. If key status or revocation currentness cannot be established, affected authority operations remain DENY.
+
+**Audit requirements**
+Record key creation, activation, rotation, retirement, disablement, revocation, recovery, signing request identity/purpose/scope, decisions, rejected revoked-key use and incident correlation. Never log private key material, secret values or raw bearer credentials.
+
+**Explicitly deferred**
+Signing algorithm/key size; KMS/HSM provider, service and hosting; key hierarchy and exact purpose taxonomy; public-key distribution; revocation channel and verifier cache semantics; overlap duration and propagation SLO; key backup/recovery; and incident-response RTO remain open. This decision selects no vendor, algorithm, key size or production topology.
+
+**Threat/test mapping**
+DC-07 mitigates T-05, T-06, T-27 and R-05. AT-04 and AT-10 must include wrong-purpose and unauthorized-signing rejection, revoked-key rejection, finite rotation overlap, verifier propagation, compromised-artifact reassessment, and key-service/revocation outage behavior. These remain future test requirements; no test execution is implied.
