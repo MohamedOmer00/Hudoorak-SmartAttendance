@@ -59,10 +59,12 @@ jobs:
           docker exec --user postgres hudoorak-replica-benchmark bash -ceu '
             HBA="$(psql -U postgres -Atqc "SHOW hba_file")"
             printf "\nhost replication replicator 127.0.0.1/32 scram-sha-256\n" >> "$HBA"
-            psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE replicator WITH LOGIN REPLICATION PASSWORD '''replica_ci_only_password'''"
+            psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE replicator WITH LOGIN REPLICATION PASSWORD 'replica_ci_only_password'"
             psql -U postgres -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf()"
             install -d -m 700 /tmp/hudoorak-replica-data
             PGPASSWORD=replica_ci_only_password pg_basebackup -h 127.0.0.1 -p 5432 -U replicator -D /tmp/hudoorak-replica-data -Fp -Xs -P -R
+            printf "127.0.0.1:5432:replication:replicator:replica_ci_only_password\\n" > /var/lib/postgresql/.pgpass
+            chmod 600 /var/lib/postgresql/.pgpass
             printf "\nport=5433\nhot_standby=on\n" >> /tmp/hudoorak-replica-data/postgresql.auto.conf
             pg_ctl -D /tmp/hudoorak-replica-data -l /tmp/hudoorak-replica.log -o "-p 5433 -h 0.0.0.0" start
           '
