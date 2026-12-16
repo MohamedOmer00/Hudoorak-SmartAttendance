@@ -81,7 +81,7 @@ jobs:
           import os, psycopg
           url=os.environ["HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL"].replace("postgresql+psycopg://","postgresql://",1)
           with psycopg.connect(url) as c:
-              row=c.execute("SELECT state,slot_name FROM pg_stat_replication").fetchone()
+              row=c.execute("SELECT r.state,s.slot_name FROM pg_stat_replication r JOIN pg_replication_slots s ON s.active_pid=r.pid").fetchone()
               if not row or row[0]!="streaming" or row[1]!="hudoorak_replica_recovery_slot":
                   raise SystemExit(f"Slot-backed streaming replica not active: {row!r}")
               print("Primary -> slot-backed Streaming Replica:",row)
