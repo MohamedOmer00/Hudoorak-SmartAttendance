@@ -307,25 +307,25 @@ A new integration benchmark, `test_cleanup_scheduler_outage_backlog_recovers_at_
 
 **Measured results**
 
-Each cell reports Push run #142 / PR run #143. Drain time is in seconds; WAL is in bytes. The two CI runs use separate disposable PostgreSQL 18.7 instances, so timing variation is expected.
+Each cell reports Push run #144 / PR run #145 on the documentation-updated head. Drain time is in seconds; WAL is in bytes; batch p95 is in milliseconds. The two CI runs use separate disposable PostgreSQL 18.7 instances, so timing variation is expected.
 
-| Backlog rows | Batch | Drain time (Push / PR) | Rows per second (Push / PR) | WAL bytes (Push / PR) | Batches per run |
-|---:|---:|---:|---:|---:|---:|
-| 100 | 5 | 0.0295 / 0.0212 | 3,385.93 / 4,713.64 | 6,424 / 6,424 | 20 |
-| 100 | 10 | 0.0155 / 0.0131 | 6,448.25 / 7,624.68 | 6,024 / 6,024 | 10 |
-| 1,000 | 5 | 0.3022 / 0.1748 | 3,308.74 / 5,721.50 | 64,192 / 64,168 | 200 |
-| 1,000 | 10 | 0.1556 / 0.0840 | 6,554.91 / 11,903.23 | 60,168 / 60,168 | 100 |
-| 3,000 | 5 | 1.1507 / 0.6756 | 2,607.00 / 4,440.26 | 192,552 / 192,576 | 600 |
-| 3,000 | 10 | 0.6008 / 0.3400 | 4,993.18 / 8,822.77 | 180,528 / 180,528 | 300 |
+| Backlog rows | Batch | Drain time (Push / PR) | Rows per second (Push / PR) | WAL bytes (Push / PR) | Batch p95 ms (Push / PR) | Batches per run |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 5 | 0.0177 / 0.0279 | 5,658.30 / 3,580.27 | 6,424 / 6,424 | 0.930 / 1.420 | 20 |
+| 100 | 10 | 0.0097 / 0.0158 | 10,327.76 / 6,341.70 | 6,024 / 6,024 | 0.944 / 1.522 | 10 |
+| 1,000 | 5 | 0.1709 / 0.2916 | 5,852.62 / 3,428.93 | 64,168 / 64,192 | 1.019 / 1.658 | 200 |
+| 1,000 | 10 | 0.0831 / 0.1578 | 12,031.56 / 6,337.00 | 60,168 / 60,168 | 1.055 / 1.720 | 100 |
+| 3,000 | 5 | 0.6860 / 1.1343 | 4,373.26 / 2,644.89 | 192,552 / 192,576 | 1.435 / 2.367 | 600 |
+| 3,000 | 10 | 0.3266 / 0.5769 | 9,185.00 / 5,200.21 | 180,528 / 180,528 | 1.428 / 2.395 | 300 |
 
-Across both CI runs, batch size 10 drained these fixture backlogs in roughly half the time of batch size 5 and generated about 6% less WAL for the same row counts. Each of the six cases deleted its complete eligible backlog and retained exactly six recent/in-flight rows after completion. The measured per-batch p95 values varied between runs; they are evidence of CI-runner variability, not a production latency SLO.
+Across both final-head CI runs, batch size 10 drained these fixture backlogs in roughly half the time of batch size 5 and generated about 6% less WAL for the same row counts. Each of the six cases deleted its complete eligible backlog and retained exactly six recent/in-flight rows after completion. Batch p95 varied between the two runners and is evidence of CI-runner variability, not a production latency SLO.
 
 **CI evidence**
 
-Commit **`b8463f1e2cff9f888f244ec6c525856a3e951a92`**:
+Documentation-updated head commit **`091ccd219898af958a3ebc20ef1a3a2f7496eb62`**:
 
-- Push run **49723791793** (run #142), job **153173426037** — success.
-- PR run **49723800576** (run #143), job **153173462717** — success.
+- Push run **49724221638** (run #144), job **153174797657** — success.
+- PR run **49724230842** (run #145), job **153174827914** — success.
 - Static catalogue: **11/11 passed**.
 - Direct `hudoorak_app` PostgreSQL integration: **71/71 passed**.
 - Total: **82/82 passed**, **0 skipped**, **0 failed**.
