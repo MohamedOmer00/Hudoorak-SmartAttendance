@@ -4,9 +4,9 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Gate B |
-| Version | 0.2 |
+| Version | 0.3 |
 | Date | 2026-12-16 |
-| Status | CLEANUP PROOF VERIFIED — RETENTION / SCHEDULING DECISION REVIEWED; PRODUCTION VALUES OPEN |
+| Status | THREE-SCALE OUTAGE BACKLOG BENCHMARK VERIFIED IN CI — PRODUCTION VALUES OPEN |
 | Prerequisite | HUD-BE-04.53 — Backend PID / XID8 lifecycle proof |
 | Branch | `feature/hudoorak-unified-identity-bootstrap-rbac-postgres` |
 | Production status | NOT APPROVED; NO PRODUCTION CHANGE |
@@ -267,13 +267,14 @@ The design was translated into a test-only cleanup routine in \`tests/fixtures/u
 
 ### 8A.2 Verified tests
 
-Five new PostgreSQL tests passed:
+Six new PostgreSQL cleanup tests passed:
 
 1. \`test_cleanup_does_not_delete_uncommitted_inflight_capability\`: an open Bootstrap transaction remains usable; the separate cleaner sees no uncommitted row and deletes zero; after the request commits, the row exists.
 2. \`test_cleanup_deletes_old_committed_capability_and_replay_is_denied\`: an old committed capability is deleted; replaying its old opaque token in a new transaction exposes no Attendance or RoleAssignment rows.
 3. \`test_cleanup_retains_recent_rows_and_enforces_hard_batch_limit\`: a batch of three deletes exactly three; the next batch removes the remaining eligible rows; the recent row remains; a requested batch of eleven is rejected.
 4. \`test_cleanup_transaction_rollback_restores_deleted_capability\`: deletion is visible within the cleanup transaction and the row returns after rollback.
 5. \`test_cleanup_function_and_table_remain_unavailable_to_application_login\`: the app has no direct SELECT/DELETE, no function EXECUTE, no membership in the executor role; the cleanup owner has no UPDATE and remains non-login/non-superuser/non-BYPASSRLS.
+6. \`test_cleanup_scheduler_outage_backlog_recovers_at_three_scales\`: synthetic 48-hour backlog recovery at 100 / 1,000 / 3,000 eligible rows with batch sizes 5 / 10; one in-flight Bootstrap remains protected and recent rows remain. It records drain time, throughput, batch latency and WAL bytes.
 
 The rollback test initially attempted to inspect the table while still using the executor role. CI correctly denied that direct SELECT. The test was corrected to reset to the disposable administrator role for the assertion; no SELECT privilege was added to the executor.
 
@@ -288,12 +289,59 @@ GitHub Actions run **49714122341** (run number 82), job **153141557375**, commit
 
 This proves the cleanup behavior in the disposable PostgreSQL fixture. It does not approve a production cleanup role, function, schedule, TTL, index, or any production schema change.
 
+
+### 8A.4 Scheduler-outage backlog benchmark — three scales, two batch sizes
+
+A new integration benchmark, `test_cleanup_scheduler_outage_backlog_recovers_at_three_scales`, exercises a synthetic scheduler pause followed by cleanup resumption at three backlog sizes and two candidate batch sizes.
+
+**Test model**
+
+- Eligible backlog sizes: **100, 1,000 and 3,000 Capability rows**.
+- Candidate batch sizes: **5 and 10**; the fixture hard maximum remains 10.
+- The test creates eight real committed application Bootstrap capabilities per scenario while cleanup is paused. Remaining rows are synthetic fixture records to scale the backlog, with the same valid identity/session references.
+- A **48-hour outage is represented by deterministic `issued_at` timestamps moved back by 48 hours**. The test does not wait 48 hours and does not stop or restart a production scheduler process; no production scheduler exists in this fixture.
+- Five newer rows are inserted and must remain untouched.
+- While resumed cleanup runs, a real `hudoorak_app` Bootstrap transaction remains open. The cleaner runs in a separate transaction for every batch. The in-flight Capability is invisible to the cleaner, the request continues to read only its intended Branch, and the Capability remains after the request commits.
+- The test records per-batch elapsed time, batch p50/p95/max, total drain time, rows per second, number of batches, and WAL bytes using `pg_current_wal_insert_lsn()` and `pg_wal_lsn_diff()`.
+- Each scenario asserts that exactly the eligible backlog is removed, each batch respects its configured ceiling, all five recent rows remain, and the in-flight Capability remains. The six benchmark cases therefore check the deletion and safety properties as well as performance.
+
+**Measured results**
+
+Each cell reports Push run #142 / PR run #143. Drain time is in seconds; WAL is in bytes. The two CI runs use separate disposable PostgreSQL 18.7 instances, so timing variation is expected.
+
+| Backlog rows | Batch | Drain time (Push / PR) | Rows per second (Push / PR) | WAL bytes (Push / PR) | Batches per run |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 5 | 0.0295 / 0.0212 | 3,385.93 / 4,713.64 | 6,424 / 6,424 | 20 |
+| 100 | 10 | 0.0155 / 0.0131 | 6,448.25 / 7,624.68 | 6,024 / 6,024 | 10 |
+| 1,000 | 5 | 0.3022 / 0.1748 | 3,308.74 / 5,721.50 | 64,192 / 64,168 | 200 |
+| 1,000 | 10 | 0.1556 / 0.0840 | 6,554.91 / 11,903.23 | 60,168 / 60,168 | 100 |
+| 3,000 | 5 | 1.1507 / 0.6756 | 2,607.00 / 4,440.26 | 192,552 / 192,576 | 600 |
+| 3,000 | 10 | 0.6008 / 0.3400 | 4,993.18 / 8,822.77 | 180,528 / 180,528 | 300 |
+
+Across both CI runs, batch size 10 drained these fixture backlogs in roughly half the time of batch size 5 and generated about 6% less WAL for the same row counts. Each of the six cases deleted its complete eligible backlog and retained exactly six recent/in-flight rows after completion. The measured per-batch p95 values varied between runs; they are evidence of CI-runner variability, not a production latency SLO.
+
+**CI evidence**
+
+Commit **`b8463f1e2cff9f888f244ec6c525856a3e951a92`**:
+
+- Push run **49723791793** (run #142), job **153173426037** — success.
+- PR run **49723800576** (run #143), job **153173462717** — success.
+- Static catalogue: **11/11 passed**.
+- Direct `hudoorak_app` PostgreSQL integration: **71/71 passed**.
+- Total: **82/82 passed**, **0 skipped**, **0 failed**.
+- PostgreSQL **18.7** and PgBouncer **1.26.1**; test container and pooler cleanup completed.
+
+**What these numbers do and do not establish**
+
+The results support batch size 10 as a candidate for the next, larger test; they do **not** approve 10 as the production batch ceiling. The benchmark uses only up to 3,000 eligible rows, one cleanup executor at a time, synthetic clock aging, eight real Bootstrap rows per scenario and synthetic filler records for scale. It does not measure a real 48-hour scheduler outage, external scheduler recovery, concurrent cleaner workers, realistic production request concurrency, replica lag, vacuum/bloat, filesystem pressure, or production infrastructure. WAL bytes describe the measured LSN range in this disposable cluster; they do not provide a replica-lag or backup-impact measurement.
+
+No numeric TTL, schedule, batch ceiling, scheduler credential, alert threshold, or index is approved by this benchmark. A production proposal still requires representative workload volumes, a larger scale test, concurrency and failure-recovery tests, replica/vacuum measurements, a scheduler outage/retry runbook and the required owner approvals.
 ## 9. Final disposition and safety boundary
 
 The cleanup routine, two restricted test roles, two RLS policies and five associated integration tests have been implemented and verified only in the disposable PostgreSQL fixture. This is evidence that the proposed deletion pattern can be tested safely under the fixture's MVCC and privilege boundaries.
 
-The five tests do not prove concurrent-worker load behaviour, production scheduler authentication, production retention suitability, index benefit, production load behaviour, or operational recovery from a partially failed scheduled run. Cross-cluster database recovery/clone fencing is now separately proved in the HUD-BE-04.55 disposable fixture; external generation authority, ingress fencing and HA policy remain separate acceptance items.
+The six cleanup tests now include a three-scale synthetic scheduler-outage backlog benchmark with two batch sizes. They do not prove real scheduler authentication/recovery, concurrent-worker behaviour, production retention suitability, index benefit, replica lag, vacuum/bloat behaviour or production-scale request concurrency. Cross-cluster database recovery/clone fencing is separately proved in the HUD-BE-04.55 disposable fixture; external generation authority, ingress fencing and HA policy remain separate acceptance items.
 
 No production ORM, Alembic, DDL, grants, RLS policies, SECURITY DEFINER functions, runtime jobs, scheduler identities, retention TTL, batch setting, index or application permissions have been changed or approved. Gate B remains OPEN. PR #27 remains Draft and unmerged.
 
-**Next step:** collect the workload, diagnostic-retention and operations inputs listed in Section 7.4, then run a disposable steady-state and scheduler-outage load test to evaluate candidate TTL/cadence/batch combinations. Obtain Security, Privacy, Audit, Database and Operations approval for each selected value before production implementation. HUD-BE-04.55 has the database-level logical/physical recovery and clone proofs; its external generation authority, ingress fence and HA decisions remain separate. Do not infer a production value from the fixture's 24-hour or 10-row test constants.
+**Next step:** extend the benchmark beyond 3,000 rows using representative production-scale synthetic volumes and concurrent Bootstrap traffic; then measure replica lag, vacuum/bloat, scheduler retry/catch-up and partial-failure recovery. Use those measurements with the diagnostic-retention requirements to prepare a TTL/cadence/batch proposal for Security, Privacy, Audit, Database and Operations approval. HUD-BE-04.55 has the database-level logical/physical recovery and clone proofs; its external generation authority, ingress fence and HA decisions remain separate. Do not infer a production value from the fixture's 24-hour or 10-row test constants.
