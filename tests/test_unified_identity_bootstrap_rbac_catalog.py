@@ -211,5 +211,31 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
             with self.subTest(workflow_required=required):
                 self.assertIn(required, workflow)
 
+
+    def test_physical_basebackup_pitr_and_sibling_clone_generation_proof_is_exercised(self) -> None:
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "test_physical_basebackup_pitr_and_sibling_clones_get_distinct_generations",
+            "pg_basebackup",
+            "global/pg_control",
+            "system_identifier",
+            "archive_mode = 'on'",
+            "archive_command",
+            "pg_switch_wal",
+            "recovery.signal",
+            "recovery_target_lsn",
+            "recovery_target_action = 'promote'",
+            "pg_is_in_recovery",
+            "_physical_rotate_generation_and_prove_denial",
+            "SET SESSION AUTHORIZATION hudoorak_app",
+            "hudoorak_restore_operator",
+            "_physical_bootstrap_as_application",
+            "bootstrap_rows=1",
+            "after_context=0",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, tests)
+
+
 if __name__ == "__main__":
     unittest.main()
