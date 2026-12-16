@@ -240,5 +240,37 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
                 self.assertIn(required, tests)
 
 
+    def test_cleanup_outage_benchmark_covers_three_scales_and_safe_recovery(self) -> None:
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "test_cleanup_scheduler_outage_backlog_recovers_at_three_scales",
+            "dataset_sizes = (100, 1000, 3000)",
+            "batch_sizes = (5, 10)",
+            "outage_hours_simulated = 48",
+            "_seed_cleanup_scheduler_backlog",
+            "generate_series(1, :row_count)",
+            "issued_at=pg_catalog.clock_timestamp()-INTERVAL '48 hours'",
+            "batch_p50_ms",
+            "batch_p95_ms",
+            "rows_per_second",
+            "HUDOORAK_CLEANUP_OUTAGE_BENCHMARK=",
+            "inflight_capability_retained",
+            "recent_rows_retained",
+            "self.assertLessEqual(",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, tests)
+
+        sql = FIXTURE.read_text(encoding="utf-8")
+        self.assertIn("p_batch_size > 10", sql)
+        self.assertIn("pg_advisory_xact_lock", sql)
+        self.assertNotIn(
+            "CREATE INDEX ix_private_auth_request_contexts_issued_at",
+            sql,
+            "The benchmark must not silently introduce the unapproved issued_at index.",
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()
