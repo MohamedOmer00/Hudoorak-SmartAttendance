@@ -184,3 +184,32 @@ The lifecycle is:
 The independent Control Plane direction remains accepted. DC-01 through DC-10 and mapped acceptance cases must be resolved and reviewed by Security, Platform, Database, Operations and Audit.
 
 No provider, cryptographic algorithm or production topology is selected. No code, schema, role, grant, RLS, function, secret, cloud resource, restore hook or network rule is changed. Gate B remains OPEN.
+
+
+## 7.2 DC-02 owner decision — ACCEPTED
+
+**Decision:** The project owner accepted the bounded admission-lease design and the four additional safeguards below. This is a design decision only; it does not authorize implementation or production changes. Exact lease durations, renewal intervals, clock-skew tolerances, and in-flight request deadlines remain deferred to a separate accountable decision.
+
+**Lease and authority rules**
+- Admission is represented by a finite, authority-issued lease bound to the exact environment, target, generation/epoch, operation and authority state version.
+- Only the External Control Plane may issue or renew the lease. A destination agent, application, orchestrator or local cache cannot extend it.
+- During an authority outage, no local renewal or grace-period extension is permitted. The last valid lease may remain effective only until its already-authorized expiry; expiry causes fail-closed denial of new sensitive traffic.
+- Early revocation is a distinct authority action, not an alternative representation of natural expiry. Both revocation and expiry result in DENY for sensitive traffic.
+- A revocation request is not considered successfully enforced merely because it was sent. The relevant ingress enforcement points must return authenticated, target- and state-version-bound acknowledgements. Until enforcement is proven, status remains revocation-pending/uncertain, the incident is recorded, and reconciliation/re-fencing continues.
+
+**Time and restart safeguards**
+- Lease validity is checked against authenticated authority time/issuance context and the authority's monotonic sequence/currentness, not wall-clock time alone.
+- While an enforcement process is running, the Ingress Controller measures remaining lease duration with a monotonic clock to avoid wall-clock adjustments extending validity.
+- After controller/host restart, a cached lease MUST NOT independently restore ALLOW. The controller must revalidate current authority state before reopening sensitive ingress; otherwise it remains DENY.
+- Clock skew and time-source uncertainty must fail closed when validity cannot be established.
+
+**In-flight requests**
+- Lease expiry immediately blocks admission of new sensitive requests.
+- Sensitive requests already in progress must be governed by an explicit bounded completion/termination policy. They must not remain unbounded or silently outlive the security lease. The concrete deadline and handling semantics remain a separate decision.
+
+**Failure handling**
+- Expiry and revocation are independently auditable events with distinct reason codes.
+- A failed, missing, stale or mismatched enforcement acknowledgement leaves revocation status unconfirmed; it MUST NOT be reported as successfully revoked.
+- If enforcement state cannot be proven, keep or restore the affected paths to DENY and quarantine when uncertainty persists.
+
+**Consequences:** This bounds stale admission during authority outages, prevents wall-clock rollback and process restart from extending trust, separates scheduled expiry from emergency revocation, and makes revocation evidence observable. The numeric lease and request deadlines remain OPEN and are not inferred here.
