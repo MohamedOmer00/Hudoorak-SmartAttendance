@@ -135,5 +135,39 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
                 self.assertIn(required, tests)
 
 
+    def test_capability_cleanup_proof_is_present_and_least_privileged(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        for required in (
+            "hudoorak_context_cleanup_fn_owner",
+            "hudoorak_context_cleanup_executor",
+            "cleanup_reads_expired_request_contexts",
+            "cleanup_deletes_expired_request_contexts",
+            "cleanup_expired_request_contexts",
+            "pg_advisory_xact_lock",
+            "INTERVAL '24 hours'",
+            "p_batch_size > 10",
+            "GRANT DELETE ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, sql)
+
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "test_cleanup_does_not_delete_uncommitted_inflight_capability",
+            "test_cleanup_deletes_old_committed_capability_and_replay_is_denied",
+            "test_cleanup_retains_recent_rows_and_enforces_hard_batch_limit",
+            "test_cleanup_transaction_rollback_restores_deleted_capability",
+            "test_cleanup_function_and_table_remain_unavailable_to_application_login",
+            "SET LOCAL ROLE hudoorak_context_cleanup_executor",
+            "cleanup_expired_request_contexts",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, tests)
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn('"hudoorak_context_cleanup_fn_owner"', workflow)
+        self.assertIn('"hudoorak_context_cleanup_executor"', workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
