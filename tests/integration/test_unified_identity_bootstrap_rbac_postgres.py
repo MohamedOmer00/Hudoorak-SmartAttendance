@@ -2808,6 +2808,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text("SELECT private_auth.cleanup_expired_request_contexts(10)")
             ).scalar_one()
             self.assertEqual(deleted, 1)
+            # The executor role intentionally has no direct table SELECT.
+            # Reset to the disposable administrator before inspecting the row.
+            connection.execute(text("RESET ROLE"))
             self.assertEqual(
                 connection.execute(
                     text(
