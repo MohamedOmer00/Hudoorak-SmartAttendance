@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-04 / Gate B |
 | Version | 0.1 |
 | Date | 2026-12-16 |
-| Status | LOGICAL RESTORE PROOF VERIFIED IN DISPOSABLE TWO-CLUSTER CI — PHYSICAL RESTORE / CLONE OPEN |
+| Status | LOGICAL RESTORE + PHYSICAL BASEBACKUP / PITR / SIBLING CLONE PROOFS VERIFIED IN DISPOSABLE CI — PRODUCTION ADMISSION OPEN |
 | Prerequisites | HUD-BE-04.53 PID / XID8 lifecycle analysis; HUD-BE-04.54 disposable cleanup proof |
 | Branch | `feature/hudoorak-unified-identity-bootstrap-rbac-postgres` |
 | Production status | NOT APPROVED; NO PRODUCTION CHANGE |
@@ -17,7 +17,7 @@ This document studies a separate security gap: whether an old private request Ca
 
 The current prototype validates an opaque capability token against the stored capability row, PostgreSQL backend PID and top-level XID8. HUD-BE-04.53 proves important same-installation cases. HUD-BE-04.54 proves that old committed rows can be removed by a narrowly privileged cleanup routine in the disposable fixture.
 
-HUD-BE-04.55 now includes a disposable logical dump/restore proof between two independently initialized PostgreSQL 18.7 clusters. The proof demonstrates that copied Capability data can be present in a new cluster and that a generation admission fence can reject it. It does not prove physical base-backup/PITR recovery, sibling physical clone behaviour, HA promotion policy, or production ingress orchestration.
+HUD-BE-04.55 now includes both a disposable logical dump/restore proof between two independently initialized PostgreSQL 18.7 clusters and a physical `pg_basebackup` / WAL-archive / PITR / sibling-clone proof. The physical proof demonstrates that two data directories copied from the same physical base backup retain the same `system_identifier`, that a point-in-time recovery can include a committed transaction and exclude a later one, and that per-clone generation rotation denies a copied Capability before fresh Bootstrap succeeds. These remain database-level fixture proofs: they do not prove separate VM/container network boundaries, an external secret/control plane, production ingress orchestration, or HA promotion policy.
 
 The added `deployment_gate`, Capability generation column, restore-operator role and RLS policies are fixture-only test constructs. No production schema, SQL, role, grant, RLS policy, SECURITY DEFINER function, runtime, backup configuration, restore hook or production operation is implemented or approved by this document. Gate B remains OPEN. PR #27 remains Draft and unmerged.
 
@@ -212,19 +212,75 @@ PR run **49717418668** (run #105), job **153152448640**:
 
 Both runs provisioned the two independent PostgreSQL 18.7 services. The existing source PgBouncer 1.26.1 transaction-pooling tests also passed. The logical dump/restore test passed in both runs.
 
-### 7.5 Remaining cross-cluster proof work
+### 7.5 Physical base backup, sibling clones and PITR proof — verified in disposable CI
 
-The following remain open and require their own disposable tests:
+#### Setup and lineage
 
-1. **Physical backup/PITR restore:** run an isolated physical base backup and recovery workflow, then prove the preflight and generation rotation run before application admission.
-2. **Physical sibling clones:** create two disposable clones from the same base backup, verify their copied `system_identifier` lineage, and prove separate externally issued deployment generations distinguish them.
-3. **HA promotion policy:** determine and test which same-lineage standby promotions retain the active generation and which recovery events require rotation.
-4. **Partial failure/idempotency:** interrupt restore admission at each step and prove ingress remains unavailable until a complete, repeatable preflight succeeds.
+The integration test `test_physical_basebackup_pitr_and_sibling_clones_get_distinct_generations` runs against the disposable PostgreSQL 18.7 source service. It:
+
+1. Creates a committed Capability in the source database and records its generation and `system_identifier`.
+2. Uses `pg_basebackup` to create one physical base-backup directory.
+3. Copies that exact directory into two separate PostgreSQL data directories, `clone_a` and `clone_b`.
+4. Compares SHA-256 hashes of each copy's `global/pg_control` before start-up.
+5. Starts the two clusters independently on separate local ports and confirms both report the original source `system_identifier`, the original gate generation, and the copied old Capability.
+
+This is direct evidence that the two physical sibling copies share the source physical-cluster lineage. It also demonstrates why `system_identifier` is not a per-clone identity or generation fence.
+
+#### WAL archive and point-in-time recovery
+
+The test enables WAL archiving on `clone_a` using test-only `ALTER SYSTEM` settings and restarts the disposable clone. It creates a marker table, inserts and commits `base`, and takes a second `pg_basebackup` to create a PITR starting point.
+
+After that backup, it commits marker `keep`, records the target LSN, then commits marker `discard` at a later LSN. The test forces WAL switches, derives the completed WAL segment filename from the switch LSN minus one, and waits for the named segment to appear in the archive. If archiving fails, the test output includes `pg_stat_archiver`, the active `archive_command`, and the archive directory listing.
+
+A third disposable cluster is created from the PITR base-backup directory. Its recovery configuration is placed in the restored data directory's `postgresql.auto.conf`, and the test checks that PostgreSQL itself reads the expected `restore_command` and target LSN before starting recovery. With `recovery.signal` present, PostgreSQL replays archived WAL to the requested target and promotes.
+
+The assertions establish that:
+- the restored server leaves recovery mode after promotion;
+- the recovered marker rows are exactly `base,keep`;
+- the later `discard` transaction is absent;
+- the PITR-restored cluster retains the expected physical `system_identifier`;
+- the pre-recovery deployment gate and old Capability were part of the restored physical state.
+
+#### Independent generation fencing on each copy
+
+The test harness creates three distinct random generation values outside the copied data directories, one each for `clone_a`, `clone_b`, and the PITR-restored cluster. These values are injected using the test-only `hudoorak_restore_operator` path. They are deliberately not sourced from a generation value copied in `PGDATA`.
+
+For each of the three clusters, the test:
+1. Aligns the test Capability's backend PID and XID8 with the current transaction, then proves the old Capability can resolve before generation rotation.
+2. Rotates that cluster's active deployment generation while the old row still exists.
+3. Proves `current_request_context()` returns no context and protected Attendance returns no rows for the old token.
+4. Removes the stale Capability through the test-only restore operator.
+5. Executes a fresh Bootstrap as the actual `hudoorak_app` login and verifies that the newly created Capability carries the cluster's new generation and that only the intended Attendance row is visible.
+
+Finally, the test confirms that all three physical descendants report the same source `system_identifier`, while their active deployment generations are pairwise distinct.
+
+#### Evidence and exact scope
+
+The passing test executes inside the disposable CI workflow, using PostgreSQL **18.7** and the existing PgBouncer **1.26.1** test environment. Push run **49721162998** (run #128), job **153164844070**, and PR run **49721169300** (run #129), job **153164844878**, both passed on commit **80b464f4373c08974570e603348a0d63891a1ac8**:
+
+- Static catalogue: **10/10 passed**.
+- Direct `hudoorak_app` PostgreSQL integration: **70/70 passed**.
+- Total: **80/80 passed**, **0 skipped**, **0 failed**.
+- The physical base-backup/PITR/sibling-clone test passed in both workflows.
+- Container, PgBouncer and PostgreSQL cleanup completed successfully.
+
+The physical proof uses separate PostgreSQL processes and separate data directories/ports inside the same disposable source PostgreSQL service container. It does **not** use separate Docker containers, virtual machines or independent PID namespaces for the sibling clones. The PITR target is restored from a physical base backup taken from `clone_a`; it is not a separate production backup. The generation values are supplied by the CI test harness outside `PGDATA`, not by a deployed external control plane or secret manager.
+
+The proof demonstrates database-level lineage, PITR replay boundaries, per-copy generation fencing, stale Capability denial and new Bootstrap. It does not demonstrate production restore automation, a real network/load-balancer ingress barrier, secret-manager issuance, service credential rotation, a separate infrastructure trust domain, actual HA promotion semantics, or failover behaviour.
+
+### 7.6 Remaining cross-cluster proof work
+
+The database-level disposable proofs for logical restore, physical base backup, PITR and two sibling physical clones are now verified. The following remain open and require their own design decisions and/or isolated tests:
+
+1. **External generation authority:** define and test a real control-plane or secret-manager source that issues per-environment generations outside backup media, including key/authority availability and rotation recovery.
+2. **HA promotion policy:** determine and test which same-lineage standby promotions retain the active generation and which disaster-recovery or clone transitions require rotation.
+3. **Partial failure/idempotency:** interrupt restore admission at every step and prove that a real ingress boundary remains closed until a repeatable preflight succeeds.
+4. **Independent infrastructure isolation:** repeat sibling clone tests using distinct containers or VMs and independent network/PID namespaces, not separate postgres processes inside one service container.
 5. **Pooler and worker reset:** terminate stale application sessions, PgBouncer server connections, schedulers and workers; prove no prior request state survives.
-6. **External ingress fence:** test the real orchestration boundary that prevents application traffic from reaching a restored destination before its admission checks pass.
+6. **External ingress fence:** test the actual orchestration/load-balancer/network policy that prevents application traffic from reaching a restored destination before admission checks pass.
 7. **Credential and broader identity invalidation:** define how database secrets, service credentials, user sessions and refresh tokens are rotated/revoked across a cloned security environment.
 
-Do not claim physical restore, sibling clone, HA promotion, natural XID8 collision or production ingress closure has been proven by this logical-restore test.
+Do not claim natural XID8 collision, production ingress closure, external control-plane integration, production HA/failover safety or independent infrastructure isolation has been proven.
 
 ## 8. Retention and scheduling remain a separate decision
 
@@ -265,8 +321,10 @@ PostgreSQL 18 official documentation:
 
 ## 11. Final disposition
 
-**HUD-BE-04.55 has a passing disposable logical-restore proof, while the broader cross-cluster security item remains OPEN.** The logical archive transfer, copied Capability, synthetic exact PID/XID8 match, missing-gate denial, generation-mismatch denial, invalidation and fresh Bootstrap are verified in two isolated PostgreSQL 18.7 clusters.
+**HUD-BE-04.55 now has passing disposable logical restore, physical base-backup, PITR and sibling-clone database proofs. The wider cross-cluster security workstream remains OPEN.** The tests show that copied Capability data survives physical lineage copying, that PITR can recover to a chosen LSN boundary, and that independently rotated per-copy generations deny the old token before a fresh Bootstrap succeeds.
+
+These are database-engineering proofs in a disposable CI environment, not production restore or failover certification. External generation authority, independent infrastructure isolation, true network ingress fencing, partial-failure/idempotency, pooler/worker invalidation and HA promotion policy remain open. The test-only gate, generation column, restore operator and privileges are not production design approval.
 
 No production change or permission is authorized. No production restore, clone, failover, database or secret has been touched. No PR is merged. PR #27 and PR #26 remain Draft and unmerged. Gate B remains OPEN.
 
-**Next engineering step:** extend the same isolated test discipline to physical backup/PITR restore and sibling physical clones, then test failure-safe ingress orchestration and HA promotion policy. Do not infer production readiness from the logical-restore proof alone.
+**Next engineering step:** evaluate external generation authority and define failure-safe orchestration/ingress tests, then complete the remaining HA and independent-infrastructure cases. Retention TTL, schedule and batch policy remain separately open under HUD-BE-04.54.
