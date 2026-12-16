@@ -1,0 +1,164 @@
+# External Generation Authority — Security Review & Threat Model
+
+| Field | Value |
+|---|---|
+| Version | 0.1 |
+| Status | CONDITIONAL DESIGN REVIEW — SIGN-OFF REQUIRED |
+| Parent | external-generation-authority-protocol-state-machine-v0.1.md |
+| Scope | Security invariants, STRIDE threats, attack scenarios, risk register and mandatory corrections |
+| Implementation | NOT IMPLEMENTED |
+| Production | NOT APPROVED; NO PRODUCTION CHANGE |
+
+## 1. Executive assessment
+
+The independent External Control Plane direction is a sound design foundation: restored PostgreSQL data does not own lifecycle authority; restore/clone targets remain fenced; generation issuance is destination-bound; admission depends on preflight.
+
+The protocol is **not ready for implementation**. Ten design blockers remain:
+
+1. Admission/ingress ordering conflict: transition table requires ingress acknowledgement before VALIDATING → ADMITTED, while the ordered protocol commits ADMITTED before opening ingress.
+2. Authority outage after admission is underspecified: no bounded revocation delay or cached-admission expiry is defined.
+3. Epoch scope is ambiguous: a per-target high-water mark does not explain how a newly created clone gets a higher epoch than its source/prior target.
+4. Authority anti-rollback lacks an independent trust anchor; restoring the Control Plane's own backup cannot prove freshness.
+5. Control Plane/signing-key compromise response is incomplete; key rotation alone cannot repair malicious authority-state changes.
+6. Fencing tokens are not enforced end-to-end; a former orchestrator must not act after another actor takes ownership.
+7. Preflight evidence lacks a typed, verifiable contract for issuer, target, operation, state version, integrity, freshness and revocation.
+8. Preflight time-of-check/time-of-use drift is not closed.
+9. Audit recovery and gap detection are underspecified.
+10. HA promotion remains undefined.
+
+**Recommendation:** retain the accepted independent Control Plane direction and defer provider selection. Resolve DC-01 through DC-10 and pass the isolated CI suite before implementation approval.
+
+## 2. Security objectives and invariants
+
+| ID | Invariant | Required result |
+|---|---|---|
+| SI-01 | Restored DB contents never establish lifecycle authority | Copied gate/generation rows cannot self-authorize |
+| SI-02 | Admission binds exact environment, instance, clone, operation, generation and authority state version | No cross-target admission |
+| SI-03 | No sensitive request reaches target before admission completes | Fail closed during partial states |
+| SI-04 | Stale actors cannot perform side effects after losing ownership | Every side effect enforces current fencing token |
+| SI-05 | Old generations, authority snapshots and admission decisions cannot become current by rollback/replay | Independent freshness/high-water validation |
+| SI-06 | State-changing calls authenticate and authorize exact workload identity/action/target | No confused deputy or privilege escalation |
+| SI-07 | Authority uncertainty results in DENY | No permissive fallback |
+| SI-08 | Independent clones do not inherit source credentials, workload identity or ingress | Clone isolation |
+| SI-09 | Revocation has a bounded, testable propagation time | No indefinite cached admission |
+| SI-10 | Audit survives data-plane rollback and detects gaps/tampering | Forensic integrity |
+| SI-11 | Signing and secret operations are isolated from app and restore principals | No app self-issuance |
+| SI-12 | HA promotion is distinguished from restore/clone | No accidental generation reuse |
+
+## 3. Assets and trust boundaries
+
+**Assets:** Control Plane registry/state; environment, lineage, instance, clone, operation, generation and epoch identities; signing/encryption keys; workload identities; restore credentials; ingress policy/admission decisions; PostgreSQL capabilities and sessions; pooler/workers/queues/runtime caches; audit records and anti-rollback witness; institutional attendance and identity data.
+
+**Trust boundaries:** (1) authority state and transition serialization; (2) cryptographic key custody/signing; (3) human operator and restore orchestration; (4) destination agent, PostgreSQL, pooler and app runtime; (5) public/private ingress, direct routes, queues and management endpoints; (6) preflight evidence producers and audit sink; (7) Control Plane and audit disaster recovery.
+
+**Threat actors:** external endpoint attacker; compromised app identity; compromised restore-orchestrator identity; malicious/compromised operator; attacker controlling restored DB/backup; replay attacker; stale clone/retired-instance operator; overprivileged insider; network partition/DNS/TLS attacker; faulty concurrent automation.
+
+Assume restored DB contents may be attacker-controlled. Hostname, IP, PostgreSQL system_identifier, timestamp, database row, environment variable and caller-supplied identity claim are not authority proofs.
+
+## 4. STRIDE-oriented threat register
+
+| ID | Attack path | STRIDE | Required mitigation/evidence |
+|---|---|---|---|
+| T-01 | Restore backup with formerly valid gate/generation | Tampering/Elevation | External destination generation; AT-02/05/13 |
+| T-02 | Replay source assertion against clone B | Spoofing/Elevation | Exact target binding; AT-03 |
+| T-03 | Replay old signed assertion after newer epoch | Replay/Elevation | Currentness, epoch and revocation; AT-05/18 |
+| T-04 | Restore stale Control Plane snapshot | Tampering/Elevation | Independent high-water witness; AT-06/22 |
+| T-05 | Compromise Control Plane workload identity | Spoofing/Elevation | Action-scoped auth, separation of duties, anomaly detection |
+| T-06 | Steal signing key or abuse KMS Sign permission | Elevation/Disclosure | Constrained signing, key separation, emergency revoke/rotate tests |
+| T-07 | Compromise restore orchestrator | Elevation/Tampering | Target-scoped identity; no issue/admit/sign privilege |
+| T-08 | App identity calls lifecycle endpoint | Elevation | Explicit deny + negative privilege test |
+| T-09 | Reuse idempotency key with altered target/body | Tampering/Replay | Principal+target+operation+digest binding; AT-08 |
+| T-10 | Concurrent restore requests race | DoS/Tampering | Atomic transition and monotonic fencing token; AT-09 |
+| T-11 | Former orchestrator resumes after lease expiry | Spoofing/Tampering | Every side effect validates current fencing token |
+| T-12 | Open ingress before valid admission | Elevation | Correct handshake and deny-by-default; AT-11/12 |
+| T-13 | Direct IP/internal route/queue bypasses ingress | Elevation | Full path inventory and enforcement; AT-11/21 |
+| T-14 | Authority outage leaves cached admission valid indefinitely | Elevation/DoS | Bounded lease/currentness and fail-closed expiry |
+| T-15 | DNS/TLS/identity/KMS outage or manipulation | DoS/Spoofing | Strict trust roots, exact audience, fail closed; AT-10 |
+| T-16 | Clock skew accepts stale assertion | Spoofing/DoS | Authority sequence primary; clock-skew tests |
+| T-17 | Evidence producer lies or supplies evidence for another target | Spoofing/Tampering | Typed authenticated target-bound evidence |
+| T-18 | Config changes between preflight and ingress open | Tampering/Elevation | Immutable deployment/config digest and final state-version check |
+| T-19 | Stale DB session/pooler/worker survives restore | Elevation/Tampering | Session/pooler/worker fencing; AT-14/15 |
+| T-20 | Clone inherits source DB credentials | Spoofing/Lateral movement | Destination-only credentials; AT-16 |
+| T-21 | Audit stored only in restored DB or events dropped | Repudiation/Tampering | Independent append-only audit and gap detection; AT-19/22 |
+| T-22 | Secret leaks to logs/traces/CI artifacts | Information disclosure | Redaction, synthetic credentials, artifact scan; AT-19 |
+| T-23 | Break-glass bypasses generation/fence | Elevation/Repudiation | Break-glass cannot bypass core invariants |
+| T-24 | Authority DR loses recent revocations | Tampering/Elevation | Independent monotonic witness and recovery ceremony; AT-22 |
+| T-25 | HA promotion misclassified as restore/clone | DoS/Elevation | Approved transition matrix; AT-20 |
+| T-26 | Clone reuses production workload identity | Spoofing/Lateral movement | New target-scoped identity; AT-01/03 |
+| T-27 | Compromised old signing key accepted during rotation overlap | Elevation | Key status/epoch, bounded overlap, old-key rejection tests |
+| T-28 | Authority split-brain accepts two current epochs | Tampering/Elevation | Linearizable per-target transitions or consensus/CAS+fencing |
+
+## 5. Attack scenarios and expected outcomes
+
+### AS-01 — Stale backup resurrection
+Restore a backup containing generation G1 and old capabilities after authority has superseded G1 with G2. Expected: restored DB remains untrusted; G1 fails currentness; old capability is denied even under synthetic PID/XID collision; ingress remains DENY; event is audited.
+
+### AS-02 — Clone identity confusion
+Clone production into independent target C and copy source IDs, manifest, workload credential or ingress token. Expected: C receives new instance/clone/generation; source assertion and workload identity fail; source routes and credentials are not inherited.
+
+### AS-03 — Stale orchestrator after takeover
+Actor A owns fencing token 41; lease expires; B receives 42. A resumes and tries to apply generation, invalidate capabilities or open ingress. Expected: every enforcement point rejects 41; stale side effect is audited.
+
+### AS-04 — Authority outage after admission
+A target is admitted, authority becomes unreachable, and revocation is attempted. Expected: a separately approved finite admission lease/currentness policy bounds revocation delay; after expiry, sensitive traffic is fenced. Indefinite cached admission is prohibited. Exact duration remains an owner/security decision.
+
+### AS-05 — Preflight TOCTOU
+After preflight, alter image digest, DB target, environment binding, worker config or route before ingress opens. Expected: immutable deployment/configuration digest and state-version recheck detect drift; admission is denied.
+
+### AS-06 — Authority snapshot rollback
+Authority at epoch 12 revoked epoch 11; restore snapshot at epoch 10 and validate epoch 11. Expected: independent witness detects regression; authority remains quarantined until reconciled and cannot issue admission.
+
+## 6. Preliminary risk register
+
+Ratings are qualitative design-review judgments, not measured probabilities.
+
+| Risk | Initial rating | Required treatment |
+|---|---|---|
+| R-01 Admission/ingress ordering race | Critical | DC-01 + crash-window tests |
+| R-02 Authority rollback/split-brain | Critical | DC-06/DC-08 + AT-06/22 |
+| R-03 Stale admission during outage | Critical | DC-02 + bounded revocation tests |
+| R-04 Incomplete ingress fencing | Critical | DC-10 + AT-11/21 |
+| R-05 Authority/signing-key compromise | High | DC-07 + key-compromise tests |
+| R-06 Stale actor/fencing gap | High | DC-04 + stale-owner tests |
+| R-07 Evidence spoofing/TOCTOU | High | DC-05 + evidence drift tests |
+| R-08 Clone credential/identity inheritance | High | AT-01/03/16 |
+| R-09 Audit rollback/omission | High | DC-09 + AT-19/22 |
+| R-10 HA policy ambiguity | High | AT-20 and approved matrix |
+| R-11 Clock dependence | Medium | Sequence-based freshness and skew tests |
+| R-12 Secret leakage in CI/logs | High | Synthetic-only secrets and artifact scan |
+
+## 7. Mandatory design corrections before implementation
+
+| ID | Correction | Rationale |
+|---|---|---|
+| DC-01 | Resolve admission/ingress order. Proposed sequence: VALIDATING → ADMISSION_COMMITTED (authority commits one-time target/state-version-scoped open authorization) → INGRESS_OPENING → ADMITTED only after ingress acknowledges that exact state version. On timeout, reconcile; never issue a second generation. | Removes circular transition and crash ambiguity |
+| DC-02 | Define bounded admission lease/currentness after initial admission, including revocation propagation and authority-outage behavior. Lease expiry fails closed for sensitive traffic. | Prevents indefinite stale admission |
+| DC-03 | Define authority_epoch scope (environment lifecycle, target-local, or global/partitioned monotonic sequence) and clone semantics. A new clone gets its own target identity; it must not inherit source admission or source epoch as authority proof. | Makes monotonicity coherent |
+| DC-04 | Define end-to-end fencing tokens and every enforcement point: orchestrator, destination agent, DB maintenance action and ingress controller. | Blocks stale owners |
+| DC-05 | Define typed evidence envelope: issuer, target, operation, state version, deployment/config digest, issue/expiry, evidence type, integrity and revocation semantics. | Resists spoofing and TOCTOU |
+| DC-06 | Define Control Plane DR anti-rollback using independent witness/quorum/checkpoint, including witness loss and conflicting replicas. | Authority cannot prove itself current |
+| DC-07 | Define signing-key lifecycle: generation, purpose separation, access policy, rotation overlap, emergency revocation, recovery and compromise response. | Limits key compromise |
+| DC-08 | Define Control Plane consistency/split-brain guarantee for per-target transitions and idempotency records. | Prevents two current states |
+| DC-09 | Define audit durability, append-only/integrity properties, sequence/gap detection and recovery ordering. | Preserves forensic trust |
+| DC-10 | Inventory actual public, internal, direct-IP, queue, worker and management paths; define quarantine routes and prove no sensitive operation is exempt. | Prevents hidden ingress bypass |
+
+## 8. Questions requiring accountable decisions
+
+1. Who owns the independent anti-rollback witness, and can the same administrator alter it?
+2. What is the maximum permitted revocation delay after authority becomes unreachable?
+3. Which component physically fences public, internal, queue, worker and direct DB paths?
+4. Does every state-changing side effect reject stale fencing tokens?
+5. How is preflight evidence authenticated and bound to immutable deployment/configuration?
+6. What is the recovery procedure after Control Plane signing-key compromise?
+7. Which HA transitions retain generation, and which issue a new one?
+8. What consistency guarantee applies during regional partition/failover?
+9. Can audit prove no event gap during authority recovery?
+10. Which management routes remain available during quarantine, and how are they isolated?
+
+## 9. Disposition
+
+**CONDITIONAL DESIGN ACCEPTANCE ONLY — NOT READY FOR IMPLEMENTATION.**
+
+The independent Control Plane direction remains accepted. DC-01 through DC-10 and mapped acceptance cases must be resolved and reviewed by Security, Platform, Database, Operations and Audit.
+
+No provider, cryptographic algorithm or production topology is selected. No code, schema, role, grant, RLS, function, secret, cloud resource, restore hook or network rule is changed. Gate B remains OPEN.
