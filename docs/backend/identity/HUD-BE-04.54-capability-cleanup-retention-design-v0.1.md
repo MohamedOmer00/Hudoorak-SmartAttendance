@@ -140,6 +140,49 @@ This index is a proposal only. The write amplification and disk cost of maintain
 - **Backup/restore/clone:** HUD-BE-04.53 did not verify cross-cluster capability invalidation. Restore procedures should invalidate outstanding request-context rows or advance an explicitly designed deployment/cluster generation before the restored service accepts traffic.
 - **Audit:** Capability rows are not an audit journal. Any required historical evidence must be preserved separately under the approved retention schedule.
 
+
+### 7.1 Review framework for retention and scheduling
+
+The owners should choose operational values from measured request volume, security/privacy requirements and recovery objectives. No value is selected by this document.
+
+**Retention TTL is not authorization lifetime.** A capability becomes unusable for a later transaction because the resolver checks the original transaction XID8. TTL exists for bounded storage, diagnosis and incident-response needs. It must not be advertised as the duration for which a capability grants access.
+
+Use these measured inputs:
+
+- `R`: successful Bootstrap transactions per second, preferably with peak and sustained distributions.
+- `T`: approved post-issue retention duration, selected by Security, Privacy, Audit and Operations.
+- `C`: cleanup schedule interval and maximum tolerated scheduler outage/backlog.
+- `B`: hard maximum rows per cleanup transaction, selected from load tests.
+- `D`: measured storage footprint per row including indexes, TOAST where applicable and operational overhead.
+
+A first-order capacity estimate is:
+
+`Expected retained rows ≈ measured Bootstrap issuance rate × retention duration`
+
+For non-uniform load, calculate from actual hourly/daily issuance counts across the retention window rather than assuming a constant rate. Add an explicit allowance for the cleanup interval, retry backlog and approved incident hold process. Do not use the estimate as an authorization control.
+
+The cleanup SLO should define the maximum permitted over-retention after the TTL cutoff. With a periodic schedule, the maximum delay is not just the nominal interval: it also includes scheduler outage, retries, lock contention and backlog drain time. The chosen schedule must demonstrate that the defined over-retention bound can be met during normal operation and after an outage.
+
+Select the batch ceiling from disposable load tests that measure:
+- p50/p95/p99 duration per batch and total catch-up time;
+- rows scanned versus rows deleted and index scan behaviour;
+- WAL volume, replica lag, lock waits and transaction age;
+- dead tuples, vacuum response, table/index bloat and storage growth;
+- effect on concurrent Bootstrap latency and connection-pool pressure.
+
+Prefer bounded transactions and repeatable batches over one unbounded deletion transaction. The worker must report progress and resume safely after interruption. The five existing cleanup tests prove the core deletion and privilege semantics, but do **not** yet prove concurrent invocation serialization, production catch-up behaviour or recovery from scheduler outages.
+
+**Scheduler identity** must be separate from `hudoorak_app` and from the SECURITY DEFINER function owner. The production design must specify how the scheduler authenticates, how it receives only the right to invoke the fixed-purpose cleanup path, where credentials live, how rotation/revocation work, and how accidental privilege inheritance is prevented. A NOLOGIN function owner is not itself a scheduler login.
+
+**Observability** should record execution time, batch count, deleted-row count, oldest eligible row age, outcome, retry/backlog state, lock wait and error category. Do not log capability UUIDs, session secrets, opaque request tokens, or unnecessary personal identifiers.
+
+**Audit and legal retention** must remain separate. If incident, legal or audit requirements need longer-lived evidence, preserve a minimal event in an approved append-only audit system; do not retain request Capability tokens or turn `request_contexts` into an audit journal. Define who can place and release a hold and how a hold affects normal pruning.
+
+**Index decision** must be supported by measurements. Compare the cost of a candidate `(issued_at, capability_id)` index on every Bootstrap insert with the cleaner's scan cost at realistic row counts. Do not add the index solely because the query filters on `issued_at`.
+
+The decision record must name each approving owner, the measured workload, the selected value, the rationale, the maximum tolerated delay, alert thresholds and the rollback/disable procedure. Until then, TTL, cadence, batch limit, scheduler credentials and index remain OPEN.
+
+
 ## 8. Disposable PostgreSQL cleanup proof — implementation and results
 
 The design was translated into a test-only cleanup routine in \`tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql\`. This is disposable CI fixture code only.
