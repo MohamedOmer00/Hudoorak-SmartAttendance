@@ -521,3 +521,36 @@ The accepted design direction is translated into a vendor-neutral identity model
 Provider/platform, authority consistency and anti-rollback implementation, cryptographic profile, HA promotion policy, actual ingress point, credential/session rotation, authority disaster recovery and production topology remain OPEN.
 
 No code, runtime, database, schema, role, grant, RLS policy, function, secret, cloud resource, restore hook or network rule has been changed by this specification. No test in this document is claimed as passed. All related PRs remain Draft and unmerged. Gate B remains OPEN.
+
+
+## 18. DC-02 — Accepted admission lease and revocation semantics
+
+**Owner decision:** DC-02 is accepted with the safeguards recorded below. This section supplements the general failure and ingress rules above and is a design-only decision. It does not authorize implementation or production changes.
+
+### 18.1 Bounded admission lease
+- A successful admission is time-bounded by a finite lease issued by the External Control Plane and bound to the exact environment, target, generation/epoch, operation and authority state version.
+- Only the External Control Plane may issue or renew this lease. No application, destination agent, restore orchestrator or local cache may extend it.
+- During authority outage, the destination may rely only on the unexpired remainder of the last valid lease. It MUST NOT renew locally, extend expiry, or apply an outage grace period.
+- Expiry causes DENY for new sensitive traffic. Exact lease duration and renewal cadence remain OPEN for a separate decision.
+
+### 18.2 Expiry versus early revocation
+- Natural lease expiry and early authority revocation are distinct lifecycle events and MUST have distinct audit reason codes.
+- Both result in DENY for sensitive traffic.
+- Sending a revocation message is not proof of enforcement. Each applicable ingress enforcement point must return an authenticated acknowledgement bound to the target and authority state version.
+- Until all required acknowledgements are verified, revocation remains pending/uncertain; it MUST NOT be represented as successfully enforced. The system records an incident and continues reconciliation/re-fencing. Persistent uncertainty requires quarantine.
+
+### 18.3 Time integrity and controller restart
+- Lease validation MUST use authenticated authority time/issuance context together with authority sequence/currentness; wall-clock time alone is insufficient.
+- A running Ingress Controller measures remaining lease duration using a monotonic clock so wall-clock changes cannot extend the lease.
+- Following controller or host restart, a cached lease MUST NOT restore ALLOW. Current authority state must be revalidated before sensitive ingress can reopen; if validation is unavailable, ingress remains DENY.
+- Clock skew or time-source uncertainty that prevents proving validity results in DENY. The permitted skew tolerance remains OPEN.
+
+### 18.4 In-flight sensitive requests
+- Expiry immediately prevents admission of new sensitive requests.
+- Requests already in progress require a bounded completion or termination policy. They MUST NOT remain unbounded or silently outlive the security lease.
+- The maximum completion/termination deadline and exact interruption semantics remain OPEN for a separate decision.
+
+### 18.5 Open parameters
+The following values are deliberately not selected by this decision: lease lifetime, renewal interval, maximum revocation propagation time, clock-skew tolerance, and in-flight request deadline. They require a separate decision informed by hosting topology, availability objectives and operational constraints.
+
+**Disposition:** DC-02 accepted at design level. No code, runtime, database, secret, network rule or production configuration is changed. No numeric timing policy is approved.
