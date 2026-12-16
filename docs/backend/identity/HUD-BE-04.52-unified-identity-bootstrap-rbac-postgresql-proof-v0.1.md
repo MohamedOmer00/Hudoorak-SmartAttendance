@@ -31,9 +31,10 @@ The unified fixture reuses the Identity/RoleAssignment parent tables and follows
 
 The disposable fixture adds:
 
-- `private_auth.request_contexts`, with a unique backend PID + top-level transaction ID binding;
-- `identity.resolve_session_bootstrap(bytea)`, a fixed-purpose SECURITY DEFINER resolver restricted to the direct `hudoorak_app` login;
-- `private_auth.current_request_context()`, which treats the request GUC only as an opaque capability identifier and verifies backend + transaction binding;
+- `private_auth.deployment_gate`, a test-only active deployment generation and admission state that is deliberately absent from the logical restore data archive;
+- `private_auth.request_contexts`, with a unique backend PID + top-level transaction ID binding and a Capability `deployment_generation`;
+- `identity.resolve_session_bootstrap(bytea)`, a fixed-purpose SECURITY DEFINER resolver restricted to the direct `hudoorak_app` login; it fails closed when the deployment gate is missing/not active and copies the active generation into the new Capability;
+- `private_auth.current_request_context()`, which treats the request GUC only as an opaque capability identifier and verifies backend + transaction binding + active deployment-generation equality;
 - FORCE RLS on identity/tenant source tables for narrowly named function-owner policies;
 - FORCE RLS on `app_data.attendance_records`, allowing only the exact selected active Branch context to read its own rows;
 - FORCE RLS on `security_trial.role_assignments` itself;
@@ -92,6 +93,31 @@ GitHub Actions run **49656010300**, job **152941477864**, commit **cb0104efcc390
 
 The follow-up covers physical disconnect/reconnect, a deterministic synthetic PID collision with an old XID, an unassigned-XID read, synthetic values across the 32-bit XID boundary, and top-level XID behavior inside a savepoint. It does not claim that an OS-level PID recycle or a real 64-bit XID8 wraparound occurred. Cross-cluster backup/restore and clone invalidation remain unverified.
 
+## 5B. Cross-cluster logical restore extension — HUD-BE-04.55
+
+The cross-cluster extension is documented in [HUD-BE-04.55](HUD-BE-04.55-cross-cluster-capability-invalidation-design-v0.1.md).
+
+Two separately initialized PostgreSQL **18.7** services are now used in CI. The test makes a custom-format logical dump of the source database and restores it into the second database using `pg_restore`. It excludes only the data row for `private_auth.deployment_gate`, while preserving the old Capability row and its stored PID, XID8 and generation.
+
+The verified test proves:
+- the source and target `system_identifier` values differ;
+- the old Capability data, including its original XID8 and generation, is copied;
+- the target gate row is absent, so old-token resolution and Bootstrap fail closed;
+- a deterministic synthetic destination PID/XID8 match is constructed and the legacy tuple is shown to match;
+- the missing gate still denies protected Attendance;
+- a rolled-back preflight leaves the target gate absent and copied Capability intact;
+- a fresh generation rejects the old Capability even while its row remains and its PID/XID8 are exactly aligned;
+- copied Capability rows can be deleted under the fixture-only NOLOGIN restore operator;
+- the direct application login cannot read/update the generation gate or assume the restore operator;
+- a new Bootstrap succeeds after admission and sees only its intended Branch.
+
+CI on commit `024bade91c172e9ff4ba05ed0d19521765927d75`:
+- Push run **49717409362**, job **153152420460**.
+- PR run **49717418668**, job **153152448640**.
+- Static catalogue **9/9**; PostgreSQL integration **69/69**; total **78/78**, **0 skipped**, **0 failed**.
+
+The PID/XID8 equality was forced synthetically by updating the copied disposable row to a PID and XID8 obtained from the target app transaction. This is not evidence that the destination naturally allocated the copied source XID8 or that an OS PID was naturally reused. No physical base-backup/PITR restore, physical sibling clone or HA promotion was tested. The fixture gate, generation column and restore-operator role are test-only; no production adaptation is approved.
+
 ## 6. CI and safety boundary
 
 The dedicated workflow provisions PostgreSQL 18.7, a disposable database, a direct non-privileged `hudoorak_app` LOGIN and separate NOLOGIN owner roles. The integration suite refuses non-local hosts, unexpected database names and any app login other than `hudoorak_app`.
@@ -103,7 +129,7 @@ The workflow is allowed to create/drop only its disposable test schemas. It must
 A passing first run is necessary but not sufficient for Gate B. Review and extend coverage for:
 
 - broader connection pool and proxy compatibility beyond the tested SQLAlchemy pool and PgBouncer 1.26.1 configuration; production pooler version, topology, authentication, server reset settings and deployment parameters remain unverified;
-- cross-cluster backup/restore, physical clone, logical restore and deployment-generation invalidation remain unverified; the same-installation physical reconnect, synthetic PID-collision, unassigned-XID, 32-bit boundary and savepoint cases are covered by HUD-BE-04.53; an actual OS PID recycle and a real 64-bit XID8 wraparound are not claimed;
+- logical dump/restore into a separately initialized PostgreSQL 18.7 cluster is verified by HUD-BE-04.55; physical base-backup/PITR recovery, physical sibling clone, HA promotion and production ingress orchestration remain unverified; the same-installation physical reconnect, synthetic PID-collision, unassigned-XID, 32-bit boundary and savepoint cases are covered by HUD-BE-04.53; an actual OS PID recycle and a real 64-bit XID8 wraparound are not claimed;
 - cleanup/retention for expired capability rows;
 - branch-scope is the only tenant context implemented by this prototype; organization-scope target Memberships are denied under the branch-only bootstrap contract and require a separate explicit design/proof before use;
 - secret rotation and Session revocation races against in-flight protected work (the disposable test now verifies the shared Session lock and post-revocation denial; production command integration remains open);
