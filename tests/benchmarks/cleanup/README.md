@@ -110,13 +110,13 @@ commit `fadc1f591f894e3f74646ee44480a650857f40c1`.
 | Injected delay / jitter / packet loss | 100 ms / 20 ms / 1% |
 | Samples during impaired replication | 3 |
 | Maximum sampled replay distance | 130,144 bytes |
-| Maximum PostgreSQL-reported replay lag | 3.327 ms |
-| Replay wait to impairment target | 0.0008 s |
-| Full-drop partition duration | 7.064 s |
+| Maximum PostgreSQL-reported replay lag | 1.896 ms |
+| Replay wait to impairment target | 0.0006 s |
+| Full-drop partition duration | 7.055 s |
 | Packets dropped by 100% netem profile | 11 |
 | Replica LSN during partition | `0/31BE260` |
 | Primary partition target LSN | `0/31C58A8` |
-| Recovery wait after removing impairment | 1.0129 s |
+| Recovery wait after removing impairment | 0.8114 s |
 | Primary / Replica rows after recovery | 640 / 640 |
 | Final Primary / Replica LSN | `0/31C58E0` / `0/31C58E0` |
 
