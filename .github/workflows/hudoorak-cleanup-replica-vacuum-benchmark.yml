@@ -98,7 +98,7 @@ jobs:
           import os, psycopg
           url=os.environ["HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL"].replace("postgresql+psycopg://","postgresql://",1)
           with psycopg.connect(url) as c:
-              row=c.execute("SELECT status FROM pg_stat_replication").fetchone()
+              row=c.execute("SELECT state FROM pg_stat_replication").fetchone()
               if not row or row[0]!="streaming": raise SystemExit(f"Streaming replica not active: {row!r}")
               print("Primary -> Streaming Replica:",row[0])
           PY
