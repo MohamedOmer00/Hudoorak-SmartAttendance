@@ -108,10 +108,11 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             docker_exec("tc", "qdisc", "del", "dev", "lo", "root")
             qdisc = False
 
-            # A real TCP DROP on Replica-originated packets to the Primary
-            # listener; PostgreSQL sender/receiver timeouts are bounded by CI.
-            docker_exec("iptables", "-I", "OUTPUT", "1", "-p", "tcp", "--dport", "5432", "-j", "DROP")
-            firewall = True
+            # Apply a real 100% packet drop to the isolated loopback path.
+            # Both PostgreSQL processes use 127.0.0.1 for WAL streaming;
+            # host-to-container benchmark queries use the separate Docker bridge.
+            docker_exec("tc", "qdisc", "replace", "dev", "lo", "root", "netem", "loss", "100%")
+            qdisc = True
             partition_started = time.perf_counter()
             self._primary("""
                 INSERT INTO public.hudoorak_replica_network_probe(payload)
@@ -120,11 +121,13 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             partition_target = self._primary_lsn()
             time.sleep(7)
             replica_during_partition = self._replica_lsn()
+            qdisc_stats = docker_exec("tc", "-s", "qdisc", "show", "dev", "lo")
             self.assertNotEqual(replica_during_partition, partition_target,
-                                "Replica replayed the target while the TCP path was dropped.")
+                                "Replica replayed the target while loopback packets were fully dropped.")
+            self.assertIn("dropped", qdisc_stats)
             partition_seconds = round(time.perf_counter() - partition_started, 3)
-            docker_exec("iptables", "-D", "OUTPUT", "-p", "tcp", "--dport", "5432", "-j", "DROP")
-            firewall = False
+            docker_exec("tc", "qdisc", "del", "dev", "lo", "root")
+            qdisc = False
 
             recovery_seconds = self._wait_replay(partition_target, 120)
             primary_count = int(self._primary("SELECT count(*) FROM public.hudoorak_replica_network_probe"))
@@ -136,7 +139,7 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             report["partition_recovery"] = {
                 "partition_observation_seconds": partition_seconds,
                 "primary_lsn_at_partition_end": partition_target,
-                "replica_lsn_during_partition": replica_during_partition,
+                "replica_lsn_during_partition": replica_during_partition,\n                "partition_qdisc_stats": qdisc_stats,
                 "recovery_to_target_seconds": recovery_seconds,
                 "primary_rows": primary_count, "replica_rows": replica_count,
                 "final_primary_lsn": primary_lsn, "final_replica_lsn": replica_lsn,
