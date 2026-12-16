@@ -292,3 +292,28 @@ Each mandatory preflight result MUST be represented as a typed evidence object c
 **Open implementation decisions:** evidence serialization/schema versioning, issuer authentication mechanism, integrity/signature profile, trusted time source, revocation lookup/availability, digest construction and final-check serialization mechanism remain deferred. No cryptographic algorithm, provider or production topology is selected.
 
 **Consequences:** This makes preflight evidence attributable, typed, scoped and freshness-checked, reducing spoofing and time-of-check/time-of-use risk. It also requires explicit evidence ownership and deterministic validation rules. Design only; no implementation approval.
+
+
+## 8.6 DC-06 owner decision — ACCEPTED: independent anti-rollback witness
+
+The project owner accepted an independent anti-rollback witness for External Control Plane disaster recovery. This is a design decision only; it does not authorize implementation or production changes.
+
+**Required design invariants**
+1. A trust domain independent of the External Control Plane maintains a durable monotonic high-water record for the applicable `authority_epoch` scope and authenticated checkpoints sufficient to detect stale or conflicting Control Plane state.
+2. Before a restored, recovered, promoted or otherwise reactivated Control Plane may issue generations, renew admission leases, commit admission, or authorize ingress opening, it MUST prove that its recovered authority state is consistent with the latest valid witness checkpoint.
+3. A recovered state below the witness high-water mark, or a state that conflicts with a checkpoint, MUST be rejected. The Control Plane and affected targets remain fenced/quarantined; no generation issuance or sensitive ingress is permitted until an explicitly authorized reconciliation establishes a trustworthy current state.
+4. The witness MUST NOT derive its view solely from the Control Plane database, its backups, or caller-supplied epoch values. Restored Control Plane data is evidence to compare, never proof of freshness.
+5. Administrative control and recovery authority for the witness MUST be separated from the Control Plane to the extent required to prevent one compromised or over-privileged administrator/principal from independently rewriting both authority state and its anti-rollback evidence.
+6. Witness unavailability, integrity failure, loss of trusted checkpoints, or inability to establish ordering MUST fail closed. Recovery must use an independently reviewed ceremony; no manual lowering/reset of the high-water mark is permitted as an ordinary recovery shortcut.
+7. Witness updates and checkpoint verification must be authenticated, attributable, replay-resistant and auditable. The witness must distinguish a legitimate forward transition from stale replay or conflicting authority histories.
+
+**Failure and recovery behavior**
+- A Control Plane backup restore is not itself an authority recovery approval.
+- If the restored Control Plane is behind the witness, it remains non-authoritative until a reviewed reconciliation/reconstruction advances it to a state consistent with the witness.
+- If witness and Control Plane records conflict or the witness is unavailable, generation issuance and admission remain blocked; targets stay fenced or quarantined.
+- Loss of the witness requires a separately approved recovery process using independently retained evidence and separation of duties. It MUST NOT be solved by trusting the restored Control Plane snapshot alone.
+
+**Deferred decisions**
+The epoch scope and serialization model; witness technology, hosting/provider and physical topology; checkpoint format and cadence; replication/quorum/consistency guarantees; authentication and integrity mechanisms; witness backup/DR; recovery quorum and operator ceremony; and exact availability/RTO objectives remain open. No vendor, cryptographic algorithm, storage technology or production topology is selected by this decision.
+
+**Consequences:** Control Plane recovery gains an independent freshness reference and cannot silently resurrect revoked or superseded authority state from an old snapshot. The design adds a separate trust dependency and recovery path that must itself be protected, monitored and tested. DC-06 maps directly to AT-06 and AT-22; those tests remain future design contracts, not executed tests.
