@@ -3226,6 +3226,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     self.assertEqual(
                         self._visible_attendance(request), ["unified-branch-one"]
                     )
+                    with self.admin_engine.connect() as admin:
+                        wal_start_lsn = admin.execute(
+                            text("SELECT pg_catalog.pg_current_wal_insert_lsn()::text")
+                        ).scalar_one()
+                        admin.rollback()
 
                     drain_started_at = time.perf_counter()
                     remaining = eligible_rows
@@ -3245,6 +3250,22 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         deleted_total += deleted
                         remaining -= deleted
 
+                    with self.admin_engine.connect() as admin:
+                        wal_bytes = admin.execute(
+                            text("""
+                                SELECT pg_catalog.pg_wal_lsn_diff(
+                                    pg_catalog.pg_current_wal_insert_lsn(),
+                                    CAST(:start_lsn AS pg_lsn)
+                                )::bigint
+                            """),
+                            {"start_lsn": wal_start_lsn},
+                        ).scalar_one()
+                        admin.rollback()
+
+                    self.assertGreaterEqual(
+                        wal_bytes, 0,
+                        "WAL distance must be a non-negative measurement for the cleanup interval.",
+                    )
                     self.assertEqual(deleted_total, eligible_rows)
                     self.assertEqual(
                         self._count_capability(inflight_token), 0,
@@ -3299,6 +3320,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     "rows_per_second": round(
                         deleted_total / max(total_drain_seconds, 0.000001), 2
                     ),
+                    "wal_bytes": int(wal_bytes),
                     "batch_p50_ms": round(p50_ms, 3),
                     "batch_p95_ms": round(p95_ms, 3),
                     "batch_max_ms": round(max(batch_latencies_ms), 3),
