@@ -169,5 +169,47 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
         self.assertIn('"hudoorak_context_cleanup_executor"', workflow)
 
 
+
+    def test_cross_cluster_restore_fence_is_generation_bound_and_two_cluster_proven(self) -> None:
+        sql = FIXTURE.read_text(encoding="utf-8")
+        for required in (
+            "CREATE TABLE private_auth.deployment_gate",
+            "deployment_generation UUID NOT NULL",
+            "CREATE POLICY restore_manages_deployment_gate",
+            "CREATE POLICY restore_invalidates_request_contexts",
+            "g.generation_id = c.deployment_generation",
+            "g.admission_state = 'active'",
+            "GRANT SELECT, INSERT, UPDATE ON private_auth.deployment_gate TO hudoorak_restore_operator",
+        ):
+            with self.subTest(fixture_required=required):
+                self.assertIn(required, sql)
+
+        tests = INTEGRATION.read_text(encoding="utf-8")
+        for required in (
+            "test_logical_restore_copies_old_capability_but_generation_fence_denies_replay",
+            "--exclude-table-data=private_auth.deployment_gate",
+            "pg_dump",
+            "pg_restore",
+            "pg_control_system()",
+            "synthetic PID/XID8 collision",
+            "hudoorak_restore_operator",
+            "new Bootstrap should succeed only after restore admission is established",
+        ):
+            with self.subTest(test_required=required):
+                self.assertIn(required, tests)
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for required in (
+            "postgres_restore:",
+            "5433:5432",
+            "HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL",
+            "HUDOORAK_UNIFIED_TEST_RESTORE_APP_DATABASE_URL",
+            "HUDOORAK_SOURCE_PG_CONTAINER",
+            "HUDOORAK_RESTORE_PG_CONTAINER",
+            '"hudoorak_restore_operator"',
+        ):
+            with self.subTest(workflow_required=required):
+                self.assertIn(required, workflow)
+
 if __name__ == "__main__":
     unittest.main()
