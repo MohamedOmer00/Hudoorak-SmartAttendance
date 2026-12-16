@@ -141,7 +141,8 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             report["partition_recovery"] = {
                 "partition_observation_seconds": partition_seconds,
                 "primary_lsn_at_partition_end": partition_target,
-                "replica_lsn_during_partition": replica_during_partition,\n                "partition_qdisc_stats": qdisc_stats,
+"replica_lsn_during_partition": replica_during_partition,
+"partition_qdisc_stats": qdisc_stats,
                 "recovery_to_target_seconds": recovery_seconds,
                 "primary_rows": primary_count, "replica_rows": replica_count,
                 "final_primary_lsn": primary_lsn, "final_replica_lsn": replica_lsn,
