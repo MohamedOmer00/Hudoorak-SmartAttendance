@@ -229,6 +229,7 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
             "recovery_target_action = 'promote'",
             "pg_is_in_recovery",
             "_physical_rotate_generation_and_prove_denial",
+            'if input_text is not None:\n            command.append("-i")',
             "SET SESSION AUTHORIZATION hudoorak_app",
             "hudoorak_restore_operator",
             "_physical_bootstrap_as_application",
