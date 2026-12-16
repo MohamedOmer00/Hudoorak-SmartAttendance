@@ -32,7 +32,8 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
 
     def _primary(self, sql, params=None):
         with self.admin_engine.begin() as c:
-            return c.execute(text(sql), params or {}).scalar()
+            result = c.execute(text(sql), params or {})
+            return result.scalar() if result.returns_rows else None
 
     def _replica(self, sql, params=None):
         with self.replica_engine.connect() as c:
