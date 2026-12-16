@@ -1,0 +1,260 @@
+name: Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
+    paths:
+      - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
+      - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
+      - "tests/contracts/identity_role_assignment_postgres_contracts.json"
+      - "tests/test_unified_identity_bootstrap_rbac_catalog.py"
+      - ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml"
+      - "docs/backend/identity/HUD-BE-04.5*.md"
+  pull_request:
+    branches:
+      - feature/hudoorak-bootstrap-identity-contract-reconciliation
+    paths:
+      - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
+      - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
+      - "tests/contracts/identity_role_assignment_postgres_contracts.json"
+      - "tests/test_unified_identity_bootstrap_rbac_catalog.py"
+      - ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml"
+      - "docs/backend/identity/HUD-BE-04.5*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unified-identity-bootstrap-rbac-postgres-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unified-identity-bootstrap-rbac-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hudoorak_unified_authz_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudoorak_unified_authz_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      postgres_restore:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hudoorak_unified_restore_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudoorak_unified_restore_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:5432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:6432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5433/hudoorak_unified_restore_test
+      HUDOORAK_UNIFIED_TEST_RESTORE_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:5433/hudoorak_unified_restore_test
+      HUDOORAK_UNIFIED_TEST_APP_PASSWORD: hudoorak_unified_ci_only_password
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install PostgreSQL test dependencies
+        run: >-
+          python -m pip install
+          "SQLAlchemy>=2.0,<3"
+          "psycopg[binary]>=3.2,<4"
+
+      - name: Provision isolated direct application LOGIN and NOLOGIN owners
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          from psycopg import sql
+
+          admin_url = os.environ["HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL"]
+          app_password = os.environ["HUDOORAK_UNIFIED_TEST_APP_PASSWORD"]
+          libpq_url = admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+          owner_roles = (
+              "hudoorak_identity_owner",
+              "hudoorak_tenant_owner",
+              "hudoorak_security_owner",
+              "hudoorak_security_fn_owner",
+              "hudoorak_bootstrap_fn_owner",
+              "hudoorak_context_fn_owner",
+              "hudoorak_context_owner",
+              "hudoorak_data_owner",
+              "hudoorak_context_cleanup_fn_owner",
+              "hudoorak_context_cleanup_executor",
+              "hudoorak_restore_operator",
+          )
+          restore_admin_url = os.environ["HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL"]
+          clusters = (
+              (libpq_url, "hudoorak_unified_authz_test"),
+              (
+                  restore_admin_url.replace("postgresql+psycopg://", "postgresql://", 1),
+                  "hudoorak_unified_restore_test",
+              ),
+          )
+          for cluster_url, expected_database in clusters:
+              with psycopg.connect(cluster_url, autocommit=True) as connection:
+                  identity = connection.execute(
+                      "SELECT current_user, current_database()"
+                  ).fetchone()
+                  if identity != ("postgres", expected_database):
+                      raise SystemExit(
+                          f"Refusing role provisioning outside disposable database {expected_database}."
+                      )
+
+                  for role in owner_roles:
+                      connection.execute(
+                          sql.SQL(
+                              "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                              "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                          ).format(sql.Identifier(role))
+                      )
+
+                  connection.execute(
+                      sql.SQL(
+                          "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                          "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
+                      ).format(
+                          sql.Identifier("hudoorak_app"),
+                          sql.Literal(app_password),
+                      )
+                  )
+                  connection.execute(
+                      sql.SQL("GRANT CONNECT ON DATABASE {} TO hudoorak_app").format(
+                          sql.Identifier(expected_database)
+                      )
+                  )
+          PY
+
+      - name: Resolve isolated source and restore PostgreSQL containers
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+
+          result = subprocess.run(
+              ["docker", "ps", "--format", "{{.ID}}\t{{.Ports}}"],
+              check=True, capture_output=True, text=True,
+          )
+          containers = {}
+          for line in result.stdout.splitlines():
+              container_id, ports = line.split("\t", 1)
+              if ":5432->5432/tcp" in ports:
+                  containers["source"] = container_id
+              if ":5433->5432/tcp" in ports:
+                  containers["restore"] = container_id
+
+          if set(containers) != {"source", "restore"}:
+              raise SystemExit(f"Could not identify both disposable PostgreSQL services: {containers}")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"HUDOORAK_SOURCE_PG_CONTAINER={containers['source']}\n")
+              env_file.write(f"HUDOORAK_RESTORE_PG_CONTAINER={containers['restore']}\n")
+          PY
+
+      - name: Start isolated PgBouncer transaction pooler
+        run: |
+          set -euo pipefail
+          postgres_container="$HUDOORAK_SOURCE_PG_CONTAINER"
+          if [ -z "$postgres_container" ] || ! docker inspect "$postgres_container" >/dev/null 2>&1; then
+            echo "The isolated source PostgreSQL 18.7 service container was not found."
+            exit 1
+          fi
+          postgres_network="$(docker inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{printf "%s" $name}}{{end}}' "$postgres_container")"
+          if [ -z "$postgres_network" ]; then
+            echo "Unable to resolve the disposable PostgreSQL service network."
+            exit 1
+          fi
+
+          pooler_dir="${RUNNER_TEMP}/hudoorak-pgbouncer"
+          mkdir -p "$pooler_dir"
+          cat > "$pooler_dir/userlist.txt" <<'EOF'
+          "hudoorak_app" "hudoorak_unified_ci_only_password"
+          EOF
+          cat > "$pooler_dir/pgbouncer.ini" <<'EOF'
+          [databases]
+          hudoorak_unified_authz_test = host=postgres port=5432 dbname=hudoorak_unified_authz_test user=hudoorak_app password=hudoorak_unified_ci_only_password pool_size=1
+
+          [pgbouncer]
+          listen_addr = 0.0.0.0
+          listen_port = 5432
+          auth_type = md5
+          auth_file = /etc/pgbouncer/userlist.txt
+          pool_mode = transaction
+          default_pool_size = 1
+          max_client_conn = 20
+          ignore_startup_parameters = extra_float_digits
+          server_reset_query = DISCARD ALL
+          server_reset_query_always = 0
+          EOF
+          chmod 755 "$pooler_dir"
+          chmod 644 "$pooler_dir/userlist.txt" "$pooler_dir/pgbouncer.ini"
+
+          docker run --detach --name hudoorak-pgbouncer \
+            --network "$postgres_network" \
+            --publish 6432:5432 \
+            --volume "$pooler_dir/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro" \
+            --volume "$pooler_dir/userlist.txt:/etc/pgbouncer/userlist.txt:ro" \
+            edoburu/pgbouncer:v1.26.1-p1
+
+          ready=0
+          for attempt in $(seq 1 30); do
+            if python - <<'PY' 2>/dev/null
+          import os
+          import psycopg
+
+          url = os.environ["HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL"]
+          url = url.replace("postgresql+psycopg://", "postgresql://", 1)
+          with psycopg.connect(url, connect_timeout=2) as connection:
+              assert connection.execute("SELECT 1").fetchone() == (1,)
+          PY
+            then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs hudoorak-pgbouncer || true
+            exit 1
+          fi
+          docker logs hudoorak-pgbouncer
+
+      - name: Validate unified Identity / Bootstrap / RLS / RoleAssignment catalogue
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_unified_identity_bootstrap_rbac_catalog.py" -t . -v
+
+      - name: Run unified Bootstrap → RLS → RoleAssignment PostgreSQL suite as direct hudoorak_app LOGIN
+        run: >-
+          python -m unittest discover -s tests
+          -p "test_unified_identity_bootstrap_rbac_postgres.py" -t . -v
+
+      - name: Stop disposable PgBouncer
+        if: always()
+        run: |
+          docker logs hudoorak-pgbouncer || true
+          docker rm --force hudoorak-pgbouncer || true
+
