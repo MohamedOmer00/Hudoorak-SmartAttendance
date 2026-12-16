@@ -1909,12 +1909,25 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         return result.stdout.strip()
 
     def _physical_start_cluster(self, data_dir: str, port: int, log_file: str) -> None:
-        self._physical_container_exec(
+        result = self._physical_container_exec(
             "pg_ctl", "-D", data_dir, "-l", log_file,
             "-o", f"-p {port} -h 127.0.0.1 -k /tmp",
             "-w", "-t", "60", "start",
             timeout=90,
+            check=False,
         )
+        if result.returncode != 0:
+            log_tail = self._physical_container_exec(
+                "tail", "-n", "120", log_file,
+                check=False,
+                timeout=10,
+            )
+            self.fail(
+                f"PostgreSQL clone failed to start on port {port}.\n"
+                f"pg_ctl stdout:\n{result.stdout}\n"
+                f"pg_ctl stderr:\n{result.stderr}\n"
+                f"server log tail:\n{log_tail.stdout}\n{log_tail.stderr}"
+            )
 
     def _physical_stop_cluster(self, data_dir: str) -> None:
         self._physical_container_exec(
