@@ -263,6 +263,21 @@ These vendor documents illustrate capabilities and failure modes; they do not se
 
 ## 13. Final disposition
 
-**Provisional recommendation:** an independent lifecycle Control Plane should own deployment-generation transitions and restore/clone admission; a Secrets Manager/KMS should provide protected storage or cryptographic services where appropriate. A Secrets-Manager-only option is acceptable only if a separate trusted orchestrator supplies the missing lifecycle, freshness, concurrency and ingress controls.
+**Provisional recommendation, accepted as a design direction only:** an independent lifecycle Control Plane should own deployment-generation transitions and restore/clone admission; a Secrets Manager/KMS should provide protected storage or cryptographic services where appropriate. A Secrets-Manager-only option is acceptable only if a separate trusted orchestrator supplies the missing lifecycle, freshness, concurrency and ingress controls.
 
-**No final architecture decision has been approved.** No vendor, cloud, schema, credential, generation format, restore hook, network policy or production operation has been selected or changed. No test in this catalogue is claimed as passed. Existing PRs remain Draft and unmerged. Gate B remains OPEN.
+No vendor, cloud, schema, credential, generation format, restore hook, network policy or production operation has been selected or changed. No test in this catalogue is claimed as passed. Existing PRs remain Draft and unmerged. Gate B remains OPEN.
+
+
+## 14. Owner decision record
+
+**Decision: ACCEPTED — DESIGN DIRECTION ONLY**
+
+The project owner explicitly accepted the provisional recommendation:
+
+- An independent External Control Plane (or an existing trusted platform lifecycle service) is the intended authority for deployment-generation transitions and restore/clone admission.
+- Secrets Manager/KMS may be used to protect secrets, signing material or cryptographic keys as appropriate.
+- Provider, cloud platform, region, implementation technology, topology and detailed protocol remain deferred until the hosting model and existing platform capabilities are known.
+
+**Approval boundary:** this acceptance authorizes continued architecture specification and design review only. It does not authorize implementation, provisioning, configuration, credentials, database/schema/permission changes, restore hooks, ingress/network changes, production deployment or operational use. Gate B remains OPEN. All related PRs remain Draft and unmerged.
+
+**Next design work:** produce a vendor-neutral protocol/state-machine specification, including environment and clone identity, generation freshness and anti-rollback, workload identity and least privilege, idempotency/fencing, HA-versus-restore transition policy, ingress admission boundary, partial-failure recovery, audit events and measurable acceptance criteria. This work must not assume a cloud provider or production topology.
