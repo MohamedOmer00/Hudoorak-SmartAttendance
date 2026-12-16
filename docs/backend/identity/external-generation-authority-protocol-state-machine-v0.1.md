@@ -521,3 +521,75 @@ The accepted design direction is translated into a vendor-neutral identity model
 Provider/platform, authority consistency and anti-rollback implementation, cryptographic profile, HA promotion policy, actual ingress point, credential/session rotation, authority disaster recovery and production topology remain OPEN.
 
 No code, runtime, database, schema, role, grant, RLS policy, function, secret, cloud resource, restore hook or network rule has been changed by this specification. No test in this document is claimed as passed. All related PRs remain Draft and unmerged. Gate B remains OPEN.
+
+
+## 18. DC-02 — Accepted admission lease and revocation semantics
+
+**Owner decision:** DC-02 is accepted with the safeguards recorded below. This section supplements the general failure and ingress rules above and is a design-only decision. It does not authorize implementation or production changes.
+
+### 18.1 Bounded admission lease
+- A successful admission is time-bounded by a finite lease issued by the External Control Plane and bound to the exact environment, target, generation/epoch, operation and authority state version.
+- Only the External Control Plane may issue or renew this lease. No application, destination agent, restore orchestrator or local cache may extend it.
+- During authority outage, the destination may rely only on the unexpired remainder of the last valid lease. It MUST NOT renew locally, extend expiry, or apply an outage grace period.
+- Expiry causes DENY for new sensitive traffic. Exact lease duration and renewal cadence remain OPEN for a separate decision.
+
+### 18.2 Expiry versus early revocation
+- Natural lease expiry and early authority revocation are distinct lifecycle events and MUST have distinct audit reason codes.
+- Both result in DENY for sensitive traffic.
+- Sending a revocation message is not proof of enforcement. Each applicable ingress enforcement point must return an authenticated acknowledgement bound to the target and authority state version.
+- Until all required acknowledgements are verified, revocation remains pending/uncertain; it MUST NOT be represented as successfully enforced. The system records an incident and continues reconciliation/re-fencing. Persistent uncertainty requires quarantine.
+
+### 18.3 Time integrity and controller restart
+- Lease validation MUST use authenticated authority time/issuance context together with authority sequence/currentness; wall-clock time alone is insufficient.
+- A running Ingress Controller measures remaining lease duration using a monotonic clock so wall-clock changes cannot extend the lease.
+- Following controller or host restart, a cached lease MUST NOT restore ALLOW. Current authority state must be revalidated before sensitive ingress can reopen; if validation is unavailable, ingress remains DENY.
+- Clock skew or time-source uncertainty that prevents proving validity results in DENY. The permitted skew tolerance remains OPEN.
+
+### 18.4 In-flight sensitive requests
+- Expiry immediately prevents admission of new sensitive requests.
+- Requests already in progress require a bounded completion or termination policy. They MUST NOT remain unbounded or silently outlive the security lease.
+- The maximum completion/termination deadline and exact interruption semantics remain OPEN for a separate decision.
+
+### 18.5 Open parameters
+The following values are deliberately not selected by this decision: lease lifetime, renewal interval, maximum revocation propagation time, clock-skew tolerance, and in-flight request deadline. They require a separate decision informed by hosting topology, availability objectives and operational constraints.
+
+**Disposition:** DC-02 accepted at design level. No code, runtime, database, secret, network rule or production configuration is changed. No numeric timing policy is approved.
+
+
+## 19. DC-03 — Authority epoch scope and clone identity (owner accepted)
+
+**Owner decision:** The project owner accepted a monotonically increasing `authority_epoch` controlled by the External Control Plane, with every authority decision bound to the exact target. The sequence distribution/partitioning mechanism is deferred to a separate technical decision. This is design-only and is not implementation or production approval.
+
+### 19.1 Distinct identity dimensions
+- `environment_id` identifies the logical environment.
+- `target_id` identifies one specific operational target/instance, including an independent clone or replacement target.
+- `authority_epoch` is the monotonically increasing authority sequence issued and controlled by the External Control Plane. Database rows, backups, restored manifests, environment variables and caller-supplied values cannot establish or reduce the authoritative current epoch.
+
+### 19.2 Target-bound authority decisions
+Every generation assertion, admission lease, revocation, ingress decision and state-changing authority decision MUST be bound to the exact `environment_id`, `target_id`, operation and authority state version, as applicable. A valid signature or unexpired lease for one target is not valid evidence for another target.
+
+### 19.3 Independent clone behavior
+An independent clone MUST receive:
+- a newly assigned `target_id`;
+- a fresh generation and authority decision issued for that target;
+- destination-specific workload identity and credentials as required by the approved isolation policy;
+- no inherited source admission, ingress authorization or source epoch as proof of currentness.
+
+The clone's restored copy of an epoch/high-water value is untrusted data. It cannot authorize the clone or override the External Control Plane's current state.
+
+### 19.4 Monotonicity and idempotency
+- The authoritative sequence MUST NOT decrease or reuse an epoch within its defined scope.
+- Concurrent transitions must not produce two conflicting current authority states for the same target.
+- Retrying the same canonical operation/idempotency key returns the same recorded outcome; it must not allocate a second epoch.
+- A request with a reused idempotency key but changed target or parameters is rejected and audited.
+
+### 19.5 Deferred technical choices
+The following remain OPEN and are not selected by this owner decision:
+- global versus partitioned/per-environment sequence scope;
+- sequence allocation, persistence, replication and consistency mechanism;
+- consensus/CAS strategy and regional failover behavior;
+- numeric representation and throughput limits.
+
+These choices must preserve monotonicity, target binding, idempotency and anti-rollback under the approved hosting and disaster-recovery model.
+
+**Disposition:** DC-03 accepted at design level. No provider, algorithm, schema, code, runtime, database object, secret, cloud resource or production configuration is selected or changed.
