@@ -234,3 +234,29 @@ No provider, cryptographic algorithm or production topology is selected. No code
 - Numeric representation, allocation throughput and operational limits.
 
 **Consequences:** This removes ambiguity between logical environment identity and individual target identity, prevents a clone from inheriting source authority, and makes epoch freshness an external authority property. The exact sequencing topology remains OPEN pending the platform/consistency decision.
+
+
+## 7.4 DC-04 owner decision — ACCEPTED
+
+**Decision:** The project owner accepted end-to-end fencing tokens. This is a design decision only; it does not authorize implementation, production changes or execution of acceptance tests.
+
+**Required design invariants**
+- Every ownership-bearing state-changing operation receives a monotonically increasing fencing token issued by the authoritative Control Plane for the applicable target/ownership scope.
+- A fencing token is bound to the authenticated actor/workload, target, operation, authority state version and ownership epoch as applicable. It is not a bearer credential and cannot replace authentication or authorization.
+- Every enforcement point that can cause a protected side effect MUST validate the token against the authoritative/current high-water state at the point where the side effect is committed—not only when a workflow starts.
+- Enforcement coverage includes, at minimum, the orchestrator, destination agent, database maintenance operations, ingress controller, workers, schedulers, queue consumers and any other state-changing adapter or management path identified by the ingress/side-effect inventory.
+- A stale, superseded, missing, malformed, wrong-target or unverifiable token MUST be rejected. The rejection must produce an attributable audit event; no permissive fallback is allowed.
+- A former owner MUST remain unable to act after lease expiry, takeover, restart or delayed message delivery, even if its process resumes with cached state.
+- If an enforcement point cannot validate current fencing state, it MUST fail closed for protected side effects. It must not be treated as covered merely because another component checked the token earlier.
+- Token allocation must be atomic and monotonic within its approved scope; retries of the same idempotent operation must not create conflicting ownership or allow a lower token to supersede a higher one.
+
+**Concurrency and failure semantics**
+- A new owner receives a token strictly greater than every token previously accepted for that scope.
+- Each protected resource/adapter maintains or consults a durable high-water mark and rejects tokens below it. The exact storage/consistency mechanism remains a technical decision.
+- A delayed operation from an old owner is rejected even if it was created before takeover but reaches an enforcement point afterward.
+- Where an operation spans multiple enforcement points, each point independently enforces the token before its own side effect; an upstream check is insufficient.
+- If token currentness cannot be established because the authority or witness is unavailable, protected side effects are denied and the target remains fenced/quarantined as applicable.
+
+**Open implementation decisions:** token encoding, allocation/storage mechanism, scope granularity, consistency/linearizability mechanism, persistence of per-resource high-water marks, and integration details remain deferred. No provider or cryptographic algorithm is selected by this decision.
+
+**Consequences:** This closes stale-owner execution paths only when every side-effect enforcement point is inventoried and independently enforces current fencing. Partial adoption is not acceptable. The decision remains vendor-neutral and does not approve production implementation.
