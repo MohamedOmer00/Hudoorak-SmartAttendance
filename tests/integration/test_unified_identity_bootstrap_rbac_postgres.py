@@ -7,6 +7,7 @@ This remains a PostgreSQL conformance prototype, not production DDL or grants.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -1858,6 +1859,107 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             return count
 
 
+    def _seed_cleanup_scheduler_backlog(
+        self, eligible_rows: int, recent_rows: int = 5
+    ) -> tuple[int, list[str]]:
+        if eligible_rows < 8:
+            raise ValueError("The benchmark dataset must include at least eight real Bootstrap rows.")
+
+        # These real Bootstrap requests model application issuance while the
+        # cleanup scheduler is paused. Bulk synthetic rows scale the backlog
+        # without turning thousands of benchmark rows into thousands of sessions.
+        issued_tokens = [self._create_committed_capability() for _ in range(8)]
+        seed_token = issued_tokens[0]
+
+        with self.admin_engine.begin() as connection:
+            seed = connection.execute(
+                text("""
+                    SELECT deployment_generation, session_id, user_id,
+                           membership_id, scope_type, organization_id, branch_id
+                    FROM private_auth.request_contexts
+                    WHERE capability_id::text=:token
+                """),
+                {"token": seed_token},
+            ).one()
+
+            connection.execute(
+                text("""
+                    UPDATE private_auth.request_contexts
+                       SET issued_at=pg_catalog.clock_timestamp()-INTERVAL '48 hours'
+                     WHERE capability_id::text=ANY(CAST(:tokens AS text[]))
+                """),
+                {"tokens": issued_tokens},
+            )
+
+            synthetic_eligible = eligible_rows - len(issued_tokens)
+            if synthetic_eligible:
+                connection.execute(
+                    text("""
+                        INSERT INTO private_auth.request_contexts (
+                            capability_id, backend_pid, transaction_id,
+                            deployment_generation, session_id, user_id,
+                            membership_id, scope_type, organization_id,
+                            branch_id, issued_at
+                        )
+                        SELECT
+                            pg_catalog.gen_random_uuid(),
+                            650000000 + generated.row_number::integer,
+                            (6500000000000000000::numeric
+                                + generated.row_number)::text::xid8,
+                            :generation, :session_id, :user_id,
+                            :membership_id, :scope_type, :organization_id,
+                            :branch_id,
+                            pg_catalog.clock_timestamp()-INTERVAL '48 hours'
+                        FROM pg_catalog.generate_series(1, :row_count)
+                             AS generated(row_number)
+                    """),
+                    {
+                        "generation": seed[0],
+                        "session_id": seed[1],
+                        "user_id": seed[2],
+                        "membership_id": seed[3],
+                        "scope_type": seed[4],
+                        "organization_id": seed[5],
+                        "branch_id": seed[6],
+                        "row_count": synthetic_eligible,
+                    },
+                )
+
+            recent_tokens = connection.execute(
+                text("""
+                    INSERT INTO private_auth.request_contexts (
+                        capability_id, backend_pid, transaction_id,
+                        deployment_generation, session_id, user_id,
+                        membership_id, scope_type, organization_id,
+                        branch_id, issued_at
+                    )
+                    SELECT
+                        pg_catalog.gen_random_uuid(),
+                        660000000 + generated.row_number::integer,
+                        (6600000000000000000::numeric
+                            + generated.row_number)::text::xid8,
+                        :generation, :session_id, :user_id,
+                        :membership_id, :scope_type, :organization_id,
+                        :branch_id, pg_catalog.clock_timestamp()
+                    FROM pg_catalog.generate_series(1, :recent_count)
+                         AS generated(row_number)
+                    RETURNING capability_id::text
+                """),
+                {
+                    "generation": seed[0],
+                    "session_id": seed[1],
+                    "user_id": seed[2],
+                    "membership_id": seed[3],
+                    "scope_type": seed[4],
+                    "organization_id": seed[5],
+                    "branch_id": seed[6],
+                    "recent_count": recent_rows,
+                },
+            ).scalars().all()
+
+        return eligible_rows, recent_tokens
+
+
     def _physical_container_exec(
         self,
         *args: str,
@@ -3061,6 +3163,160 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
         with self.assertRaises(DBAPIError):
             self._run_context_cleanup(batch_size=11)
+
+    def test_cleanup_scheduler_outage_backlog_recovers_at_three_scales(self) -> None:
+        # A 48-hour outage is represented by deterministic issued_at values;
+        # the test does not sleep for 48 hours and does not run a real scheduler.
+        # During the pause, eight real app Bootstrap requests are issued per
+        # dataset and the rest of the backlog is bulk-generated test data.
+        dataset_sizes = (100, 1000, 3000)
+        batch_sizes = (5, 10)
+        recent_rows = 5
+        outage_hours_simulated = 48
+        benchmark_results = []
+
+        for dataset_size in dataset_sizes:
+            for batch_size in batch_sizes:
+                with self.admin_engine.begin() as admin:
+                    # Isolate each measurement from capabilities left by other tests.
+                    admin.execute(text("DELETE FROM private_auth.request_contexts"))
+
+                eligible_rows, recent_tokens = self._seed_cleanup_scheduler_backlog(
+                    dataset_size, recent_rows=recent_rows
+                )
+
+                with self.admin_engine.connect() as admin:
+                    initial_counts = admin.execute(
+                        text("""
+                            SELECT
+                                count(*) FILTER (
+                                    WHERE issued_at < pg_catalog.clock_timestamp()-INTERVAL '24 hours'
+                                ),
+                                count(*) FILTER (
+                                    WHERE issued_at >= pg_catalog.clock_timestamp()-INTERVAL '24 hours'
+                                )
+                            FROM private_auth.request_contexts
+                        """)
+                    ).one()
+                    admin.rollback()
+                self.assertEqual(
+                    initial_counts,
+                    (eligible_rows, recent_rows),
+                    "The simulated outage must accumulate the expected eligible backlog and preserve recent rows.",
+                )
+
+                # Keep a real Bootstrap transaction open while the resumed
+                # cleaner runs. Its Capability is uncommitted and must remain
+                # invisible to the cleaner, while the in-flight request retains
+                # its selected-Branch access.
+                request = self.app_engine.connect()
+                request_transaction = request.begin()
+                inflight_token = None
+                batch_latencies_ms: list[float] = []
+                deleted_total = 0
+                started_at = time.perf_counter()
+                try:
+                    self.assertEqual(
+                        len(self._bootstrap(request, bytes.fromhex("a1" * 32))), 1
+                    )
+                    inflight_token = request.execute(
+                        text("SELECT current_setting('app.request_context_id', true)")
+                    ).scalar_one()
+                    self.assertEqual(self._count_capability(inflight_token), 0)
+                    self.assertEqual(
+                        self._visible_attendance(request), ["unified-branch-one"]
+                    )
+
+                    remaining = eligible_rows
+                    while remaining > 0:
+                        batch_started = time.perf_counter()
+                        deleted = self._run_context_cleanup(batch_size=batch_size)
+                        batch_elapsed_ms = (time.perf_counter() - batch_started) * 1000
+                        batch_latencies_ms.append(batch_elapsed_ms)
+                        self.assertGreater(
+                            deleted, 0,
+                            "The resumed cleaner must make progress while an in-flight Bootstrap remains open.",
+                        )
+                        self.assertLessEqual(
+                            deleted, batch_size,
+                            "A cleanup transaction must never exceed its hard batch ceiling.",
+                        )
+                        deleted_total += deleted
+                        remaining -= deleted
+
+                    self.assertEqual(deleted_total, eligible_rows)
+                    self.assertEqual(
+                        self._count_capability(inflight_token), 0,
+                        "The cleaner must not see an uncommitted in-flight Capability.",
+                    )
+                    self.assertEqual(
+                        self._visible_attendance(request), ["unified-branch-one"]
+                    )
+                    request_transaction.commit()
+                finally:
+                    if request_transaction.is_active:
+                        request_transaction.rollback()
+                    request.close()
+
+                total_drain_seconds = time.perf_counter() - started_at
+                self.assertEqual(self._count_capability(inflight_token), 1)
+
+                with self.admin_engine.connect() as admin:
+                    final_counts = admin.execute(
+                        text("""
+                            SELECT
+                                count(*) FILTER (
+                                    WHERE issued_at < pg_catalog.clock_timestamp()-INTERVAL '24 hours'
+                                ),
+                                count(*) FILTER (
+                                    WHERE issued_at >= pg_catalog.clock_timestamp()-INTERVAL '24 hours'
+                                )
+                            FROM private_auth.request_contexts
+                        """)
+                    ).one()
+                    admin.rollback()
+
+                self.assertEqual(
+                    final_counts,
+                    (0, recent_rows + 1),
+                    "Backlog recovery must remove every eligible row and retain all recent rows plus the committed in-flight request.",
+                )
+
+                ordered_latencies = sorted(batch_latencies_ms)
+                p50_ms = ordered_latencies[len(ordered_latencies) // 2]
+                p95_index = max(
+                    0, (95 * len(ordered_latencies) + 99) // 100 - 1
+                )
+                p95_ms = ordered_latencies[p95_index]
+                benchmark_results.append({
+                    "simulated_scheduler_outage_hours": outage_hours_simulated,
+                    "dataset_rows": dataset_size,
+                    "batch_size": batch_size,
+                    "batches": len(batch_latencies_ms),
+                    "rows_deleted": deleted_total,
+                    "drain_seconds": round(total_drain_seconds, 4),
+                    "rows_per_second": round(
+                        deleted_total / max(total_drain_seconds, 0.000001), 2
+                    ),
+                    "batch_p50_ms": round(p50_ms, 3),
+                    "batch_p95_ms": round(p95_ms, 3),
+                    "batch_max_ms": round(max(batch_latencies_ms), 3),
+                    "recent_rows_retained": final_counts[1],
+                    "inflight_capability_retained": self._count_capability(inflight_token) == 1,
+                })
+
+                with self.admin_engine.begin() as admin:
+                    admin.execute(text("DELETE FROM private_auth.request_contexts"))
+
+        print(
+            "HUDOORAK_CLEANUP_OUTAGE_BENCHMARK="
+            + json.dumps(benchmark_results, sort_keys=True),
+            flush=True,
+        )
+        self.assertEqual(
+            len(benchmark_results), 6,
+            "All three backlog sizes must be measured with both candidate batch sizes.",
+        )
 
     def test_cleanup_transaction_rollback_restores_deleted_capability(self) -> None:
         token = self._create_committed_capability()
