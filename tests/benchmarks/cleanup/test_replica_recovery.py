@@ -157,9 +157,12 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
         # Phase B: prove the boundary when the physical slot loses required WAL.
         self._stop_replica()
         self._primary("ALTER SYSTEM SET max_slot_wal_keep_size='1MB'")
-        self._primary("SELECT pg_reload_conf()")
+        reload_result = self._primary("SELECT pg_reload_conf()")[0]
+        self._wait_until(
+            lambda: self._primary("SHOW max_slot_wal_keep_size")[0] == "1MB",
+            15, "Primary applying the 1MB disposable WAL-slot retention ceiling")
         configured_limit = self._primary("SHOW max_slot_wal_keep_size")[0]
-        self.assertEqual(configured_limit,"1MB")
+        self.assertEqual(configured_limit,"1MB", f"pg_reload_conf returned {reload_result!r}")
         self._write_rows("slot_retention_exhaustion",2000,8192)
         exhausted_target = self._primary_lsn()
         self._primary("CHECKPOINT")
