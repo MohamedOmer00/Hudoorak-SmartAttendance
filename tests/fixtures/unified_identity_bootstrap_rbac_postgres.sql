@@ -1143,6 +1143,7 @@ GRANT USAGE ON SCHEMA identity, private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT CREATE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_executor;
+GRANT USAGE ON SCHEMA private_auth TO hudoorak_restore_operator;
 GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, app_data, security_trial TO hudoorak_app;
 
