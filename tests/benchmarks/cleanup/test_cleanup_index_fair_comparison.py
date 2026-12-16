@@ -27,6 +27,8 @@ REPEATS = 3
 BATCH_SIZE = 10
 WORKER_COUNT = 8
 RECENT_ROWS = 5
+# Equal wall-clock Bootstrap exposure for every paired scenario.
+LOAD_WINDOW_SECONDS = 120.0
 
 
 class CleanupFairIndexComparisonTests(unittest.TestCase):
@@ -364,14 +366,15 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
         stop_workers = threading.Event()
         start_barrier = threading.Barrier(WORKER_COUNT + 1)
         latency_lock = threading.Lock()
-        bootstrap_latencies_ms: list[float] = []
+        bootstrap_latencies_ms: list[tuple[float, float]] = []
         bootstrap_failures: list[str] = []
         bootstrap_successes = [0]
+        load_window_deadline = time.perf_counter() + LOAD_WINDOW_SECONDS
 
         def bootstrap_worker(worker_number: int) -> None:
             digest = bytes.fromhex(("a1" if worker_number % 2 == 0 else "b2") * 32)
             start_barrier.wait(timeout=30)
-            while not stop_workers.is_set():
+            while not stop_workers.is_set() and time.perf_counter() < load_window_deadline:
                 started = time.perf_counter()
                 try:
                     with self.load_engine.begin() as connection:
@@ -382,7 +385,7 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
                             )
                     elapsed_ms = (time.perf_counter() - started) * 1000
                     with latency_lock:
-                        bootstrap_latencies_ms.append(elapsed_ms)
+                        bootstrap_latencies_ms.append((started, elapsed_ms))
                         bootstrap_successes[0] += 1
                 except Exception as exc:
                     with latency_lock:
@@ -416,8 +419,15 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
         cleanup_started = time.perf_counter()
         try:
             deleted_total, batch_latencies_ms = self._cleanup_batches()
-        finally:
             cleanup_seconds = time.perf_counter() - cleanup_started
+            cleanup_end_time = time.perf_counter()
+            cleanup_end_lsn = self._primary_lsn()
+            # Keep the same eight-worker Bootstrap exposure in every scenario,
+            # even when indexed cleanup finishes much earlier than unindexed cleanup.
+            remaining_window = load_window_deadline - time.perf_counter()
+            if remaining_window > 0:
+                time.sleep(remaining_window)
+        finally:
             stop_samples.set()
             lag_thread.join(timeout=15)
             resource_thread.join(timeout=15)
@@ -428,6 +438,7 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
 
         self.assertEqual(deleted_total, rows)
         self.assertGreater(bootstrap_successes[0], 0)
+        self.assertGreaterEqual(time.perf_counter() - cleanup_started, LOAD_WINDOW_SECONDS - 1.0)
         self.assertEqual(
             bootstrap_failures, [],
             f"Concurrent Bootstrap failures: {bootstrap_failures[:5]}",
@@ -472,6 +483,13 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
         after_table = self._table_metrics()
 
         with self.admin_engine.connect() as connection:
+            cleanup_wal_bytes = connection.execute(
+                text(
+                    "SELECT pg_catalog.pg_wal_lsn_diff("
+                    "CAST(:end_lsn AS pg_lsn), CAST(:start_lsn AS pg_lsn))::bigint"
+                ),
+                {"start_lsn": start_lsn, "end_lsn": cleanup_end_lsn},
+            ).scalar_one()
             wal_bytes = connection.execute(
                 text(
                     "SELECT pg_catalog.pg_wal_lsn_diff("
@@ -481,6 +499,9 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
             ).scalar_one()
             connection.rollback()
 
+        during_cleanup_latencies = [latency for started, latency in bootstrap_latencies_ms if started <= cleanup_end_time]
+        after_cleanup_latencies = [latency for started, latency in bootstrap_latencies_ms if started > cleanup_end_time]
+        all_bootstrap_latencies = [latency for _, latency in bootstrap_latencies_ms]
         resource_cpu = [float(item["cpu_percent"]) for item in resource_samples]
         resource_memory = [int(item["memory_used_bytes"]) for item in resource_samples]
         result: dict[str, object] = {
@@ -496,11 +517,18 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
             "cleanup_batch_p50_ms": self._percentile(batch_latencies_ms, 50),
             "cleanup_batch_p95_ms": self._percentile(batch_latencies_ms, 95),
             "cleanup_batch_max_ms": round(max(batch_latencies_ms), 3),
-            "bootstrap_successes_during_cleanup": bootstrap_successes[0],
+            "bootstrap_successes_fixed_window": bootstrap_successes[0],
+            "bootstrap_successes_during_cleanup": len(during_cleanup_latencies),
             "bootstrap_failures": len(bootstrap_failures),
-            "bootstrap_p50_ms": self._percentile(bootstrap_latencies_ms, 50),
-            "bootstrap_p95_ms": self._percentile(bootstrap_latencies_ms, 95),
-            "bootstrap_max_ms": round(max(bootstrap_latencies_ms), 3),
+            "bootstrap_window_seconds": LOAD_WINDOW_SECONDS,
+            "bootstrap_during_cleanup_p50_ms": self._percentile(during_cleanup_latencies, 50),
+            "bootstrap_during_cleanup_p95_ms": self._percentile(during_cleanup_latencies, 95),
+            "bootstrap_during_cleanup_max_ms": round(max(during_cleanup_latencies), 3),
+            "bootstrap_after_cleanup_p95_ms": self._percentile(after_cleanup_latencies, 95) if after_cleanup_latencies else 0.0,
+            "bootstrap_p50_ms": self._percentile(all_bootstrap_latencies, 50),
+            "bootstrap_p95_ms": self._percentile(all_bootstrap_latencies, 95),
+            "bootstrap_max_ms": round(max(all_bootstrap_latencies), 3),
+            "wal_bytes_during_cleanup": int(cleanup_wal_bytes),
             "wal_bytes_cleanup_plus_bootstrap": int(wal_bytes),
             "replica_lag_sample_count": len(lag_samples),
             "replica_max_lag_bytes": max(int(item["lag_bytes"]) for item in lag_samples),
@@ -537,8 +565,9 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
         numeric_keys = (
             "cleanup_drain_seconds", "cleanup_rows_per_second",
             "cleanup_batch_p50_ms", "cleanup_batch_p95_ms",
-            "bootstrap_successes_during_cleanup", "bootstrap_p95_ms",
-            "wal_bytes_cleanup_plus_bootstrap", "replica_max_lag_bytes",
+            "bootstrap_successes_during_cleanup", "bootstrap_successes_fixed_window",
+            "bootstrap_during_cleanup_p95_ms", "bootstrap_after_cleanup_p95_ms", "bootstrap_p95_ms",
+            "wal_bytes_during_cleanup", "wal_bytes_cleanup_plus_bootstrap", "replica_max_lag_bytes",
             "replica_max_reported_lag_ms", "replica_replay_wait_seconds",
             "container_cpu_average_percent", "container_cpu_max_percent",
             "container_memory_average_bytes", "container_memory_max_bytes",
@@ -602,7 +631,8 @@ class CleanupFairIndexComparisonTests(unittest.TestCase):
                 "recent_rows": RECENT_ROWS,
                 "outage_backlog_age": "48 hours (timestamp simulation)",
                 "paired_order": "alternating by repetition",
-                "wal_scope": "cleanup plus concurrent Bootstrap traffic",
+                "wal_scope": "equal 120-second eight-worker Bootstrap window; separate WAL through cleanup completion",
+                "bootstrap_window_seconds": LOAD_WINDOW_SECONDS,
                 "resource_scope": "Docker container hosting disposable Primary and Replica",
             },
             "summaries_median_min_max": summaries,
