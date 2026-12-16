@@ -260,3 +260,35 @@ No provider, cryptographic algorithm or production topology is selected. No code
 **Open implementation decisions:** token encoding, allocation/storage mechanism, scope granularity, consistency/linearizability mechanism, persistence of per-resource high-water marks, and integration details remain deferred. No provider or cryptographic algorithm is selected by this decision.
 
 **Consequences:** This closes stale-owner execution paths only when every side-effect enforcement point is inventoried and independently enforces current fencing. Partial adoption is not acceptable. The decision remains vendor-neutral and does not approve production implementation.
+
+
+## 7.5 DC-05 owner decision — ACCEPTED
+
+**Decision:** The project owner accepted a typed, authenticated, target-bound preflight evidence envelope and a final freshness/TOCTOU check. This is a design decision only; it does not authorize implementation, production changes or execution of acceptance tests.
+
+**Required evidence envelope**
+Each mandatory preflight result MUST be represented as a typed evidence object containing, at minimum:
+- `issuer_id`: authenticated identity of the evidence-producing component;
+- `environment_id` and `target_id`: exact environment and destination target;
+- `operation_id`: exact restore/clone/admission operation;
+- `authority_state_version`: authority state version against which the evidence was produced;
+- `deployment_digest`: immutable digest identifying the relevant deployed artifact and security-relevant configuration;
+- `evidence_type` and `result`: schema-defined check type and explicit pass/fail outcome;
+- `issued_at` and `expires_at`: bounded evidence validity metadata;
+- `integrity_proof`: verifiable authenticity/integrity proof tied to the issuer and canonical evidence payload;
+- `revocation_status` or an equivalent verifiable currentness/revocation reference.
+
+**Validation requirements**
+- Evidence issuers MUST be authenticated and authorized for the specific evidence type. Caller-supplied issuer names are not proof of identity.
+- Evidence MUST bind exactly to the current environment, target, operation, authority state version and deployment/configuration digest. Cross-target, cross-operation, stale-version or digest-mismatched evidence is rejected.
+- Evidence MUST be schema-validated, integrity-verified, within its validity interval, and not revoked or superseded. Unknown evidence types, malformed fields, missing mandatory evidence and unverifiable status fail closed.
+- A successful result from one check cannot stand in for a different mandatory check. The required evidence set and its ownership must be explicit and auditable.
+- Immediately before admission/ingress opening, the authority MUST re-check current target identity, operation, authority state version, deployment/configuration digest and relevant revocation/currentness state. Any drift from the evidence snapshot invalidates the preflight result and requires the affected checks to be repeated.
+- The final check and admission commit MUST be serialized against state changes so that a change cannot slip between validation and commitment. The exact concurrency mechanism remains an implementation decision.
+- Evidence and validation outcomes MUST be auditable without logging secrets, raw credentials or sensitive proof material.
+
+**TOCTOU rule:** A preflight pass is a statement about a specific immutable target/configuration/state snapshot, not a durable permission to open ingress later. If any bound value changes before admission, the evidence is stale for that admission and the target remains DENY until revalidated.
+
+**Open implementation decisions:** evidence serialization/schema versioning, issuer authentication mechanism, integrity/signature profile, trusted time source, revocation lookup/availability, digest construction and final-check serialization mechanism remain deferred. No cryptographic algorithm, provider or production topology is selected.
+
+**Consequences:** This makes preflight evidence attributable, typed, scoped and freshness-checked, reducing spoofing and time-of-check/time-of-use risk. It also requires explicit evidence ownership and deterministic validation rules. Design only; no implementation approval.
