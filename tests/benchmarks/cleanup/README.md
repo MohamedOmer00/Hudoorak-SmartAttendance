@@ -52,3 +52,30 @@ SLA or scheduler-policy proof.
 
 No production cleanup batch size, TTL, scheduler cadence, or index is approved
 by these measurements.
+
+
+## Latest successful replica / Vacuum sample
+
+GitHub Actions run [#49732942600](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/49732942600)
+passed on PostgreSQL 18.7. One 10,000-row cleanup scenario completed:
+
+| Observation | Result |
+|---|---:|
+| Cleanup backlog / batch ceiling | 10,000 / 10 |
+| Cleanup drain time / throughput | 1.6154 s / 6,190.49 rows/s |
+| Cleanup batch p50 / p95 / max | 1.327 / 1.927 / 6.221 ms |
+| Replica max replay distance sampled during cleanup | 600 bytes |
+| PostgreSQL-reported max replay lag sampled | 0.447 ms |
+| Replica catch-up after cleanup / after Vacuum | 0.0006 / 0.0006 s |
+| Explicit VACUUM (ANALYZE) duration | 0.0019 s |
+| Estimated dead tuples: before / after cleanup / after Vacuum | 0 / 5,060 / 0 |
+| Heap size: before / after cleanup / after Vacuum | 1,499,136 / 1,499,136 / 1,499,136 bytes |
+| Exact live rows: before / after cleanup / after Vacuum | 10,005 / 5 / 5 |
+
+The dead-tuple value is PostgreSQL's `n_dead_tup` estimate, not an exact
+physical tuple count. Exact live-row counts were queried separately. The
+unchanged heap size is expected: ordinary VACUUM makes dead space reusable
+but does not compact or shrink the relation file. The Primary and Replica are
+separate server processes/data directories on the same disposable CI host;
+these very low lag measurements are not representative of cross-host latency,
+network impairment, or production HA.
