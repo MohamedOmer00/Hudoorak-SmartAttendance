@@ -124,7 +124,9 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             qdisc_stats = docker_exec("tc", "-s", "qdisc", "show", "dev", "lo")
             self.assertNotEqual(replica_during_partition, partition_target,
                                 "Replica replayed the target while loopback packets were fully dropped.")
-            dropped_match = re.search(r"dropped\s+(\d+)", qdisc_stats)\n            self.assertIsNotNone(dropped_match, qdisc_stats)\n            self.assertGreater(int(dropped_match.group(1)), 0, qdisc_stats)
+            dropped_match = re.search(r"dropped\s+(\d+)", qdisc_stats)
+            self.assertIsNotNone(dropped_match, qdisc_stats)
+            self.assertGreater(int(dropped_match.group(1)), 0, qdisc_stats)
             partition_seconds = round(time.perf_counter() - partition_started, 3)
             docker_exec("tc", "qdisc", "del", "dev", "lo", "root")
             qdisc = False
