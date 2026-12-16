@@ -1,6 +1,6 @@
 """Real loopback-netem and TCP-partition proof for disposable Primary/Replica."""
 from __future__ import annotations
-import json, os, subprocess, time, unittest
+import json, os, re, subprocess, time, unittest
 from sqlalchemy import create_engine, text
 import tests.integration.test_unified_identity_bootstrap_rbac_postgres as fixture_module
 
@@ -67,7 +67,7 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
         return dict(row) if row else None
 
     def test_netem_delay_loss_and_tcp_partition_recovery(self):
-        qdisc = firewall = False
+        qdisc = False
         report = {"network_profile": {"delay_ms": 100, "jitter_ms": 20, "loss_percent": 1}}
         try:
             self._primary("""
@@ -124,7 +124,7 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             qdisc_stats = docker_exec("tc", "-s", "qdisc", "show", "dev", "lo")
             self.assertNotEqual(replica_during_partition, partition_target,
                                 "Replica replayed the target while loopback packets were fully dropped.")
-            self.assertIn("dropped", qdisc_stats)
+            dropped_match = re.search(r"dropped\s+(\d+)", qdisc_stats)\n            self.assertIsNotNone(dropped_match, qdisc_stats)\n            self.assertGreater(int(dropped_match.group(1)), 0, qdisc_stats)
             partition_seconds = round(time.perf_counter() - partition_started, 3)
             docker_exec("tc", "qdisc", "del", "dev", "lo", "root")
             qdisc = False
@@ -147,9 +147,6 @@ class ReplicaNetworkImpairmentBenchmarkTests(unittest.TestCase):
             }
             print("HUDOORAK_REPLICA_NETWORK_BENCHMARK=" + json.dumps(report, sort_keys=True), flush=True)
         finally:
-            if firewall:
-                subprocess.run(["docker","exec",CONTAINER,"iptables","-D","OUTPUT","-p","tcp",
-                                "--dport","5432","-j","DROP"], check=False, capture_output=True)
             if qdisc:
                 subprocess.run(["docker","exec",CONTAINER,"tc","qdisc","del","dev","lo","root"],
                                check=False, capture_output=True)
