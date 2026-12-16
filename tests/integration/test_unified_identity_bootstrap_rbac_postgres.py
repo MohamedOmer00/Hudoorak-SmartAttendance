@@ -1868,7 +1868,12 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     ):
         if not SOURCE_PG_CONTAINER:
             self.fail("The disposable source PostgreSQL container is not configured.")
-        command = ["docker", "exec", "--user", "postgres"]
+        command = ["docker", "exec"]
+        # docker exec drops stdin unless -i is specified. File-writing
+        # operations in the physical PITR fixture must explicitly keep it open.
+        if input_text is not None:
+            command.append("-i")
+        command.extend(["--user", "postgres"])
         if password is not None:
             command.extend(["--env", f"PGPASSWORD={password}"])
         command.extend([SOURCE_PG_CONTAINER, *args])
@@ -3650,6 +3655,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self._physical_write_file(
                 f"{pitr_restore}/postgresql.auto.conf", recovery_config, append=True
             )
+            auto_conf = self._physical_container_exec(
+                "cat", f"{pitr_restore}/postgresql.auto.conf"
+            ).stdout
+            self.assertIn("restore_command", auto_conf)
+            self.assertIn(archive_dir, auto_conf)
             configured_restore_command = self._physical_container_exec(
                 "postgres", "-D", pitr_restore, "-C", "restore_command"
             ).stdout.strip()
