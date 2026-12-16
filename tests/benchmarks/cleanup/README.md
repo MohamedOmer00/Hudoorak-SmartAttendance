@@ -280,7 +280,7 @@ was consistent in both CI runs; absolute timing is runner-dependent.
 
 | CI run | Backlog | Cleanup WAL no-index → indexed (MB) | WAL over equal 120 s no-index → indexed (MB) | Approx. total WAL / successful Bootstrap no-index → indexed (bytes) |
 |---|---:|---:|---:|---:|
-| Push | 10,000 | 3.252 → 2.052 | 73.467 → 86.749 | 513.77 → 611.66 |
+| Push | 10,000 | 3.252 → 2.052 | 73.467 → 86.749 | 513.77 → 608.12 |
 | Push | 50,000 | 54.369 → 12.044 | 69.411 → 86.342 | 548.44 → 619.00 |
 | PR | 10,000 | 3.670 → 2.109 | 109.205 → 129.352 | 510.07 → 609.31 |
 | PR | 50,000 | 56.726 → 12.827 | 108.853 → 127.504 | 534.71 → 608.60 |
