@@ -119,5 +119,5 @@ jobs:
         run: >-
           python -m unittest discover
           -s tests/benchmarks/cleanup
-          -p "test_*.py"
+          -p "test_cleanup_scale_load.py"
           -v
