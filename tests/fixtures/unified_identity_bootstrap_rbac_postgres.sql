@@ -1128,6 +1128,8 @@ CREATE SCHEMA app_data AUTHORIZATION hudoorak_data_owner;
 
 GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_owner;
 GRANT USAGE ON SCHEMA identity, private_auth TO hudoorak_context_fn_owner;
+GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
+GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_executor;
 GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, app_data, security_trial TO hudoorak_app;
 
@@ -1197,6 +1199,12 @@ CREATE POLICY bootstrap_inserts_request_context ON private_auth.request_contexts
     FOR INSERT TO hudoorak_bootstrap_fn_owner WITH CHECK (true);
 CREATE POLICY context_reader_reads_request_context ON private_auth.request_contexts
     FOR SELECT TO hudoorak_context_fn_owner USING (true);
+CREATE POLICY cleanup_reads_expired_request_contexts ON private_auth.request_contexts
+    FOR SELECT TO hudoorak_context_cleanup_fn_owner
+    USING (issued_at < pg_catalog.clock_timestamp() - INTERVAL '24 hours');
+CREATE POLICY cleanup_deletes_expired_request_contexts ON private_auth.request_contexts
+    FOR DELETE TO hudoorak_context_cleanup_fn_owner
+    USING (issued_at < pg_catalog.clock_timestamp() - INTERVAL '24 hours');
 
 ALTER TABLE app_data.attendance_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_data.attendance_records FORCE ROW LEVEL SECURITY;
@@ -1221,6 +1229,8 @@ GRANT INSERT (capability_id, backend_pid, transaction_id, session_id, user_id,
 GRANT SELECT (capability_id, backend_pid, transaction_id, scope_type,
               organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_context_fn_owner;
+GRANT SELECT (capability_id, issued_at) ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
+GRANT DELETE ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
 GRANT SELECT ON app_data.attendance_records TO hudoorak_app;
 
 CREATE FUNCTION identity.resolve_session_bootstrap(p_session_secret_digest BYTEA)
@@ -1364,6 +1374,58 @@ $function$;
 ALTER FUNCTION private_auth.current_request_context() OWNER TO hudoorak_context_fn_owner;
 REVOKE ALL ON FUNCTION private_auth.current_request_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_request_context() TO hudoorak_app;
+
+
+-- Test-only cleanup proof. The 24-hour threshold and 10-row hard ceiling
+-- are disposable-fixture constants, not approved production retention values.
+CREATE FUNCTION private_auth.cleanup_expired_request_contexts(p_batch_size INTEGER DEFAULT 10)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_deleted_count INTEGER;
+BEGIN
+    IF p_batch_size IS NULL OR p_batch_size < 1 OR p_batch_size > 10 THEN
+        RAISE EXCEPTION 'cleanup batch size must be between 1 and 10'
+            USING ERRCODE = '22023';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            'hudoorak:private_auth:request_contexts:cleanup',
+            20261215
+        )
+    );
+
+    WITH candidates AS (
+        SELECT capability_id
+        FROM private_auth.request_contexts
+        WHERE issued_at < pg_catalog.clock_timestamp() - INTERVAL '24 hours'
+        ORDER BY issued_at, capability_id
+        LIMIT p_batch_size
+    ),
+    deleted AS (
+        DELETE FROM private_auth.request_contexts AS context
+        USING candidates
+        WHERE context.capability_id = candidates.capability_id
+        RETURNING 1
+    )
+    SELECT pg_catalog.count(*)::INTEGER
+      INTO v_deleted_count
+      FROM deleted;
+
+    RETURN v_deleted_count;
+END;
+$function$;
+
+ALTER FUNCTION private_auth.cleanup_expired_request_contexts(INTEGER)
+    OWNER TO hudoorak_context_cleanup_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.cleanup_expired_request_contexts(INTEGER)
+    FROM PUBLIC, hudoorak_app;
+GRANT EXECUTE ON FUNCTION private_auth.cleanup_expired_request_contexts(INTEGER)
+    TO hudoorak_context_cleanup_executor;
 
 -- Resolve the target Membership through the same transaction/backend-bound
 -- capability. A caller-controlled GUC alone can never authorize a row.
