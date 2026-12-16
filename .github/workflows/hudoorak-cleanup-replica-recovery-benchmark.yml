@@ -43,7 +43,7 @@ jobs:
             -e POSTGRES_DB=hudoorak_unified_authz_test \
             -p 5432:5432 -p 5433:5433 postgres:18.7 \
             -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 \
-            -c max_slot_wal_keep_size=-1 -c wal_sender_timeout=3000 \
+            -c wal_sender_timeout=3000 \
             -c wal_receiver_timeout=3000 -c hot_standby=on
           for attempt in $(seq 1 60); do
             docker exec hudoorak-replica-recovery pg_isready -U postgres -d hudoorak_unified_authz_test && break
