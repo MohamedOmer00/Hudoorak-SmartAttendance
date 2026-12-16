@@ -1126,6 +1126,18 @@ GRANT INSERT, UPDATE ON security_trial.role_assignments TO hudoorak_app;
 CREATE SCHEMA private_auth AUTHORIZATION hudoorak_context_owner;
 CREATE SCHEMA app_data AUTHORIZATION hudoorak_data_owner;
 
+-- A logical restore deliberately excludes this row's data. A missing gate
+-- means the destination is not admitted and all capability resolution fails closed.
+CREATE TABLE private_auth.deployment_gate (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton IS TRUE),
+    generation_id UUID NOT NULL,
+    admission_state TEXT NOT NULL CHECK (admission_state IN ('blocked', 'active')),
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT pg_catalog.clock_timestamp()
+);
+ALTER TABLE private_auth.deployment_gate OWNER TO hudoorak_context_owner;
+INSERT INTO private_auth.deployment_gate(singleton, generation_id, admission_state)
+VALUES (TRUE, '70000000-0000-0000-0000-000000000001', 'active');
+
 GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_owner;
 GRANT USAGE ON SCHEMA identity, private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
@@ -1138,6 +1150,7 @@ CREATE TABLE private_auth.request_contexts (
     capability_id UUID PRIMARY KEY,
     backend_pid INTEGER NOT NULL,
     transaction_id XID8 NOT NULL,
+    deployment_generation UUID NOT NULL,
     session_id UUID NOT NULL REFERENCES identity.sessions(session_id) ON DELETE RESTRICT,
     user_id UUID NOT NULL,
     membership_id UUID NOT NULL,
@@ -1194,6 +1207,15 @@ ALTER TABLE tenant.branches FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_branches ON tenant.branches
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
 
+ALTER TABLE private_auth.deployment_gate ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private_auth.deployment_gate FORCE ROW LEVEL SECURITY;
+CREATE POLICY bootstrap_reads_deployment_gate ON private_auth.deployment_gate
+    FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_reads_deployment_gate ON private_auth.deployment_gate
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
+CREATE POLICY restore_manages_deployment_gate ON private_auth.deployment_gate
+    FOR ALL TO hudoorak_restore_operator USING (true) WITH CHECK (true);
+
 ALTER TABLE private_auth.request_contexts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private_auth.request_contexts FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_inserts_request_context ON private_auth.request_contexts
@@ -1206,6 +1228,8 @@ CREATE POLICY cleanup_reads_expired_request_contexts ON private_auth.request_con
 CREATE POLICY cleanup_deletes_expired_request_contexts ON private_auth.request_contexts
     FOR DELETE TO hudoorak_context_cleanup_fn_owner
     USING (issued_at < pg_catalog.clock_timestamp() - INTERVAL '24 hours');
+CREATE POLICY restore_invalidates_request_contexts ON private_auth.request_contexts
+    FOR DELETE TO hudoorak_restore_operator USING (true);
 
 ALTER TABLE app_data.attendance_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_data.attendance_records FORCE ROW LEVEL SECURITY;
@@ -1224,14 +1248,18 @@ GRANT SELECT (session_id, user_id, selected_context_kind, selected_membership_id
     ON identity.sessions TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (organization_id, status) ON tenant.organizations TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (organization_id, id, status) ON tenant.branches TO hudoorak_bootstrap_fn_owner;
-GRANT INSERT (capability_id, backend_pid, transaction_id, session_id, user_id,
-              membership_id, scope_type, organization_id, branch_id)
+GRANT INSERT (capability_id, backend_pid, transaction_id, deployment_generation,
+              session_id, user_id, membership_id, scope_type, organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_bootstrap_fn_owner;
-GRANT SELECT (capability_id, backend_pid, transaction_id, scope_type,
+GRANT SELECT (singleton, generation_id, admission_state)
+    ON private_auth.deployment_gate TO hudoorak_bootstrap_fn_owner, hudoorak_context_fn_owner;
+GRANT SELECT, INSERT, UPDATE ON private_auth.deployment_gate TO hudoorak_restore_operator;
+GRANT SELECT (capability_id, backend_pid, transaction_id, deployment_generation, scope_type,
               organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_context_fn_owner;
 GRANT SELECT (capability_id, issued_at) ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
 GRANT DELETE ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
+GRANT DELETE ON private_auth.request_contexts TO hudoorak_restore_operator;
 GRANT SELECT ON app_data.attendance_records TO hudoorak_app;
 
 CREATE FUNCTION identity.resolve_session_bootstrap(p_session_secret_digest BYTEA)
@@ -1256,6 +1284,7 @@ DECLARE
     v_organization_id INTEGER;
     v_branch_id INTEGER;
     v_context_version BIGINT;
+    v_deployment_generation UUID;
     v_user_credential_version BIGINT;
     v_organization_status TEXT;
     v_branch_status TEXT;
@@ -1266,6 +1295,13 @@ BEGIN
        OR pg_catalog.octet_length(p_session_secret_digest) <> 32 THEN
         RETURN;
     END IF;
+
+    SELECT g.generation_id
+      INTO v_deployment_generation
+      FROM private_auth.deployment_gate AS g
+     WHERE g.singleton IS TRUE
+       AND g.admission_state = 'active';
+    IF NOT FOUND THEN RETURN; END IF;
 
     SELECT s.session_id, s.user_id, s.selected_membership_id
       INTO v_session_id, v_user_id, v_membership_id
@@ -1333,13 +1369,13 @@ BEGIN
     v_capability_id := pg_catalog.gen_random_uuid();
     BEGIN
         INSERT INTO private_auth.request_contexts (
-            capability_id, backend_pid, transaction_id, session_id, user_id,
-            membership_id, scope_type, organization_id, branch_id
+            capability_id, backend_pid, transaction_id, deployment_generation,
+            session_id, user_id, membership_id, scope_type, organization_id, branch_id
         )
         VALUES (
             v_capability_id, pg_catalog.pg_backend_pid(), pg_catalog.pg_current_xact_id(),
-            v_session_id, v_user_id, v_membership_id, v_scope_type,
-            v_organization_id, v_branch_id
+            v_deployment_generation, v_session_id, v_user_id, v_membership_id,
+            v_scope_type, v_organization_id, v_branch_id
         );
     EXCEPTION WHEN unique_violation THEN
         RAISE EXCEPTION USING ERRCODE = '25001',
@@ -1365,6 +1401,10 @@ SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT c.scope_type, c.organization_id, c.branch_id
       FROM private_auth.request_contexts AS c
+      JOIN private_auth.deployment_gate AS g
+        ON g.singleton IS TRUE
+       AND g.admission_state = 'active'
+       AND g.generation_id = c.deployment_generation
      WHERE c.capability_id::TEXT =
                NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
        AND c.backend_pid = pg_catalog.pg_backend_pid()
