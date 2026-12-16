@@ -536,3 +536,24 @@ The project owner accepted end-to-end fencing as a mandatory protocol invariant.
 7. Retries of the same idempotent operation cannot allocate a competing token or lower the accepted high-water mark. A new owner must receive a token strictly greater than every token previously accepted for that scope.
 
 The token allocation mechanism, scope granularity, durable high-water storage, consistency guarantees and component-specific integrations remain open technical decisions. A token is not a substitute for authentication or authorization. No provider, algorithm, code or production topology is selected here.
+
+
+## 8.5 DC-05 owner decision — ACCEPTED: typed authenticated preflight evidence
+
+The project owner accepted a typed, authenticated, target-bound evidence envelope for all mandatory preflight checks. This is design-only and does not authorize implementation or production changes.
+
+Each evidence object MUST identify: authenticated `issuer_id`; exact `environment_id` and `target_id`; `operation_id`; `authority_state_version`; immutable `deployment_digest`; schema-defined `evidence_type` and explicit `result`; bounded `issued_at`/`expires_at`; verifiable `integrity_proof`; and current revocation/currentness status.
+
+**Protocol rules**
+1. Authenticate and authorize the issuer for the specific evidence type; a caller-supplied issuer label is never sufficient.
+2. Validate schema, integrity, validity interval, revocation/currentness, and exact binding to environment, target, operation, authority state version and deployment/configuration digest.
+3. Reject missing, malformed, unknown, expired, revoked, superseded, unverifiable or mismatched evidence. Unknown evidence types and missing mandatory checks fail closed.
+4. Require a distinct valid result for every mandatory check; one check cannot substitute for another.
+5. Immediately before admission commitment and ingress opening, re-check target identity, operation, authority state version, deployment/configuration digest and relevant revocation/currentness state.
+6. Serialize the final freshness check with admission commitment so no relevant state change can occur between them without detection. The implementation mechanism remains open.
+7. Any drift invalidates the affected evidence; repeat the required checks and keep ingress DENY until the complete current evidence set is accepted.
+8. Record evidence references/digests and validation outcomes in audit without exposing secrets or raw proof material.
+
+A preflight pass applies only to the exact immutable target/configuration/authority snapshot it describes; it is not a reusable or indefinite permission to admit the target.
+
+Evidence schema/encoding, issuer-authentication mechanism, cryptographic integrity profile, trusted time, revocation lookup, digest construction and serialization/consistency mechanism remain open technical decisions. No provider or algorithm is selected by this decision.
