@@ -142,6 +142,28 @@ Ratings are qualitative design-review judgments, not measured probabilities.
 | DC-09 | Define audit durability, append-only/integrity properties, sequence/gap detection and recovery ordering. | Preserves forensic trust |
 | DC-10 | Inventory actual public, internal, direct-IP, queue, worker and management paths; define quarantine routes and prove no sensitive operation is exempt. | Prevents hidden ingress bypass |
 
+## 7.1 DC-01 owner decision — ACCEPTED
+
+**Decision:** The project owner accepted the proposed admission/ingress ordering correction without modification. This is a design decision only; it is not implementation or production approval.
+
+The lifecycle is:
+
+1. `VALIDATING`: all preflight checks have completed; ingress remains DENY.
+2. `ADMISSION_COMMITTED`: the Control Plane durably and idempotently commits a target-, environment-, generation-, operation- and state-version-scoped authorization to open ingress. This records permission to attempt opening; it does not assert that ingress is open. Ingress remains DENY.
+3. `INGRESS_OPENING`: the exact scoped authorization is delivered to the Ingress Controller. The controller validates its target and state-version binding, performs the scoped open, and returns a verifiable acknowledgement.
+4. `ADMITTED`: the Control Plane records this state only after validating the acknowledgement against the exact environment, target, operation and state version. Only then is scoped ingress ALLOW established.
+
+**Failure and reconciliation rules:**
+- Failure before `ADMISSION_COMMITTED`: remain DENY.
+- Lost or undelivered open request: retry the same authorization and operation; do not mint another generation.
+- Open completed but acknowledgement lost: query/reconcile the controller using the same operation and state version.
+- If actual ingress state cannot be proven: re-fence and verify closure; quarantine if uncertainty persists.
+- Stale, mismatched or cross-environment acknowledgements are rejected and audited.
+
+**Terminology:** `ADMISSION_COMMITTED` means the authority has durably authorized an ingress-open attempt. `ADMITTED` means the exact scoped ingress opening has been verified by acknowledgement. These states MUST NOT be conflated.
+
+**Consequences:** Removes the circular transition and crash-window ambiguity. It adds an explicit durable intermediate state and requires idempotent ingress commands plus reconciliation. The design remains vendor-neutral.
+
 ## 8. Questions requiring accountable decisions
 
 1. Who owns the independent anti-rollback witness, and can the same administrator alter it?
