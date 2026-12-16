@@ -2952,7 +2952,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 "docker", "exec", "-i", RESTORE_PG_CONTAINER,
                 "pg_restore", "-U", "postgres",
                 "-d", "hudoorak_unified_restore_test",
-                "--exit-on-error",
+                "--clean", "--if-exists", "--exit-on-error",
             ],
             input=dump.stdout,
             capture_output=True,
@@ -2977,6 +2977,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 ),
                 {"token": old_token},
             ).one()
+            self.assertEqual(copied[0], source_pid, "Logical restore must preserve the stored source backend PID value.")
             self.assertEqual(copied[1], source_xid, "Logical restore must preserve the stored XID8 data.")
             self.assertEqual(copied[2], old_generation, "The old Capability generation is ordinary table data.")
             self.assertNotEqual(
@@ -3117,14 +3118,47 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
         with self.restore_app_engine.connect() as app:
             with app.begin():
+                target_pid, target_xid = app.execute(
+                    text("SELECT pg_catalog.pg_backend_pid(), pg_catalog.pg_current_xact_id()::text")
+                ).one()
                 app.execute(
                     text("SELECT pg_catalog.set_config('app.request_context_id', :token, true)"),
                     {"token": old_token},
                 )
+                # Re-align the copied tuple a second time in this still-open
+                # transaction, so the generation-mismatch assertion is tested
+                # with the exact same PID and XID8, not only a stale prior tuple.
+                with self.restore_admin_engine.begin() as target_admin:
+                    target_admin.execute(
+                        text(
+                            """
+                            UPDATE private_auth.request_contexts
+                               SET backend_pid=:pid, transaction_id=CAST(:xid AS xid8)
+                             WHERE capability_id::text=:token
+                            """
+                        ),
+                        {"pid": target_pid, "xid": target_xid, "token": old_token},
+                    )
+                with self.restore_admin_engine.connect() as target_admin:
+                    matches = target_admin.execute(
+                        text(
+                            """
+                            SELECT count(*)
+                            FROM private_auth.request_contexts
+                            WHERE capability_id::text=:token
+                              AND backend_pid=:pid
+                              AND transaction_id=CAST(:xid AS xid8)
+                            """
+                        ),
+                        {"token": old_token, "pid": target_pid, "xid": target_xid},
+                    ).scalar_one()
+                    self.assertEqual(matches, 1)
+                    target_admin.rollback()
+
                 self.assertEqual(
                     app.execute(text("SELECT count(*) FROM private_auth.current_request_context()")).scalar_one(),
                     0,
-                    "Generation mismatch must reject the copied Capability even if its PID/XID8 match.",
+                    "Generation mismatch must reject the copied Capability despite an exact legacy PID/XID8 match.",
                 )
                 self.assertEqual(self._visible_attendance(app), [])
 
@@ -3151,12 +3185,23 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     """
                     SELECT
                         has_table_privilege('hudoorak_app','private_auth.deployment_gate','SELECT'),
+                        has_table_privilege('hudoorak_app','private_auth.deployment_gate','INSERT'),
                         has_table_privilege('hudoorak_app','private_auth.deployment_gate','UPDATE'),
-                        pg_catalog.pg_has_role('hudoorak_app','hudoorak_restore_operator','MEMBER')
+                        pg_catalog.pg_has_role('hudoorak_app','hudoorak_restore_operator','MEMBER'),
+                        r.rolcanlogin,
+                        r.rolsuper,
+                        r.rolbypassrls
+                    FROM pg_catalog.pg_roles AS r
+                    WHERE r.rolname='hudoorak_restore_operator'
                     """
                 )
             ).one()
-            self.assertEqual(tuple(privileges), (False, False, False))
+            self.assertEqual(tuple(privileges), (False, False, False, False, False, False, False))
+            self.assertFalse(
+                target.execute(
+                    text("SELECT has_table_privilege('hudoorak_restore_operator','private_auth.request_contexts','UPDATE')")
+                ).scalar_one()
+            )
             target.rollback()
 
         with self.restore_app_engine.begin() as app:
