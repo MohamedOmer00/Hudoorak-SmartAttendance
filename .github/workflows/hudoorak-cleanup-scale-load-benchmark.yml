@@ -84,6 +84,7 @@ jobs:
               "hudoorak_data_owner",
               "hudoorak_context_cleanup_fn_owner",
               "hudoorak_context_cleanup_executor",
+              "hudoorak_restore_operator",
           )
           with psycopg.connect(url, autocommit=True) as connection:
               identity = connection.execute(
