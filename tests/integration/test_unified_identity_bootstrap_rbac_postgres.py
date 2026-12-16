@@ -3184,6 +3184,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 eligible_rows, recent_tokens = self._seed_cleanup_scheduler_backlog(
                     dataset_size, recent_rows=recent_rows
                 )
+                self.assertEqual(len(recent_tokens), recent_rows)
 
                 with self.admin_engine.connect() as admin:
                     initial_counts = admin.execute(
@@ -3214,7 +3215,6 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 inflight_token = None
                 batch_latencies_ms: list[float] = []
                 deleted_total = 0
-                started_at = time.perf_counter()
                 try:
                     self.assertEqual(
                         len(self._bootstrap(request, bytes.fromhex("a1" * 32))), 1
@@ -3227,6 +3227,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         self._visible_attendance(request), ["unified-branch-one"]
                     )
 
+                    drain_started_at = time.perf_counter()
                     remaining = eligible_rows
                     while remaining > 0:
                         batch_started = time.perf_counter()
@@ -3258,7 +3259,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         request_transaction.rollback()
                     request.close()
 
-                total_drain_seconds = time.perf_counter() - started_at
+                total_drain_seconds = time.perf_counter() - drain_started_at
                 self.assertEqual(self._count_capability(inflight_token), 1)
 
                 with self.admin_engine.connect() as admin:
