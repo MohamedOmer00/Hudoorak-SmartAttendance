@@ -235,12 +235,12 @@ ADMITTED is not a permanent property of a hostname or database. It applies only 
 | RESTORED_UNTRUSTED | GENERATION_ISSUED | Authority validates operation and target; commits new generation and higher epoch |
 | GENERATION_ISSUED | INVALIDATING | Destination agent authenticated and bound to exact target |
 | INVALIDATING | VALIDATING | Copied capabilities invalidated; stale sessions/workers/pooler reset; destination credentials handled per approved policy |
-| VALIDATING | ADMITTED | Every mandatory preflight passes; authority commits admission; ingress acknowledges exact target/epoch decision |
+| VALIDATING | ADMISSION_COMMITTED | Every mandatory preflight passes; authority durably commits a target/operation/state-version-scoped authorization to open ingress; ingress remains DENY |\n| ADMISSION_COMMITTED | INGRESS_OPENING | Exact committed authorization is dispatched to the registered ingress controller; ingress remains DENY until controller performs the scoped open |\n| INGRESS_OPENING | ADMITTED | Controller acknowledgement is authenticated and verified against exact environment, target, operation and authority state version |
 | Any active state | ABORTING | Explicit safe abort or unrecoverable operation error |
 | ABORTING | QUARANTINED | State cannot be safely reconciled automatically or integrity is uncertain |
 | ABORTING | REGISTERED | Only if target is restored to known clean baseline and authority proves no admission remains |
 | Any active state | QUARANTINED | Signature/identity mismatch, epoch rollback, unauthorized mutation, ingress bypass or conflicting operation |
-| ADMITTED | QUARANTINED | Revocation, unexpected generation change, authority inconsistency or ingress enforcement failure |
+| ADMISSION_COMMITTED | QUARANTINED | Authorization cannot be reconciled safely, target/state binding fails or ingress state is uncertain |\n| INGRESS_OPENING | QUARANTINED | Controller state cannot be proven and re-fencing cannot be verified |\n| ADMITTED | QUARANTINED | Revocation, unexpected generation change, authority inconsistency or ingress enforcement failure |
 | ADMITTED | RETIRED | Authorized decommission and credential/admission revocation |
 | QUARANTINED | FENCED | Reviewed recovery plan, explicit approval and successful re-verification |
 
@@ -248,7 +248,7 @@ No unlisted transition is allowed. Invalid transitions MUST be rejected and audi
 
 ### 7.3 State flow
 
-REGISTERED → RESTORE_REQUESTED → FENCED → RESTORING → RESTORED_UNTRUSTED → GENERATION_ISSUED → INVALIDATING → VALIDATING → ADMITTED.
+REGISTERED → RESTORE_REQUESTED → FENCED → RESTORING → RESTORED_UNTRUSTED → GENERATION_ISSUED → INVALIDATING → VALIDATING → ADMISSION_COMMITTED → INGRESS_OPENING → ADMITTED.
 
 Any active state may move to ABORTING or QUARANTINED under the guards above. ABORTING may return to REGISTERED only after a proven clean reset; otherwise it ends in QUARANTINED. ADMITTED may move to QUARANTINED or RETIRED. QUARANTINED can return only to FENCED through reviewed recovery.
 
@@ -306,7 +306,7 @@ The authority, PostgreSQL, Secrets Manager/KMS and ingress controller do not sha
 
 The authority MUST never record a target as admitted before all preflight evidence is accepted. The ingress controller MUST never open traffic based on a stale or target-mismatched decision.
 
-If the authority commits ADMITTED but ingress acknowledgement is lost, reconcile the exact state version and operation. Do not issue a second generation merely because the response was lost. Until reconciliation succeeds, traffic remains denied.
+If the authority commits ADMISSION_COMMITTED but the ingress-open request or acknowledgement is lost, reconcile the exact target, operation and state version with the controller. Do not issue a second generation or treat ADMISSION_COMMITTED as proof of an open path. Until the controller's exact state is verified, traffic remains denied; if it cannot be proven, re-fence and quarantine if uncertainty persists.
 
 ## 9. HA promotion versus restore/clone policy
 
@@ -376,8 +376,8 @@ Admission SHOULD be route-scoped and least-privilege. Internal health/diagnostic
 | Credential rotation partial | VALIDATING/QUARANTINED; ingress DENY | Reconcile destination credentials; no source-secret fallback |
 | Preflight fails | QUARANTINED; ingress DENY | Correct cause and repeat full preflight |
 | Epoch mismatch/rollback | QUARANTINED; revoke decision; ingress DENY | Security-reviewed recovery only |
-| Ingress-open request times out | Reconcile exact authority/controller state version | Keep DENY until verified |
-| Ingress opens but acknowledgement lost | Re-query controller by operation/state version | If state cannot be proven, re-fence and quarantine |
+| Ingress-open request times out | Remain INGRESS_OPENING; reconcile exact authorization, target and state version | Keep DENY until verified; retry same authorization |
+| Ingress opens but acknowledgement lost | Remain INGRESS_OPENING; re-query controller by exact operation/state version | If open state cannot be proven, re-fence and quarantine; never infer ADMITTED |
 | Authority unavailable after admission | Existing runtime policy applies; new transitions impossible | No cached assertion authorizes a new transition |
 
 ### 11.1 Retry and idempotency
