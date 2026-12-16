@@ -11,33 +11,27 @@ drain practical; this is a measurement variant, not an index recommendation.
 from __future__ import annotations
 
 import json
-import os
-import statistics
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from sqlalchemy import create_engine, text
 
-from tests.integration.test_unified_identity_bootstrap_rbac_postgres import (
-    APP_URL,
-    PostgreSQLRoleAssignmentPersistenceTests as Fixture,
-)
+import tests.integration.test_unified_identity_bootstrap_rbac_postgres as fixture_module
 
 
 class CleanupScaleLoadBenchmarkTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        if not APP_URL:
+        if not fixture_module.APP_URL:
             raise unittest.SkipTest("Requires the isolated direct hudoorak_app PostgreSQL URL.")
         # Provision the exact same disposable fixture used by the conformance suite.
-        Fixture.setUpClass()
-        cls.fixture = Fixture("runTest")
-        cls.admin_engine = Fixture.admin_engine
+        fixture_module.PostgreSQLRoleAssignmentPersistenceTests.setUpClass()
+        cls.fixture = fixture_module.PostgreSQLRoleAssignmentPersistenceTests("runTest")
+        cls.admin_engine = fixture_module.PostgreSQLRoleAssignmentPersistenceTests.admin_engine
         cls.load_engine = create_engine(
-            APP_URL,
+            fixture_module.APP_URL,
             pool_pre_ping=True,
             pool_size=12,
             max_overflow=4,
@@ -49,8 +43,8 @@ class CleanupScaleLoadBenchmarkTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         if hasattr(cls, "load_engine"):
             cls.load_engine.dispose()
-        if hasattr(Fixture, "admin_engine"):
-            Fixture.tearDownClass()
+        if hasattr(fixture_module.PostgreSQLRoleAssignmentPersistenceTests, "admin_engine"):
+            fixture_module.PostgreSQLRoleAssignmentPersistenceTests.tearDownClass()
 
     def _clear_contexts(self) -> None:
         with self.admin_engine.begin() as connection:
@@ -97,8 +91,8 @@ class CleanupScaleLoadBenchmarkTests(unittest.TestCase):
                         text("SELECT private_auth.cleanup_expired_request_contexts(:batch_size)"),
                         {"batch_size": batch_size},
                     ).scalar_one()
-                    elapsed_ms = (time.perf_counter() - started) * 1000
                     transaction.commit()
+                    elapsed_ms = (time.perf_counter() - started) * 1000
                 except Exception:
                     transaction.rollback()
                     raise
