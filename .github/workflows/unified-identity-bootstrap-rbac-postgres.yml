@@ -47,10 +47,25 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
+      postgres_restore:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hudoorak_unified_restore_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudoorak_unified_restore_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     env:
       HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hudoorak_unified_authz_test
       HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:5432/hudoorak_unified_authz_test
       HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:6432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5433/hudoorak_unified_restore_test
+      HUDOORAK_UNIFIED_TEST_RESTORE_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:5433/hudoorak_unified_restore_test
       HUDOORAK_UNIFIED_TEST_APP_PASSWORD: hudoorak_unified_ci_only_password
     steps:
       - name: Checkout repository
@@ -89,42 +104,82 @@ jobs:
               "hudoorak_data_owner",
               "hudoorak_context_cleanup_fn_owner",
               "hudoorak_context_cleanup_executor",
+              "hudoorak_restore_operator",
           )
-          with psycopg.connect(libpq_url, autocommit=True) as connection:
-              identity = connection.execute(
-                  "SELECT current_user, current_database()"
-              ).fetchone()
-              if identity != ("postgres", "hudoorak_unified_authz_test"):
-                  raise SystemExit("Refusing role provisioning outside the disposable identity/RBAC database.")
+          restore_admin_url = os.environ["HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL"]
+          clusters = (
+              (libpq_url, "hudoorak_unified_authz_test"),
+              (
+                  restore_admin_url.replace("postgresql+psycopg://", "postgresql://", 1),
+                  "hudoorak_unified_restore_test",
+              ),
+          )
+          for cluster_url, expected_database in clusters:
+              with psycopg.connect(cluster_url, autocommit=True) as connection:
+                  identity = connection.execute(
+                      "SELECT current_user, current_database()"
+                  ).fetchone()
+                  if identity != ("postgres", expected_database):
+                      raise SystemExit(
+                          f"Refusing role provisioning outside disposable database {expected_database}."
+                      )
 
-              for role in owner_roles:
+                  for role in owner_roles:
+                      connection.execute(
+                          sql.SQL(
+                              "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                              "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                          ).format(sql.Identifier(role))
+                      )
+
                   connection.execute(
                       sql.SQL(
-                          "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                          "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
-                      ).format(sql.Identifier(role))
+                          "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                          "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
+                      ).format(
+                          sql.Identifier("hudoorak_app"),
+                          sql.Literal(app_password),
+                      )
                   )
+                  connection.execute(
+                      sql.SQL("GRANT CONNECT ON DATABASE {} TO hudoorak_app").format(
+                          sql.Identifier(expected_database)
+                      )
+                  )
+          PY
 
-              connection.execute(
-                  sql.SQL(
-                      "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                      "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
-                  ).format(
-                      sql.Identifier("hudoorak_app"),
-                      sql.Literal(app_password),
-                  )
-              )
-              connection.execute(
-                  "GRANT CONNECT ON DATABASE hudoorak_unified_authz_test TO hudoorak_app"
-              )
+      - name: Resolve isolated source and restore PostgreSQL containers
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+
+          result = subprocess.run(
+              ["docker", "ps", "--format", "{{.ID}}\t{{.Ports}}"],
+              check=True, capture_output=True, text=True,
+          )
+          containers = {}
+          for line in result.stdout.splitlines():
+              container_id, ports = line.split("\t", 1)
+              if ":5432->5432/tcp" in ports:
+                  containers["source"] = container_id
+              if ":5433->5432/tcp" in ports:
+                  containers["restore"] = container_id
+
+          if set(containers) != {"source", "restore"}:
+              raise SystemExit(f"Could not identify both disposable PostgreSQL services: {containers}")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"HUDOORAK_SOURCE_PG_CONTAINER={containers['source']}\n")
+              env_file.write(f"HUDOORAK_RESTORE_PG_CONTAINER={containers['restore']}\n")
           PY
 
       - name: Start isolated PgBouncer transaction pooler
         run: |
           set -euo pipefail
-          postgres_container="$(docker ps --filter 'ancestor=postgres:18.7' --format '{{.ID}}' | head -n 1)"
-          if [ -z "$postgres_container" ]; then
-            echo "PostgreSQL 18.7 service container was not found."
+          postgres_container="$HUDOORAK_SOURCE_PG_CONTAINER"
+          if [ -z "$postgres_container" ] || ! docker inspect "$postgres_container" >/dev/null 2>&1; then
+            echo "The isolated source PostgreSQL 18.7 service container was not found."
             exit 1
           fi
           postgres_network="$(docker inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{printf "%s" $name}}{{end}}' "$postgres_container")"
