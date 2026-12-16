@@ -1784,6 +1784,48 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             text("SELECT event_label FROM app_data.attendance_records ORDER BY event_label")
         ).scalars().all()
 
+
+    def _run_context_cleanup(self, batch_size: int = 10) -> int:
+        # The executor is NOLOGIN; SET LOCAL ROLE is used only from the
+        # disposable CI administrator connection to exercise its EXECUTE grant.
+        with self.admin_engine.begin() as connection:
+            connection.execute(text("SET LOCAL ROLE hudoorak_context_cleanup_executor"))
+            return connection.execute(
+                text("SELECT private_auth.cleanup_expired_request_contexts(:batch_size)"),
+                {"batch_size": batch_size},
+            ).scalar_one()
+
+    def _create_committed_capability(self) -> str:
+        with self.app_engine.begin() as connection:
+            self.assertEqual(len(self._bootstrap(connection, bytes.fromhex("a1" * 32))), 1)
+            return connection.execute(
+                text("SELECT current_setting('app.request_context_id', true)")
+            ).scalar_one()
+
+    def _age_capability_for_cleanup_test(self, token: str) -> None:
+        with self.admin_engine.begin() as connection:
+            updated = connection.execute(
+                text(
+                    "UPDATE private_auth.request_contexts "
+                    "SET issued_at=pg_catalog.clock_timestamp()-INTERVAL '48 hours' "
+                    "WHERE capability_id::text=:token"
+                ),
+                {"token": token},
+            )
+            self.assertEqual(updated.rowcount, 1)
+
+    def _count_capability(self, token: str) -> int:
+        with self.admin_engine.connect() as connection:
+            count = connection.execute(
+                text(
+                    "SELECT count(*) FROM private_auth.request_contexts "
+                    "WHERE capability_id::text=:token"
+                ),
+                {"token": token},
+            ).scalar_one()
+            connection.rollback()
+            return count
+
     def test_unified_parent_tables_exist_exactly_once_and_use_canonical_columns(self) -> None:
         with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://", "postgresql://", 1)) as admin:
             rows = admin.execute("""
@@ -2687,6 +2729,141 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         text("SELECT pg_current_xact_id()::text")
                     ).scalar_one()
                     self.assertEqual(savepoint_xid, top_level_xid)
+
+
+    def test_cleanup_does_not_delete_uncommitted_inflight_capability(self) -> None:
+        request = self.app_engine.connect()
+        transaction = request.begin()
+        token = None
+        try:
+            self.assertEqual(len(self._bootstrap(request, bytes.fromhex("a1" * 32))), 1)
+            token = request.execute(
+                text("SELECT current_setting('app.request_context_id', true)")
+            ).scalar_one()
+            self.assertEqual(self._visible_attendance(request), ["unified-branch-one"])
+
+            # A different transaction cannot see the uncommitted context row.
+            self.assertEqual(self._count_capability(token), 0)
+            self.assertEqual(self._run_context_cleanup(), 0)
+
+            # Cleanup has not disrupted the in-flight request's own RLS context.
+            self.assertEqual(self._visible_attendance(request), ["unified-branch-one"])
+            transaction.commit()
+            self.assertEqual(self._count_capability(token), 1)
+        finally:
+            if transaction.is_active:
+                transaction.rollback()
+            request.close()
+
+    def test_cleanup_deletes_old_committed_capability_and_replay_is_denied(self) -> None:
+        token = self._create_committed_capability()
+        self._age_capability_for_cleanup_test(token)
+        self.assertEqual(self._count_capability(token), 1)
+
+        self.assertEqual(self._run_context_cleanup(), 1)
+        self.assertEqual(self._count_capability(token), 0)
+
+        # Replay the deleted opaque token in a new transaction. The GUC alone
+        # cannot restore access after its private capability row is removed.
+        with self.app_engine.begin() as connection:
+            connection.execute(
+                text("SELECT pg_catalog.set_config('app.request_context_id', :token, true)"),
+                {"token": token},
+            )
+            self.assertEqual(self._visible_attendance(connection), [])
+            self.assertEqual(
+                connection.execute(
+                    text("SELECT count(*) FROM security_trial.role_assignments")
+                ).scalar_one(),
+                0,
+            )
+
+    def test_cleanup_retains_recent_rows_and_enforces_hard_batch_limit(self) -> None:
+        tokens = [self._create_committed_capability() for _ in range(12)]
+        old_tokens = tokens[:11]
+        recent_token = tokens[11]
+        for token in old_tokens:
+            self._age_capability_for_cleanup_test(token)
+
+        self.assertEqual(self._run_context_cleanup(batch_size=3), 3)
+        self.assertEqual(sum(self._count_capability(token) for token in old_tokens), 8)
+        self.assertEqual(self._count_capability(recent_token), 1)
+
+        self.assertEqual(self._run_context_cleanup(), 8)
+        self.assertEqual(sum(self._count_capability(token) for token in old_tokens), 0)
+        self.assertEqual(self._count_capability(recent_token), 1)
+
+        with self.assertRaises(DBAPIError):
+            self._run_context_cleanup(batch_size=11)
+
+    def test_cleanup_transaction_rollback_restores_deleted_capability(self) -> None:
+        token = self._create_committed_capability()
+        self._age_capability_for_cleanup_test(token)
+
+        connection = self.admin_engine.connect()
+        transaction = connection.begin()
+        try:
+            connection.execute(text("SET LOCAL ROLE hudoorak_context_cleanup_executor"))
+            deleted = connection.execute(
+                text("SELECT private_auth.cleanup_expired_request_contexts(10)")
+            ).scalar_one()
+            self.assertEqual(deleted, 1)
+            self.assertEqual(
+                connection.execute(
+                    text(
+                        "SELECT count(*) FROM private_auth.request_contexts "
+                        "WHERE capability_id::text=:token"
+                    ),
+                    {"token": token},
+                ).scalar_one(),
+                0,
+            )
+            transaction.rollback()
+        finally:
+            if transaction.is_active:
+                transaction.rollback()
+            connection.close()
+
+        self.assertEqual(self._count_capability(token), 1)
+
+    def test_cleanup_function_and_table_remain_unavailable_to_application_login(self) -> None:
+        with self.admin_engine.connect() as admin:
+            privileges = admin.execute(
+                text(
+                    """
+                    SELECT
+                        has_function_privilege(
+                            'hudoorak_app',
+                            'private_auth.cleanup_expired_request_contexts(integer)',
+                            'EXECUTE'
+                        ),
+                        has_table_privilege('hudoorak_app','private_auth.request_contexts','SELECT'),
+                        has_table_privilege('hudoorak_app','private_auth.request_contexts','DELETE'),
+                        has_table_privilege(
+                            'hudoorak_context_cleanup_fn_owner',
+                            'private_auth.request_contexts',
+                            'UPDATE'
+                        ),
+                        r.rolcanlogin, r.rolsuper, r.rolbypassrls,
+                        pg_catalog.pg_has_role(
+                            'hudoorak_app','hudoorak_context_cleanup_executor','MEMBER'
+                        )
+                    FROM pg_catalog.pg_roles AS r
+                    WHERE r.rolname='hudoorak_context_cleanup_fn_owner'
+                    """
+                )
+            ).one()
+            self.assertEqual(privileges[:4], (False, False, False, False))
+            self.assertEqual(privileges[4:], (False, False, False, False))
+            admin.rollback()
+
+        with self.app_engine.connect() as app:
+            self.assertEqual(app.execute(text("SELECT current_user")).scalar_one(), EXPECTED_APP_LOGIN)
+            with self.assertRaises(DBAPIError):
+                app.execute(
+                    text("SELECT private_auth.cleanup_expired_request_contexts(1)")
+                )
+            app.rollback()
 
 
 
