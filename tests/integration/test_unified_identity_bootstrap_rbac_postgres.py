@@ -1937,16 +1937,43 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             timeout=45,
         )
 
-    def _wait_for_archived_wal(self, archive_dir: str, wal_name: str) -> None:
+    def _wait_for_archived_wal(
+        self, archive_dir: str, wal_name: str, port: int
+    ) -> None:
         wal_path = f"{archive_dir}/{wal_name}"
-        for _ in range(80):
+        for _ in range(120):
             result = self._physical_container_exec(
                 "test", "-s", wal_path, check=False, timeout=10
             )
             if result.returncode == 0:
                 return
             time.sleep(0.25)
-        self.fail(f"WAL segment {wal_name} was not archived to {archive_dir}.")
+
+        archive_listing = self._physical_container_exec(
+            "ls", "-lah", archive_dir, check=False, timeout=10
+        )
+        archiver_state = self._physical_psql(
+            port,
+            """
+            SELECT concat_ws(
+                '|',
+                archived_count::text,
+                coalesce(last_archived_wal,''),
+                coalesce(last_archived_time::text,''),
+                failed_count::text,
+                coalesce(last_failed_wal,''),
+                coalesce(last_failed_time::text,'')
+            )
+            FROM pg_catalog.pg_stat_archiver
+            """,
+        )
+        archive_command = self._physical_psql(port, "SHOW archive_command")
+        self.fail(
+            f"WAL segment {wal_name} was not archived to {archive_dir}. "
+            f"pg_stat_archiver={archiver_state!r}; "
+            f"archive_command={archive_command!r}; "
+            f"archive directory:\n{archive_listing.stdout}\n{archive_listing.stderr}"
+        )
 
     def _physical_rotate_generation_and_prove_denial(
         self, port: int, old_token: str, new_generation: str
@@ -3580,12 +3607,14 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             keep_lsn = self._physical_psql(
                 port_a, "SELECT pg_catalog.pg_current_wal_insert_lsn()::text"
             )
+            keep_switch_lsn = self._physical_psql(
+                port_a, "SELECT pg_catalog.pg_switch_wal()::text"
+            )
             keep_segment = self._physical_psql(
                 port_a,
-                f"SELECT pg_catalog.pg_walfile_name('{keep_lsn}'::pg_lsn)",
+                f"SELECT pg_catalog.pg_walfile_name('{keep_switch_lsn}'::pg_lsn - 1)",
             )
-            self._physical_psql(port_a, "SELECT pg_catalog.pg_switch_wal()")
-            self._wait_for_archived_wal(archive_dir, keep_segment)
+            self._wait_for_archived_wal(archive_dir, keep_segment, port_a)
 
             self._physical_psql(
                 port_a,
@@ -3598,12 +3627,14 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 int(keep_lsn.split("/")[0], 16) * (1 << 32) + int(keep_lsn.split("/")[1], 16),
                 int(discard_lsn.split("/")[0], 16) * (1 << 32) + int(discard_lsn.split("/")[1], 16),
             )
+            discard_switch_lsn = self._physical_psql(
+                port_a, "SELECT pg_catalog.pg_switch_wal()::text"
+            )
             discard_segment = self._physical_psql(
                 port_a,
-                f"SELECT pg_catalog.pg_walfile_name('{discard_lsn}'::pg_lsn)",
+                f"SELECT pg_catalog.pg_walfile_name('{discard_switch_lsn}'::pg_lsn - 1)",
             )
-            self._physical_psql(port_a, "SELECT pg_catalog.pg_switch_wal()")
-            self._wait_for_archived_wal(archive_dir, discard_segment)
+            self._wait_for_archived_wal(archive_dir, discard_segment, port_a)
 
             self._physical_container_exec("cp", "-a", pitr_base, pitr_restore)
             recovery_config = (
