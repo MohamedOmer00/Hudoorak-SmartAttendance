@@ -179,6 +179,7 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
                          f"Expected slot invalidation after exceeding 1MB; got {lost_slot!r}")
         report["wal_retention_exhaustion"] = {
             "max_slot_wal_keep_size":configured_limit,"primary_target_lsn":exhausted_target,
+            "wal_generated_bytes":wal_generated_bytes,
             "slot_after_checkpoint":lost_slot,
             "expected_recovery_path":"reinitialize physical Replica from a fresh base backup"}
 
