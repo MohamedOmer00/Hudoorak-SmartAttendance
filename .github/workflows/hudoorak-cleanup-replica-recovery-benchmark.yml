@@ -1,0 +1,92 @@
+name: Hudoorak Isolated Replica Outage Recovery Benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [benchmark/hudoorak-cleanup-scale-load]
+    paths:
+      - "tests/benchmarks/cleanup/test_replica_recovery.py"
+      - ".github/workflows/hudoorak-cleanup-replica-recovery-benchmark.yml"
+  pull_request:
+    branches: [feature/hudoorak-unified-identity-bootstrap-rbac-postgres]
+    paths:
+      - "tests/benchmarks/cleanup/test_replica_recovery.py"
+      - ".github/workflows/hudoorak-cleanup-replica-recovery-benchmark.yml"
+
+permissions:
+  contents: read
+concurrency:
+  group: hudoorak-replica-recovery
+  cancel-in-progress: true
+
+jobs:
+  isolated-replica-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hudoorak_unified_authz_test
+      HUDOORAK_BENCHMARK_REPLICA_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5433/hudoorak_unified_authz_test
+      HUDOORAK_BENCHMARK_CONTAINER: hudoorak-replica-recovery
+    steps:
+      - uses: actions/checkout@v4
+        name: Checkout repository
+      - uses: actions/setup-python@v5
+        name: Set up Python
+        with:
+          python-version: "3.13"
+      - name: Install benchmark dependencies
+        run: python -m pip install "psycopg[binary]>=3.2,<4"
+      - name: Start disposable Primary with WAL slot and network controls
+        run: |
+          docker run -d --name hudoorak-replica-recovery --cap-add=NET_ADMIN \
+            -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=hudoorak_unified_authz_test \
+            -p 5432:5432 -p 5433:5433 postgres:18.7 \
+            -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 \
+            -c max_slot_wal_keep_size=-1 -c wal_sender_timeout=3000 \
+            -c wal_receiver_timeout=3000 -c hot_standby=on
+          for attempt in $(seq 1 60); do
+            docker exec hudoorak-replica-recovery pg_isready -U postgres -d hudoorak_unified_authz_test && break
+            sleep 2
+          done
+          docker exec hudoorak-replica-recovery pg_isready -U postgres -d hudoorak_unified_authz_test
+          docker exec hudoorak-replica-recovery bash -ceu 'apt-get update && apt-get install -y --no-install-recommends iproute2'
+      - name: Create physical slot and initialize Streaming Replica
+        run: |
+          docker exec --user postgres hudoorak-replica-recovery bash -ceu '
+            HBA="$(psql -U postgres -Atqc "SHOW hba_file")"
+            printf "\nhost replication replicator 127.0.0.1/32 scram-sha-256\n" >> "$HBA"
+            psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE replicator WITH LOGIN REPLICATION PASSWORD \$\$replica_ci_only_password\$\$"
+            psql -U postgres -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf()"
+            psql -U postgres -v ON_ERROR_STOP=1 -c "SELECT pg_create_physical_replication_slot(\$\$hudoorak_replica_recovery_slot\$\$)"
+            install -d -m 700 /tmp/hudoorak-replica-data
+            PGPASSWORD=replica_ci_only_password pg_basebackup -h 127.0.0.1 -p 5432 \
+              -U replicator -D /tmp/hudoorak-replica-data -Fp -Xs -P -R \
+              -S hudoorak_replica_recovery_slot
+            printf "127.0.0.1:5432:replication:replicator:replica_ci_only_password\\n" > /var/lib/postgresql/.pgpass
+            chmod 600 /var/lib/postgresql/.pgpass
+            printf "\nport=5433\nhot_standby=on\nprimary_slot_name=hudoorak_replica_recovery_slot\n" \
+              >> /tmp/hudoorak-replica-data/postgresql.auto.conf
+            pg_ctl -D /tmp/hudoorak-replica-data -l /tmp/hudoorak-replica-recovery.log \
+              -o "-p 5433 -h 0.0.0.0" -w start
+          '
+          for attempt in $(seq 1 60); do
+            docker exec hudoorak-replica-recovery pg_isready -h 127.0.0.1 -p 5433 -U postgres -d hudoorak_unified_authz_test && break
+            sleep 2
+          done
+          docker exec hudoorak-replica-recovery pg_isready -h 127.0.0.1 -p 5433 -U postgres -d hudoorak_unified_authz_test
+      - name: Verify slot-backed streaming and run outage recovery benchmark
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          url=os.environ["HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL"].replace("postgresql+psycopg://","postgresql://",1)
+          with psycopg.connect(url) as c:
+              row=c.execute("SELECT state,slot_name FROM pg_stat_replication").fetchone()
+              if not row or row[0]!="streaming" or row[1]!="hudoorak_replica_recovery_slot":
+                  raise SystemExit(f"Slot-backed streaming replica not active: {row!r}")
+              print("Primary -> slot-backed Streaming Replica:",row)
+          PY
+          python -m unittest discover -s tests/benchmarks/cleanup -p "test_replica_recovery.py" -v
+      - name: Stop disposable PostgreSQL instances
+        if: always()
+        run: docker rm -f hudoorak-replica-recovery || true
