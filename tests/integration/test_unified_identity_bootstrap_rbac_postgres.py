@@ -8,6 +8,7 @@ This remains a PostgreSQL conformance prototype, not production DDL or grants.
 from __future__ import annotations
 
 import os
+import subprocess
 import unittest
 import psycopg
 import uuid
@@ -24,8 +25,15 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL")
 APP_URL = os.getenv("HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL")
 POOLER_URL = os.getenv("HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL")
+RESTORE_ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL")
+RESTORE_APP_URL = os.getenv("HUDOORAK_UNIFIED_TEST_RESTORE_APP_DATABASE_URL")
+SOURCE_PG_CONTAINER = os.getenv("HUDOORAK_SOURCE_PG_CONTAINER")
+RESTORE_PG_CONTAINER = os.getenv("HUDOORAK_RESTORE_PG_CONTAINER")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "::1"}
-ALLOWED_DATABASES = {"hudoorak_unified_authz_test"}
+ALLOWED_DATABASES = {
+    "hudoorak_unified_authz_test",
+    "hudoorak_unified_restore_test",
+}
 EXPECTED_APP_LOGIN = "hudoorak_app"
 
 FIXTURE_SQL = (
@@ -109,6 +117,22 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             max_overflow=0,
             connect_args={"connect_timeout": 5},
         )
+        cls.restore_admin_engine = None
+        cls.restore_app_engine = None
+        if RESTORE_ADMIN_URL and RESTORE_APP_URL:
+            _check_url(RESTORE_ADMIN_URL, "postgres")
+            _check_url(RESTORE_APP_URL, EXPECTED_APP_LOGIN)
+            if make_url(RESTORE_ADMIN_URL).port != 5433 or make_url(RESTORE_APP_URL).port != 5433:
+                raise RuntimeError("The disposable restore-cluster URLs must use loopback port 5433.")
+            cls.restore_admin_engine = create_engine(RESTORE_ADMIN_URL, pool_pre_ping=True)
+            cls.restore_app_engine = create_engine(
+                RESTORE_APP_URL,
+                pool_pre_ping=True,
+                pool_size=2,
+                max_overflow=0,
+                connect_args={"connect_timeout": 5},
+            )
+
         cls.pooler_engine = None
         if POOLER_URL:
             _check_url(POOLER_URL, EXPECTED_APP_LOGIN)
@@ -148,6 +172,10 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         if hasattr(cls, "admin_engine"):
             if getattr(cls, "pooler_engine", None) is not None:
                 cls.pooler_engine.dispose()
+            if getattr(cls, "restore_app_engine", None) is not None:
+                cls.restore_app_engine.dispose()
+            if getattr(cls, "restore_admin_engine", None) is not None:
+                cls.restore_admin_engine.dispose()
             cls.app_engine.dispose()
             with cls.admin_engine.begin() as connection:
                 connection.exec_driver_sql("DROP SCHEMA IF EXISTS app_data CASCADE")
@@ -2868,6 +2896,291 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 )
             app.rollback()
 
+
+
+
+
+    @unittest.skipUnless(
+        RESTORE_ADMIN_URL and RESTORE_APP_URL and SOURCE_PG_CONTAINER and RESTORE_PG_CONTAINER,
+        "Requires two isolated PostgreSQL 18 clusters and Docker exec access.",
+    )
+    def test_logical_restore_copies_old_capability_but_generation_fence_denies_replay(self) -> None:
+        # Create a committed source Capability and record its complete source
+        # binding before taking the logical archive.
+        old_token = self._create_committed_capability()
+        with self.admin_engine.connect() as source:
+            source_row = source.execute(
+                text(
+                    """
+                    SELECT backend_pid, transaction_id::text, deployment_generation::text
+                    FROM private_auth.request_contexts
+                    WHERE capability_id::text=:token
+                    """
+                ),
+                {"token": old_token},
+            ).one()
+            source_system_id = source.execute(
+                text("SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+            ).scalar_one()
+            source.rollback()
+
+        source_pid, source_xid, old_generation = source_row
+
+        # Use the PostgreSQL 18 tools inside the source and destination service
+        # containers. pg_dump excludes ONLY the deployment-gate row data:
+        # the request_contexts row is deliberately carried into the new cluster,
+        # but the independently issued admission generation is not copied.
+        dump = subprocess.run(
+            [
+                "docker", "exec", SOURCE_PG_CONTAINER,
+                "pg_dump", "-U", "postgres",
+                "-d", "hudoorak_unified_authz_test",
+                "-Fc",
+                "--exclude-table-data=private_auth.deployment_gate",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(
+            dump.returncode, 0,
+            msg=f"pg_dump failed: {dump.stderr.decode(errors='replace')}",
+        )
+        self.assertGreater(len(dump.stdout), 0, "The logical archive must not be empty.")
+
+        restore = subprocess.run(
+            [
+                "docker", "exec", "-i", RESTORE_PG_CONTAINER,
+                "pg_restore", "-U", "postgres",
+                "-d", "hudoorak_unified_restore_test",
+                "--exit-on-error",
+            ],
+            input=dump.stdout,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(
+            restore.returncode, 0,
+            msg=f"pg_restore failed: {restore.stderr.decode(errors='replace')}",
+        )
+
+        with self.restore_admin_engine.connect() as target:
+            target_system_id = target.execute(
+                text("SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+            ).scalar_one()
+            copied = target.execute(
+                text(
+                    """
+                    SELECT backend_pid, transaction_id::text, deployment_generation::text
+                    FROM private_auth.request_contexts
+                    WHERE capability_id::text=:token
+                    """
+                ),
+                {"token": old_token},
+            ).one()
+            self.assertEqual(copied[1], source_xid, "Logical restore must preserve the stored XID8 data.")
+            self.assertEqual(copied[2], old_generation, "The old Capability generation is ordinary table data.")
+            self.assertNotEqual(
+                source_system_id, target_system_id,
+                "The logical restore target must be a separately initialized PostgreSQL cluster.",
+            )
+            gate_rows = target.execute(
+                text("SELECT count(*) FROM private_auth.deployment_gate")
+            ).scalar_one()
+            self.assertEqual(gate_rows, 0, "The logical restore must not copy the deployment admission row.")
+            target.rollback()
+
+        # Clear unrelated source-test Capabilities in the target, leaving the
+        # one old row whose PID/XID will be adversarially aligned below.
+        with self.restore_admin_engine.begin() as target:
+            target.execute(
+                text(
+                    "DELETE FROM private_auth.request_contexts "
+                    "WHERE capability_id::text <> :token"
+                ),
+                {"token": old_token},
+            )
+
+        # Create a deterministic cross-installation PID + XID8 equality.
+        # This is an explicit synthetic collision model, not a claim that an
+        # OS PID or PostgreSQL transaction allocator naturally collided.
+        with self.restore_app_engine.connect() as app:
+            with app.begin():
+                target_pid, target_xid = app.execute(
+                    text("SELECT pg_catalog.pg_backend_pid(), pg_catalog.pg_current_xact_id()::text")
+                ).one()
+                app.execute(
+                    text("SELECT pg_catalog.set_config('app.request_context_id', :token, true)"),
+                    {"token": old_token},
+                )
+                self.assertEqual(self._bootstrap(app, bytes.fromhex("a1" * 32)), [])
+                self.assertEqual(self._visible_attendance(app), [])
+
+                with self.restore_admin_engine.begin() as target_admin:
+                    target_admin.execute(
+                        text(
+                            """
+                            UPDATE private_auth.request_contexts
+                               SET backend_pid=:pid, transaction_id=CAST(:xid AS xid8)
+                             WHERE capability_id::text=:token
+                            """
+                        ),
+                        {"pid": target_pid, "xid": target_xid, "token": old_token},
+                    )
+
+                # Show that the legacy three-field predicate would match exactly.
+                legacy_match = self.restore_admin_engine.execute if False else None
+                with self.restore_admin_engine.connect() as target_admin:
+                    matches = target_admin.execute(
+                        text(
+                            """
+                            SELECT count(*)
+                            FROM private_auth.request_contexts
+                            WHERE capability_id::text=:token
+                              AND backend_pid=:pid
+                              AND transaction_id=CAST(:xid AS xid8)
+                            """
+                        ),
+                        {"token": old_token, "pid": target_pid, "xid": target_xid},
+                    ).scalar_one()
+                    self.assertEqual(matches, 1, "Synthetic PID/XID8 collision must match the old binding.")
+                    target_admin.rollback()
+
+                self.assertEqual(
+                    app.execute(text("SELECT count(*) FROM private_auth.current_request_context()")).scalar_one(),
+                    0,
+                    "A missing deployment gate must deny a replay even when PID and XID8 match.",
+                )
+                self.assertEqual(self._visible_attendance(app), [])
+
+        # Failed admission attempt: rotate the gate and delete old rows, then
+        # roll back. The target must remain gate-less and retain the old row,
+        # so the next app request is still denied.
+        failed_generation = str(uuid.uuid4())
+        failed = self.restore_admin_engine.connect()
+        failed_tx = failed.begin()
+        try:
+            failed.execute(text("SET LOCAL ROLE hudoorak_restore_operator"))
+            failed.execute(
+                text(
+                    """
+                    INSERT INTO private_auth.deployment_gate(singleton,generation_id,admission_state)
+                    VALUES (TRUE,:generation,'active')
+                    ON CONFLICT (singleton) DO UPDATE
+                    SET generation_id=EXCLUDED.generation_id,
+                        admission_state='active',
+                        changed_at=pg_catalog.clock_timestamp()
+                    """
+                ),
+                {"generation": failed_generation},
+            )
+            failed.execute(text("DELETE FROM private_auth.request_contexts"))
+            failed_tx.rollback()
+        finally:
+            if failed_tx.is_active:
+                failed_tx.rollback()
+            failed.close()
+
+        with self.restore_admin_engine.connect() as target:
+            self.assertEqual(
+                target.execute(text("SELECT count(*) FROM private_auth.deployment_gate")).scalar_one(),
+                0,
+                "A rolled-back restore preflight must not publish admission.",
+            )
+            self.assertEqual(
+                target.execute(
+                    text("SELECT count(*) FROM private_auth.request_contexts WHERE capability_id::text=:token"),
+                    {"token": old_token},
+                ).scalar_one(),
+                1,
+                "A rolled-back invalidation must leave copied evidence intact for retry.",
+            )
+            target.rollback()
+
+        # Publish a fresh generation without deleting the old row first. This
+        # separately proves that generation mismatch alone rejects a perfectly
+        # matched legacy PID/XID8 tuple.
+        new_generation = str(uuid.uuid4())
+        with self.restore_admin_engine.begin() as target:
+            target.execute(text("SET LOCAL ROLE hudoorak_restore_operator"))
+            target.execute(
+                text(
+                    """
+                    INSERT INTO private_auth.deployment_gate(singleton,generation_id,admission_state)
+                    VALUES (TRUE,:generation,'active')
+                    ON CONFLICT (singleton) DO UPDATE
+                    SET generation_id=EXCLUDED.generation_id,
+                        admission_state='active',
+                        changed_at=pg_catalog.clock_timestamp()
+                    """
+                ),
+                {"generation": new_generation},
+            )
+
+        with self.restore_app_engine.connect() as app:
+            with app.begin():
+                app.execute(
+                    text("SELECT pg_catalog.set_config('app.request_context_id', :token, true)"),
+                    {"token": old_token},
+                )
+                self.assertEqual(
+                    app.execute(text("SELECT count(*) FROM private_auth.current_request_context()")).scalar_one(),
+                    0,
+                    "Generation mismatch must reject the copied Capability even if its PID/XID8 match.",
+                )
+                self.assertEqual(self._visible_attendance(app), [])
+
+        # Remove all transferred request capabilities under the dedicated
+        # NOLOGIN restore operator. Only now does a fresh app bootstrap succeed.
+        with self.restore_admin_engine.begin() as target:
+            target.execute(text("SET LOCAL ROLE hudoorak_restore_operator"))
+            target.execute(text("DELETE FROM private_auth.request_contexts"))
+
+        with self.restore_admin_engine.connect() as target:
+            self.assertEqual(
+                target.execute(text("SELECT count(*) FROM private_auth.request_contexts")).scalar_one(),
+                0,
+            )
+            active_generation = target.execute(
+                text(
+                    "SELECT generation_id::text FROM private_auth.deployment_gate "
+                    "WHERE singleton IS TRUE AND admission_state='active'"
+                )
+            ).scalar_one()
+            self.assertEqual(active_generation, new_generation)
+            privileges = target.execute(
+                text(
+                    """
+                    SELECT
+                        has_table_privilege('hudoorak_app','private_auth.deployment_gate','SELECT'),
+                        has_table_privilege('hudoorak_app','private_auth.deployment_gate','UPDATE'),
+                        pg_catalog.pg_has_role('hudoorak_app','hudoorak_restore_operator','MEMBER')
+                    """
+                )
+            ).one()
+            self.assertEqual(tuple(privileges), (False, False, False))
+            target.rollback()
+
+        with self.restore_app_engine.begin() as app:
+            self.assertEqual(
+                len(self._bootstrap(app, bytes.fromhex("a1" * 32))),
+                1,
+                "A new Bootstrap should succeed only after restore admission is established.",
+            )
+            fresh_token = app.execute(
+                text("SELECT current_setting('app.request_context_id', true)")
+            ).scalar_one()
+            self.assertEqual(self._visible_attendance(app), ["unified-branch-one"])
+            fresh_generation = app.execute(
+                text(
+                    """
+                    SELECT deployment_generation::text
+                    FROM private_auth.request_contexts
+                    WHERE capability_id::text=:token
+                    """
+                ),
+                {"token": fresh_token},
+            ).scalar_one()
+            self.assertEqual(fresh_generation, new_generation)
 
 
 if __name__ == "__main__":
