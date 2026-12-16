@@ -24,7 +24,11 @@ def docker_exec(*args: str, timeout: int = 60) -> str:
     return result.stdout.strip()
 
 def docker_as_postgres(script: str, timeout: int = 240) -> str:
-    return docker_exec("--user", "postgres", "bash", "-ceu", script, timeout=timeout)
+    result = subprocess.run(
+        ["docker", "exec", "--user", "postgres", CONTAINER, "bash", "-ceu", script],
+        check=True, text=True, capture_output=True, timeout=timeout
+    )
+    return result.stdout.strip()
 
 class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
     def setUp(self):
