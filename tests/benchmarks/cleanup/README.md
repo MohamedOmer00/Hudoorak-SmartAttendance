@@ -23,7 +23,7 @@ The dedicated workflow
 1. Starts a disposable Primary with WAL replication enabled.
 2. Creates a replication-only login and runs `pg_basebackup -R` to initialize
    a second PostgreSQL data directory as a physical Streaming Replica.
-3. Verifies `pg_stat_replication.status = streaming`.
+3. Verifies `pg_stat_replication.state = 'streaming'`.
 4. Seeds a 10,000-row eligible backlog and five recent rows.
 5. Captures table statistics before cleanup.
 6. Drains the backlog with batch ceiling 10 while sampling replay lag.
@@ -79,3 +79,59 @@ but does not compact or shrink the relation file. The Primary and Replica are
 separate server processes/data directories on the same disposable CI host;
 these very low lag measurements are not representative of cross-host latency,
 network impairment, or production HA.
+
+
+## Controlled network impairment and recovery (HUD-BE-04.56)
+
+The dedicated workflow
+`.github/workflows/hudoorak-cleanup-replica-network-benchmark.yml`
+runs `tests/benchmarks/cleanup/test_replica_network_impairment.py` in a
+separate disposable PostgreSQL 18.7 environment.
+
+- Confirms the physical Primary/Streaming Replica link is active before testing.
+- Applies Linux `tc netem` to the disposable container's loopback WAL path:
+  100 ms delay, 20 ms jitter, and 1% packet loss.
+- Generates approximately 4 MiB of WAL-producing test payload and samples
+  replay distance / PostgreSQL-reported replay lag.
+- Applies a second `tc netem loss 100%` profile to create a real packet-drop
+  partition on the loopback path, confirms packets were dropped, writes more
+  data on Primary, and verifies Replica does not replay the partition target.
+- Removes impairment, waits for replay, then verifies row-count equality and
+  exact Primary/Replica LSN convergence.
+- A `finally` cleanup removes the qdisc even if the test fails; the workflow
+  destroys the disposable PostgreSQL container.
+
+Latest successful run: GitHub Actions
+[#49741463337](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/49741463337),
+commit `fadc1f591f894e3f74646ee44480a650857f40c1`.
+
+| Measurement | Observed result |
+|---|---:|
+| Injected delay / jitter / packet loss | 100 ms / 20 ms / 1% |
+| Samples during impaired replication | 3 |
+| Maximum sampled replay distance | 130,144 bytes |
+| Maximum PostgreSQL-reported replay lag | 3.327 ms |
+| Replay wait to impairment target | 0.0008 s |
+| Full-drop partition duration | 7.064 s |
+| Packets dropped by 100% netem profile | 11 |
+| Replica LSN during partition | `0/31BE260` |
+| Primary partition target LSN | `0/31C58A8` |
+| Recovery wait after removing impairment | 1.0129 s |
+| Primary / Replica rows after recovery | 640 / 640 |
+| Final Primary / Replica LSN | `0/31C58E0` / `0/31C58E0` |
+
+Interpretation and limitations:
+
+- This is a successful controlled impairment and reconnect proof for one
+  disposable same-host topology, not a multi-host network or production HA
+  guarantee.
+- The initial impairment phase produced only three lag samples; its observed
+  maxima are descriptive, not statistically robust percentiles.
+- The full-drop phase proves that the Replica stopped at an older replay LSN
+  while WAL advanced on Primary, then caught up after the path was restored.
+- The measured 1.0129 s is this run's recovery wait for this small workload;
+  it is not an RTO/SLA.
+- No production batch size, scheduler cadence, TTL, or index is approved.
+- No production database, schema, grants, runtime, API auth, or scheduler
+  configuration was accessed or changed. PR #26/#27/#28 remain Draft and
+  unmerged; RBAC remains inactive; Gate B remains open.
