@@ -81,9 +81,13 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
     def _write_rows(self, phase: str, first_id: int, count: int, payload_bytes: int = 8192):
         self._primary("""
             INSERT INTO public.hudoorak_replica_recovery_probe(phase,id,payload)
-            SELECT %s,g,repeat(md5(g::text),%s/32)
-            FROM generate_series(%s::bigint,%s::bigint) AS g
-        """, (phase, payload_bytes, first_id, first_id + count - 1))
+            SELECT %s, ids.g,
+                   string_agg(md5(ids.g::text || ':' || chunks.s::text || ':' || random()::text),
+                              '' ORDER BY chunks.s)
+            FROM generate_series(%s::bigint,%s::bigint) AS ids(g)
+            CROSS JOIN generate_series(1,%s::integer) AS chunks(s)
+            GROUP BY ids.g
+        """, (phase, first_id, first_id + count - 1, payload_bytes // 32))
 
     def _table_digest(self, dsn: str):
         with psycopg.connect(dsn, autocommit=True, connect_timeout=5) as conn:
