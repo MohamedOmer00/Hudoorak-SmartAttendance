@@ -6,7 +6,7 @@
 | Workstream | HUD-BE-04 / Gate B |
 | Version | 0.1 |
 | Date | 2026-12-15 |
-| Status | DESIGN DRAFT — NO CLEANUP IMPLEMENTATION OR DDL |
+| Status | DISPOSABLE FIXTURE CLEANUP PROOF VERIFIED — NO PRODUCTION IMPLEMENTATION |
 | Prerequisite | HUD-BE-04.53 — Backend PID / XID8 lifecycle proof |
 | Branch | `feature/hudoorak-unified-identity-bootstrap-rbac-postgres` |
 | Production status | NOT APPROVED; NO PRODUCTION CHANGE |
@@ -140,6 +140,46 @@ This index is a proposal only. The write amplification and disk cost of maintain
 - **Prepared transactions:** Not in current app contract. If two-phase commit is ever enabled, its interaction with capability rows requires a dedicated proof.
 - **Backup/restore/clone:** HUD-BE-04.53 did not verify cross-cluster capability invalidation. Restore procedures should invalidate outstanding request-context rows or advance an explicitly designed deployment/cluster generation before the restored service accepts traffic.
 - **Audit:** Capability rows are not an audit journal. Any required historical evidence must be preserved separately under the approved retention schedule.
+
+## 8A. Disposable PostgreSQL cleanup proof — implementation and results
+
+The design was translated into a test-only cleanup routine in \`tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql\`. This is disposable CI fixture code only.
+
+### 8A.1 Test-only implementation
+
+- Function: \`private_auth.cleanup_expired_request_contexts(INTEGER)\`.
+- Dedicated function owner: \`hudoorak_context_cleanup_fn_owner\`, provisioned as \`NOLOGIN\`, \`NOSUPERUSER\`, \`NOBYPASSRLS\`, and \`NOINHERIT\`.
+- Dedicated executor: \`hudoorak_context_cleanup_executor\`, also \`NOLOGIN\`; it receives EXECUTE on the fixed-purpose function only.
+- Function owner receives column-level SELECT on \`capability_id, issued_at\` and DELETE on the table, constrained by separate RLS SELECT and DELETE policies.
+- The function owner receives temporary CREATE on the private schema only to assume function ownership; CREATE is revoked immediately after ownership transfer.
+- \`hudoorak_app\` receives no direct table SELECT/DELETE and no function EXECUTE.
+- A transaction-level advisory lock serializes cleanup calls.
+- Batch size is validated between 1 and 10.
+- The disposable fixture uses a 24-hour age threshold and a 10-row maximum solely to make tests deterministic. Neither value is an approved production retention or batch policy.
+- No \`issued_at\` index was added; index selection remains measurement-driven.
+
+### 8A.2 Verified tests
+
+Five new PostgreSQL tests passed:
+
+1. \`test_cleanup_does_not_delete_uncommitted_inflight_capability\`: an open Bootstrap transaction remains usable; the separate cleaner sees no uncommitted row and deletes zero; after the request commits, the row exists.
+2. \`test_cleanup_deletes_old_committed_capability_and_replay_is_denied\`: an old committed capability is deleted; replaying its old opaque token in a new transaction exposes no Attendance or RoleAssignment rows.
+3. \`test_cleanup_retains_recent_rows_and_enforces_hard_batch_limit\`: a batch of three deletes exactly three; the next batch removes the remaining eligible rows; the recent row remains; a requested batch of eleven is rejected.
+4. \`test_cleanup_transaction_rollback_restores_deleted_capability\`: deletion is visible within the cleanup transaction and the row returns after rollback.
+5. \`test_cleanup_function_and_table_remain_unavailable_to_application_login\`: the app has no direct SELECT/DELETE, no function EXECUTE, no membership in the executor role; the cleanup owner has no UPDATE and remains non-login/non-superuser/non-BYPASSRLS.
+
+The rollback test initially attempted to inspect the table while still using the executor role. CI correctly denied that direct SELECT. The test was corrected to reset to the disposable administrator role for the assertion; no SELECT privilege was added to the executor.
+
+### 8A.3 CI evidence
+
+GitHub Actions run **49714122341** (run number 82), job **153141557375**, commit **82b6a75cacd246ebfadddaaa0f20d1cabaf700fd**:
+
+- Static catalogue: **8/8 passed**.
+- PostgreSQL integration: **68/68 passed**.
+- Total: **76/76 passed**, **0 skipped**, **0 failed**.
+- PostgreSQL **18.7** and PgBouncer **1.26.1** provisioned; cleanup and disposable container shutdown succeeded.
+
+This proves the cleanup behavior in the disposable PostgreSQL fixture. It does not approve a production cleanup role, function, schedule, TTL, index, or any production schema change.
 
 ## 8. Disposition and safety boundary
 
