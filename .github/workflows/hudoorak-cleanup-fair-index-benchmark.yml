@@ -1,0 +1,177 @@
+name: Hudoorak Fair Repeated Cleanup Index Comparison
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [benchmark/hudoorak-cleanup-scale-load]
+    paths:
+      - "tests/benchmarks/cleanup/test_cleanup_index_fair_comparison.py"
+      - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
+      - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
+      - ".github/workflows/hudoorak-cleanup-fair-index-benchmark.yml"
+  pull_request:
+    branches: [feature/hudoorak-unified-identity-bootstrap-rbac-postgres]
+    paths:
+      - "tests/benchmarks/cleanup/test_cleanup_index_fair_comparison.py"
+      - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
+      - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
+      - ".github/workflows/hudoorak-cleanup-fair-index-benchmark.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hudoorak-cleanup-fair-index-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fair-index-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL: postgresql+psycopg://hudoorak_app:hudoorak_unified_ci_only_password@127.0.0.1:5432/hudoorak_unified_authz_test
+      HUDOORAK_UNIFIED_TEST_APP_PASSWORD: hudoorak_unified_ci_only_password
+      HUDOORAK_BENCHMARK_REPLICA_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5433/hudoorak_unified_authz_test
+      SOURCE_PG_CONTAINER: hudoorak-cleanup-fair-index
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install benchmark dependencies
+        run: python -m pip install "SQLAlchemy>=2.0,<3" "psycopg[binary]>=3.2,<4"
+
+      - name: Start disposable PostgreSQL Primary
+        run: |
+          docker run -d --name hudoorak-cleanup-fair-index \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=hudoorak_unified_authz_test \
+            -p 5432:5432 -p 5433:5433 \
+            postgres:18.7 \
+            -c wal_level=replica \
+            -c max_wal_senders=10 \
+            -c max_replication_slots=10 \
+            -c hot_standby=on
+          for attempt in $(seq 1 60); do
+            docker exec hudoorak-cleanup-fair-index \
+              pg_isready -U postgres -d hudoorak_unified_authz_test && break
+            sleep 2
+          done
+          docker exec hudoorak-cleanup-fair-index \
+            pg_isready -U postgres -d hudoorak_unified_authz_test
+
+      - name: Create physical Streaming Replica
+        run: |
+          docker exec --user postgres hudoorak-cleanup-fair-index bash -ceu '
+            HBA="$(psql -U postgres -Atqc "SHOW hba_file")"
+            printf "\nhost replication replicator 127.0.0.1/32 scram-sha-256\n" >> "$HBA"
+            psql -U postgres -v ON_ERROR_STOP=1 \
+              -c "CREATE ROLE replicator WITH LOGIN REPLICATION PASSWORD \$\$replica_ci_only_password\$\$"
+            psql -U postgres -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf()"
+            install -d -m 700 /tmp/hudoorak-fair-index-replica
+            PGPASSWORD=replica_ci_only_password pg_basebackup \
+              -h 127.0.0.1 -p 5432 -U replicator \
+              -D /tmp/hudoorak-fair-index-replica -Fp -Xs -P -R
+            printf "127.0.0.1:5432:replication:replicator:replica_ci_only_password\n" \
+              > /var/lib/postgresql/.pgpass
+            chmod 600 /var/lib/postgresql/.pgpass
+            printf "\nport=5433\nhot_standby=on\n" \
+              >> /tmp/hudoorak-fair-index-replica/postgresql.auto.conf
+            pg_ctl -D /tmp/hudoorak-fair-index-replica \
+              -l /tmp/hudoorak-fair-index-replica.log \
+              -o "-p 5433 -h 0.0.0.0" -w -t 60 start
+          '
+          for attempt in $(seq 1 60); do
+            docker exec hudoorak-cleanup-fair-index \
+              pg_isready -h 127.0.0.1 -p 5433 -U postgres \
+              -d hudoorak_unified_authz_test && break
+            sleep 2
+          done
+          docker exec hudoorak-cleanup-fair-index \
+            pg_isready -h 127.0.0.1 -p 5433 -U postgres \
+            -d hudoorak_unified_authz_test
+
+      - name: Provision test-only application roles
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          from psycopg import sql
+
+          raw_url = os.environ["HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL"].replace(
+              "postgresql+psycopg://", "postgresql://", 1
+          )
+          password = os.environ["HUDOORAK_UNIFIED_TEST_APP_PASSWORD"]
+          roles = (
+              "hudoorak_identity_owner",
+              "hudoorak_tenant_owner",
+              "hudoorak_security_owner",
+              "hudoorak_security_fn_owner",
+              "hudoorak_bootstrap_fn_owner",
+              "hudoorak_context_fn_owner",
+              "hudoorak_context_owner",
+              "hudoorak_data_owner",
+              "hudoorak_context_cleanup_fn_owner",
+              "hudoorak_context_cleanup_executor",
+              "hudoorak_restore_operator",
+          )
+          with psycopg.connect(raw_url, autocommit=True) as connection:
+              identity = connection.execute(
+                  "SELECT current_user, current_database()"
+              ).fetchone()
+              if identity != ("postgres", "hudoorak_unified_authz_test"):
+                  raise SystemExit(
+                      "Refusing role provisioning outside the disposable benchmark database."
+                  )
+              for role in roles:
+                  connection.execute(
+                      sql.SQL(
+                          "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                          "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                      ).format(sql.Identifier(role))
+                  )
+              connection.execute(
+                  sql.SQL(
+                      "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                      "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}"
+                  ).format(
+                      sql.Identifier("hudoorak_app"),
+                      sql.Literal(password),
+                  )
+              )
+              connection.execute(
+                  "GRANT CONNECT ON DATABASE hudoorak_unified_authz_test TO hudoorak_app"
+              )
+          PY
+
+      - name: Verify streaming and run repeated fair comparison
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          raw_url = os.environ["HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL"].replace(
+              "postgresql+psycopg://", "postgresql://", 1
+          )
+          with psycopg.connect(raw_url) as connection:
+              state = connection.execute(
+                  "SELECT state FROM pg_catalog.pg_stat_replication"
+              ).fetchone()
+              if not state or state[0] != "streaming":
+                  raise SystemExit(f"Streaming Replica is not active: {state!r}")
+              print("Primary -> Streaming Replica:", state[0])
+          PY
+          python -m unittest discover \
+            -s tests/benchmarks/cleanup \
+            -p "test_cleanup_index_fair_comparison.py" \
+            -v
+
+      - name: Stop disposable PostgreSQL instances
+        if: always()
+        run: docker rm -f hudoorak-cleanup-fair-index || true
