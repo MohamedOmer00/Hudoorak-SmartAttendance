@@ -8,7 +8,9 @@ This remains a PostgreSQL conformance prototype, not production DDL or grants.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
+import time
 import unittest
 import psycopg
 import uuid
@@ -27,6 +29,7 @@ APP_URL = os.getenv("HUDOORAK_UNIFIED_TEST_APP_DATABASE_URL")
 POOLER_URL = os.getenv("HUDOORAK_UNIFIED_TEST_POOLER_APP_DATABASE_URL")
 RESTORE_ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL")
 RESTORE_APP_URL = os.getenv("HUDOORAK_UNIFIED_TEST_RESTORE_APP_DATABASE_URL")
+APP_PASSWORD = os.getenv("HUDOORAK_UNIFIED_TEST_APP_PASSWORD")
 SOURCE_PG_CONTAINER = os.getenv("HUDOORAK_SOURCE_PG_CONTAINER")
 RESTORE_PG_CONTAINER = os.getenv("HUDOORAK_RESTORE_PG_CONTAINER")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -1854,6 +1857,196 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             connection.rollback()
             return count
 
+
+    def _physical_container_exec(
+        self,
+        *args: str,
+        password: str | None = "postgres",
+        timeout: int = 60,
+        check: bool = True,
+        input_text: str | None = None,
+    ):
+        if not SOURCE_PG_CONTAINER:
+            self.fail("The disposable source PostgreSQL container is not configured.")
+        command = ["docker", "exec", "--user", "postgres"]
+        if password is not None:
+            command.extend(["--env", f"PGPASSWORD={password}"])
+        command.extend([SOURCE_PG_CONTAINER, *args])
+        try:
+            result = subprocess.run(
+                command,
+                input=input_text,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            self.fail(f"Docker PostgreSQL command timed out: {args!r}; {exc}")
+        if check and result.returncode != 0:
+            self.fail(
+                f"Docker PostgreSQL command failed ({result.returncode}): {args!r}\n"
+                f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+            )
+        return result
+
+    def _physical_write_file(self, path: str, content: str, append: bool = False) -> None:
+        operator = ">>" if append else ">"
+        self._physical_container_exec(
+            "sh", "-c", f"cat {operator} {path}", input_text=content
+        )
+
+    def _physical_psql(self, port: int, sql: str, login: str = "postgres") -> str:
+        password = "postgres" if login == "postgres" else APP_PASSWORD
+        result = self._physical_container_exec(
+            "psql",
+            "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1",
+            "-h", "127.0.0.1", "-p", str(port),
+            "-U", login, "-d", "hudoorak_unified_authz_test",
+            "-c", sql,
+            password=password,
+            timeout=90,
+        )
+        return result.stdout.strip()
+
+    def _physical_start_cluster(self, data_dir: str, port: int, log_file: str) -> None:
+        self._physical_container_exec(
+            "pg_ctl", "-D", data_dir, "-l", log_file,
+            "-o", f"-p {port} -h 127.0.0.1 -k /tmp",
+            "-w", "-t", "60", "start",
+            timeout=90,
+        )
+
+    def _physical_stop_cluster(self, data_dir: str) -> None:
+        self._physical_container_exec(
+            "pg_ctl", "-D", data_dir, "-m", "immediate",
+            "-w", "-t", "30", "stop",
+            check=False,
+            timeout=45,
+        )
+
+    def _wait_for_archived_wal(self, archive_dir: str, wal_name: str) -> None:
+        wal_path = f"{archive_dir}/{wal_name}"
+        for _ in range(80):
+            result = self._physical_container_exec(
+                "test", "-s", wal_path, check=False, timeout=10
+            )
+            if result.returncode == 0:
+                return
+            time.sleep(0.25)
+        self.fail(f"WAL segment {wal_name} was not archived to {archive_dir}.")
+
+    def _physical_rotate_generation_and_prove_denial(
+        self, port: int, old_token: str, new_generation: str
+    ) -> None:
+        token_id = str(uuid.UUID(old_token))
+        generation_id = str(uuid.UUID(new_generation))
+        sql = f"""
+            BEGIN;
+            UPDATE private_auth.request_contexts
+               SET backend_pid=pg_catalog.pg_backend_pid(),
+                   transaction_id=pg_catalog.pg_current_xact_id()
+             WHERE capability_id='{token_id}'::uuid;
+            SELECT 'aligned_rows=' || count(*)::text
+              FROM private_auth.request_contexts
+             WHERE capability_id='{token_id}'::uuid;
+
+            SET SESSION AUTHORIZATION hudoorak_app;
+            SELECT pg_catalog.set_config(
+                'app.request_context_id','{token_id}',true
+            ) IS NOT NULL;
+            SELECT 'before_context=' || count(*)::text
+              FROM private_auth.current_request_context();
+            SELECT 'before_attendance=' || count(*)::text
+              FROM app_data.attendance_records;
+
+            RESET SESSION AUTHORIZATION;
+            SET LOCAL ROLE hudoorak_restore_operator;
+            UPDATE private_auth.deployment_gate
+               SET generation_id='{generation_id}'::uuid,
+                   admission_state='active',
+                   changed_at=pg_catalog.clock_timestamp()
+             WHERE singleton IS TRUE;
+            RESET ROLE;
+
+            SET SESSION AUTHORIZATION hudoorak_app;
+            SELECT 'after_context=' || count(*)::text
+              FROM private_auth.current_request_context();
+            SELECT 'after_attendance=' || count(*)::text
+              FROM app_data.attendance_records;
+
+            RESET SESSION AUTHORIZATION;
+            SET LOCAL ROLE hudoorak_restore_operator;
+            DELETE FROM private_auth.request_contexts;
+            RESET ROLE;
+            COMMIT;
+        """
+        output = self._physical_psql(port, sql)
+        lines = {line.strip() for line in output.splitlines() if line.strip()}
+        expected = {
+            "aligned_rows=1",
+            "before_context=1",
+            "before_attendance=1",
+            "after_context=0",
+            "after_attendance=0",
+        }
+        self.assertTrue(
+            expected.issubset(lines),
+            msg=(
+                f"Generation fence proof did not produce expected fail-closed results "
+                f"on port {port}. Expected {sorted(expected)}, got {sorted(lines)}. "
+                f"Full output: {output}"
+            ),
+        )
+
+        remaining = self._physical_psql(
+            port,
+            f"SELECT count(*) FROM private_auth.request_contexts "
+            f"WHERE capability_id='{token_id}'::uuid",
+        )
+        self.assertEqual(remaining, "0", "Restore admission must invalidate the copied Capability.")
+
+        active_generation = self._physical_psql(
+            port,
+            "SELECT generation_id::text FROM private_auth.deployment_gate "
+            "WHERE singleton IS TRUE AND admission_state='active'",
+        )
+        self.assertEqual(active_generation, generation_id)
+
+    def _physical_bootstrap_as_application(
+        self, port: int, expected_generation: str
+    ) -> None:
+        output = self._physical_psql(
+            port,
+            """
+            BEGIN;
+            SELECT 'bootstrap_rows=' || count(*)::text
+              FROM identity.resolve_session_bootstrap(
+                  pg_catalog.decode(pg_catalog.repeat('a1',32),'hex')
+              );
+            SELECT 'attendance_rows=' || count(*)::text
+              FROM app_data.attendance_records;
+            SELECT 'fresh_token=' ||
+                   pg_catalog.current_setting('app.request_context_id',true);
+            COMMIT;
+            """,
+            login="hudoorak_app",
+        )
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        self.assertIn("bootstrap_rows=1", lines, msg=f"Fresh Bootstrap failed on port {port}: {output}")
+        self.assertIn("attendance_rows=1", lines, msg=f"Branch-scoped attendance check failed: {output}")
+        fresh_token = next(
+            (line.split("=", 1)[1] for line in lines if line.startswith("fresh_token=")),
+            None,
+        )
+        self.assertTrue(fresh_token, f"Fresh Bootstrap did not set a new Capability: {output}")
+        stored_generation = self._physical_psql(
+            port,
+            "SELECT deployment_generation::text "
+            "FROM private_auth.request_contexts "
+            f"WHERE capability_id::text='{fresh_token}'",
+        )
+        self.assertEqual(stored_generation, str(uuid.UUID(expected_generation)))
+
     def test_unified_parent_tables_exist_exactly_once_and_use_canonical_columns(self) -> None:
         with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://", "postgresql://", 1)) as admin:
             rows = admin.execute("""
@@ -3230,6 +3423,271 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             ).scalar_one()
             self.assertEqual(fresh_generation, new_generation)
             target.rollback()
+
+
+    @unittest.skipUnless(
+        SOURCE_PG_CONTAINER and APP_PASSWORD,
+        "Requires Docker access to the disposable PostgreSQL source cluster and app CI password.",
+    )
+    def test_physical_basebackup_pitr_and_sibling_clones_get_distinct_generations(self) -> None:
+        # The old Capability and the active deployment gate are deliberately
+        # captured together in one physical base backup. Two sibling clusters
+        # are copied from that exact directory, then receive external,
+        # per-clone generation values before application Bootstrap is admitted.
+        old_token = self._create_committed_capability()
+        with self.admin_engine.connect() as source:
+            source_row = source.execute(
+                text("""
+                    SELECT backend_pid, transaction_id::text,
+                           deployment_generation::text
+                    FROM private_auth.request_contexts
+                    WHERE capability_id::text=:token
+                """),
+                {"token": old_token},
+            ).one()
+            source_system_id = source.execute(
+                text("SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+            ).scalar_one()
+            source.rollback()
+
+        old_generation = source_row[2]
+        token_id = str(uuid.UUID(old_token))
+        root = f"/tmp/hudoorak-physical-proof-{uuid.uuid4().hex}"
+        base_dir = f"{root}/shared_base"
+        clone_a = f"{root}/clone_a"
+        clone_b = f"{root}/clone_b"
+        archive_dir = f"{root}/wal_archive"
+        pitr_base = f"{root}/pitr_base"
+        pitr_restore = f"{root}/pitr_restore"
+        archive_log = f"{root}/clone_a.log"
+        clone_b_log = f"{root}/clone_b.log"
+        pitr_log = f"{root}/pitr_restore.log"
+        port_a, port_b, port_pitr = 5541, 5542, 5543
+        started = []
+
+        try:
+            self._physical_container_exec("mkdir", "-m", "700", root)
+            self._physical_container_exec(
+                "pg_basebackup",
+                "-h", "127.0.0.1", "-p", "5432", "-U", "postgres",
+                "-D", base_dir, "-F", "p", "-X", "stream", "-P",
+                timeout=180,
+            )
+
+            # Copy once, then clone that exact physical snapshot twice. The
+            # control-file hashes are compared before either postmaster starts.
+            base_control_sha = self._physical_container_exec(
+                "sha256sum", f"{base_dir}/global/pg_control"
+            ).stdout.split()[0]
+            for clone_dir in (clone_a, clone_b):
+                self._physical_container_exec("cp", "-a", base_dir, clone_dir)
+                clone_control_sha = self._physical_container_exec(
+                    "sha256sum", f"{clone_dir}/global/pg_control"
+                ).stdout.split()[0]
+                self.assertEqual(clone_control_sha, base_control_sha)
+
+            self._physical_container_exec("mkdir", "-m", "700", archive_dir)
+            archive_config = (
+                "archive_mode = 'on'\n"
+                f"archive_command = 'test ! -f {archive_dir}/%f && cp %p {archive_dir}/%f'\n"
+                "archive_timeout = '1s'\n"
+            )
+            self._physical_write_file(
+                f"{clone_a}/postgresql.auto.conf", archive_config, append=True
+            )
+
+            self._physical_start_cluster(clone_a, port_a, archive_log)
+            started.append(clone_a)
+            self._physical_start_cluster(clone_b, port_b, clone_b_log)
+            started.append(clone_b)
+
+            system_a = self._physical_psql(
+                port_a,
+                "SELECT system_identifier::text FROM pg_catalog.pg_control_system()",
+            )
+            system_b = self._physical_psql(
+                port_b,
+                "SELECT system_identifier::text FROM pg_catalog.pg_control_system()",
+            )
+            self.assertEqual(system_a, source_system_id)
+            self.assertEqual(system_b, source_system_id)
+            self.assertEqual(system_a, system_b)
+
+            for port in (port_a, port_b):
+                copied = self._physical_psql(
+                    port,
+                    "SELECT deployment_generation::text "
+                    "FROM private_auth.request_contexts "
+                    f"WHERE capability_id='{token_id}'::uuid",
+                )
+                self.assertEqual(copied, old_generation)
+                gate = self._physical_psql(
+                    port,
+                    "SELECT generation_id::text FROM private_auth.deployment_gate "
+                    "WHERE singleton IS TRUE AND admission_state='active'",
+                )
+                self.assertEqual(gate, old_generation)
+
+            # PITR uses an actual base backup and an archived WAL sequence
+            # generated by clone A. The recovery target is the LSN immediately
+            # after the committed 'keep' marker and before 'discard'.
+            archive_mode = self._physical_psql(port_a, "SHOW archive_mode")
+            self.assertEqual(archive_mode, "on")
+            self._physical_psql(
+                port_a,
+                """
+                CREATE TABLE public.hudoorak_pitr_markers (
+                    marker TEXT PRIMARY KEY
+                );
+                INSERT INTO public.hudoorak_pitr_markers(marker) VALUES ('base');
+                """,
+            )
+            self._physical_container_exec(
+                "pg_basebackup",
+                "-h", "127.0.0.1", "-p", str(port_a), "-U", "postgres",
+                "-D", pitr_base, "-F", "p", "-X", "stream", "-P",
+                timeout=180,
+            )
+
+            self._physical_psql(
+                port_a,
+                "BEGIN; INSERT INTO public.hudoorak_pitr_markers VALUES ('keep'); COMMIT;",
+            )
+            keep_lsn = self._physical_psql(
+                port_a, "SELECT pg_catalog.pg_current_wal_insert_lsn()::text"
+            )
+            keep_segment = self._physical_psql(
+                port_a,
+                f"SELECT pg_catalog.pg_walfile_name('{keep_lsn}'::pg_lsn)",
+            )
+            self._physical_psql(port_a, "SELECT pg_catalog.pg_switch_wal()")
+            self._wait_for_archived_wal(archive_dir, keep_segment)
+
+            self._physical_psql(
+                port_a,
+                "BEGIN; INSERT INTO public.hudoorak_pitr_markers VALUES ('discard'); COMMIT;",
+            )
+            discard_lsn = self._physical_psql(
+                port_a, "SELECT pg_catalog.pg_current_wal_insert_lsn()::text"
+            )
+            self.assertLess(
+                int(keep_lsn.split("/")[0], 16) * (1 << 32) + int(keep_lsn.split("/")[1], 16),
+                int(discard_lsn.split("/")[0], 16) * (1 << 32) + int(discard_lsn.split("/")[1], 16),
+            )
+            discard_segment = self._physical_psql(
+                port_a,
+                f"SELECT pg_catalog.pg_walfile_name('{discard_lsn}'::pg_lsn)",
+            )
+            self._physical_psql(port_a, "SELECT pg_catalog.pg_switch_wal()")
+            self._wait_for_archived_wal(archive_dir, discard_segment)
+
+            self._physical_container_exec("cp", "-a", pitr_base, pitr_restore)
+            recovery_config = (
+                f"\nrestore_command = 'cp {archive_dir}/%f \"%p\"'\n"
+                f"recovery_target_lsn = '{keep_lsn}'\n"
+                "recovery_target_inclusive = 'on'\n"
+                "recovery_target_action = 'promote'\n"
+                "recovery_target_timeline = 'current'\n"
+            )
+            self._physical_write_file(
+                f"{pitr_restore}/postgresql.conf", recovery_config, append=True
+            )
+            self._physical_container_exec("touch", f"{pitr_restore}/recovery.signal")
+            self._physical_container_exec(
+                "rm", "-f",
+                f"{pitr_restore}/postmaster.pid",
+                f"{pitr_restore}/postmaster.opts",
+            )
+            self._physical_start_cluster(pitr_restore, port_pitr, pitr_log)
+            started.append(pitr_restore)
+
+            for _ in range(80):
+                in_recovery = self._physical_psql(
+                    port_pitr, "SELECT pg_catalog.pg_is_in_recovery()"
+                )
+                if in_recovery == "f":
+                    break
+                time.sleep(0.25)
+            self.assertEqual(
+                in_recovery, "f",
+                "PITR must reach the requested recovery target and promote before assertions.",
+            )
+            recovered_markers = self._physical_psql(
+                port_pitr,
+                "SELECT pg_catalog.string_agg(marker,',' ORDER BY marker) "
+                "FROM public.hudoorak_pitr_markers",
+            )
+            self.assertEqual(
+                recovered_markers, "base,keep",
+                "PITR must include the transaction before the target and exclude the later transaction.",
+            )
+            restored_system_id = self._physical_psql(
+                port_pitr,
+                "SELECT system_identifier::text FROM pg_catalog.pg_control_system()",
+            )
+            self.assertEqual(restored_system_id, source_system_id)
+            restored_old_generation = self._physical_psql(
+                port_pitr,
+                "SELECT generation_id::text FROM private_auth.deployment_gate "
+                "WHERE singleton IS TRUE AND admission_state='active'",
+            )
+            self.assertEqual(restored_old_generation, old_generation)
+            restored_capability_count = self._physical_psql(
+                port_pitr,
+                f"SELECT count(*) FROM private_auth.request_contexts "
+                f"WHERE capability_id='{token_id}'::uuid",
+            )
+            self.assertEqual(restored_capability_count, "1")
+
+            # Each physical sibling and the PITR-recovered cluster receives a
+            # separately generated value that is not part of the copied backup.
+            generation_a = str(uuid.uuid4())
+            generation_b = str(uuid.uuid4())
+            generation_pitr = str(uuid.uuid4())
+            self.assertEqual(
+                len({generation_a, generation_b, generation_pitr}), 3
+            )
+            self._physical_rotate_generation_and_prove_denial(
+                port_a, old_token, generation_a
+            )
+            self._physical_rotate_generation_and_prove_denial(
+                port_b, old_token, generation_b
+            )
+            self._physical_rotate_generation_and_prove_denial(
+                port_pitr, old_token, generation_pitr
+            )
+
+            self._physical_bootstrap_as_application(port_a, generation_a)
+            self._physical_bootstrap_as_application(port_b, generation_b)
+            self._physical_bootstrap_as_application(port_pitr, generation_pitr)
+
+            # Prove the three resulting clusters have the same physical lineage
+            # but independent active deployment generations.
+            active_generations = [
+                self._physical_psql(
+                    port,
+                    "SELECT generation_id::text FROM private_auth.deployment_gate "
+                    "WHERE singleton IS TRUE AND admission_state='active'",
+                )
+                for port in (port_a, port_b, port_pitr)
+            ]
+            self.assertEqual(
+                set(active_generations),
+                {generation_a, generation_b, generation_pitr},
+            )
+            self.assertEqual(
+                [self._physical_psql(
+                    port,
+                    "SELECT system_identifier::text FROM pg_catalog.pg_control_system()",
+                ) for port in (port_a, port_b, port_pitr)],
+                [source_system_id, source_system_id, source_system_id],
+            )
+        finally:
+            for data_dir in (pitr_restore, clone_b, clone_a):
+                self._physical_stop_cluster(data_dir)
+            self._physical_container_exec(
+                "rm", "-rf", root, check=False, timeout=60
+            )
 
 
 if __name__ == "__main__":
