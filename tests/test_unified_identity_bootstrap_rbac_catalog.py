@@ -223,6 +223,8 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
             "archive_command",
             "pg_switch_wal",
             "recovery.signal",
+            "postgresql.auto.conf",
+            "configured_restore_command",
             "recovery_target_lsn",
             "recovery_target_action = 'promote'",
             "pg_is_in_recovery",
