@@ -317,3 +317,30 @@ The project owner accepted an independent anti-rollback witness for External Con
 The epoch scope and serialization model; witness technology, hosting/provider and physical topology; checkpoint format and cadence; replication/quorum/consistency guarantees; authentication and integrity mechanisms; witness backup/DR; recovery quorum and operator ceremony; and exact availability/RTO objectives remain open. No vendor, cryptographic algorithm, storage technology or production topology is selected by this decision.
 
 **Consequences:** Control Plane recovery gains an independent freshness reference and cannot silently resurrect revoked or superseded authority state from an old snapshot. The design adds a separate trust dependency and recovery path that must itself be protected, monitored and tested. DC-06 maps directly to AT-06 and AT-22; those tests remain future design contracts, not executed tests.
+
+
+## 8.7 DC-07 owner decision — ACCEPTED: signing-key lifecycle and compromise response
+
+The project owner accepted the purpose-separated signing-key lifecycle and compromise-response design. This is a design decision only; it does not authorize implementation, provider selection, or production changes.
+
+**Accepted security requirements**
+1. Signing keys MUST be separated by cryptographic purpose and protocol domain. A key authorized to sign generation assertions MUST NOT automatically be authorized to sign admission, ingress, audit, evidence, or unrelated payloads. Key purpose, audience, environment/target scope and permitted operation must be explicit and validated.
+2. Private-key custody MUST be isolated behind a trusted key-management/signing boundary (for example, a KMS/HSM-backed service or an equivalent protected signing service). Private key material should be non-exportable where the selected platform supports it. Application, database, restore-orchestrator and ordinary operator identities MUST NOT gain signing authority merely because they can access the runtime or database.
+3. Signing requests MUST authenticate the calling workload and authorize the exact key, purpose, operation, environment and target. Apply least privilege, separation of duties, rate/anomaly monitoring and attributable audit. A key identifier or caller-supplied purpose label is not proof of authorization.
+4. Rotation MUST be an explicit controlled lifecycle: create and validate a replacement key; publish/establish verifier trust; perform a bounded, policy-approved transition; confirm dependent issuers and verifiers have moved; then retire and reject the old key. Old/new overlap MUST be finite and purpose/scope constrained, never indefinite. Exact overlap duration and rollout protocol remain open.
+5. Suspected or confirmed compromise MUST trigger emergency disable/revocation of the affected key and rejection of assertions signed by it according to the approved revocation policy. Merely creating a replacement key MUST NOT restore trust in the compromised key or its previously issued assertions.
+6. Compromise response MUST identify and reassess all assertions, generations, leases, evidence and decisions signed by or dependent on the compromised key. Revoke or reissue affected artifacts as appropriate; re-establish trust using an independently authorized key; and, where authority-state integrity may also be affected, advance/reconcile authority state and validate it against the independent DC-06 witness before any reactivation or ingress admission.
+7. Key creation, activation, rotation, disablement, revocation, recovery, signing attempts and rejected uses MUST be auditable without recording private key material, secret values or raw bearer credentials. Alerts are required for unusual signing volume, unauthorized purpose/scope, revoked-key use and unexpected key lifecycle changes.
+
+**Failure and trust rules**
+- Unknown, disabled, revoked, expired, wrong-purpose, wrong-scope or unverifiable keys MUST be rejected; no fallback to a previous key or permissive verification mode is allowed.
+- If key status, revocation state or trusted verifier metadata cannot be established, affected authority operations fail closed and targets remain fenced/quarantined as applicable.
+- A compromised key cannot regain trust through rotation, restoration from backup, key-ID reuse or re-enabling. Any exceptional recovery requires a separately approved security recovery ceremony and independently verifiable evidence.
+- Key compromise and Control Plane authority compromise are related but distinct incidents. Replacing a signing key does not repair malicious authority-state changes; DC-06's independent witness remains a required trust anchor against authority rollback.
+- Emergency revocation must not be reported as complete until the relevant verifiers/enforcement points have acknowledged or independently proven rejection of the revoked key and affected artifacts.
+
+**Deferred implementation decisions**
+Signing algorithm and key sizes; KMS/HSM provider and hosting; key hierarchy and exact purpose taxonomy; key identifiers and public-key distribution; revocation publication/lookup and verifier cache semantics; bounded rotation overlap and propagation objectives; key backup/recovery policy; and incident-response RTO remain open. No vendor, algorithm, key size, region or production topology is selected.
+
+**Threat and test mapping**
+DC-07 addresses T-05, T-06 and T-27 and Risk R-05. AT-04 and AT-10 must be extended/implemented to cover wrong-purpose keys, unauthorized signing, revoked-key rejection, bounded rotation overlap, verifier propagation, compromised-key artifact reassessment and fail-closed behavior during key-service/revocation outages. These are future test requirements; no tests are claimed as implemented or executed.
