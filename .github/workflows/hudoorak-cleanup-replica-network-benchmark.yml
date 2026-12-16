@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: hudoorak-replica-network-\${{ github.ref }}
+  group: hudoorak-replica-network-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
