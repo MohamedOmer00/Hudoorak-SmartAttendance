@@ -3492,14 +3492,29 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 f"archive_command = 'test ! -f {archive_dir}/%f && cp %p {archive_dir}/%f'\n"
                 "archive_timeout = '1s'\n"
             )
-            self._physical_write_file(
-                f"{clone_a}/postgresql.auto.conf", archive_config, append=True
-            )
-
             self._physical_start_cluster(clone_a, port_a, archive_log)
             started.append(clone_a)
             self._physical_start_cluster(clone_b, port_b, clone_b_log)
             started.append(clone_b)
+
+            # Apply archive settings through ALTER SYSTEM on the running clone,
+            # then restart it. This avoids relying on inherited auto.conf
+            # ordering from the source cluster's physical backup.
+            archive_command = (
+                f"test ! -f {archive_dir}/%f && cp %p {archive_dir}/%f"
+            )
+            self._physical_psql(port_a, "ALTER SYSTEM SET archive_mode = 'on'")
+            self._physical_psql(
+                port_a,
+                "ALTER SYSTEM SET archive_command = $"
+                + archive_command
+                + "$",
+            )
+            self._physical_psql(port_a, "ALTER SYSTEM SET archive_timeout = '1s'")
+            self._physical_stop_cluster(clone_a)
+            started.remove(clone_a)
+            self._physical_start_cluster(clone_a, port_a, archive_log)
+            started.append(clone_a)
 
             system_a = self._physical_psql(
                 port_a,
