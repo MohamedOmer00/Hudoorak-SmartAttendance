@@ -1,61 +1,54 @@
-# Isolated cleanup scale and Bootstrap-load benchmark
+# Isolated cleanup scale, replica, and Vacuum benchmarks
 
-## Purpose
+## Isolation
 
-This is a separate, manually runnable / branch-scoped benchmark path. It reuses
-the disposable PostgreSQL conformance fixture, but does not modify production
-application code, production schemas, production grants, API authentication,
-scheduler configuration, or any live database.
+All runs use disposable PostgreSQL 18.7 instances in GitHub Actions. No
+production database, application runtime, production DDL, grants, scheduler
+configuration, or live service is accessed or changed. The Primary and
+Streaming Replica are separate PostgreSQL processes with separate data
+directories and ports, hosted inside one disposable CI container. This proves
+streaming behavior, not multi-host HA or network-failure resilience.
 
-## Scenarios
+## Scale/load stage
 
-| Backlog | Batch ceiling | Index mode |
-|---:|---:|---|
-| 10,000 | 5 | Existing fixture baseline; no `issued_at` index |
-| 10,000 | 10 | Existing fixture baseline; no `issued_at` index |
-| 100,000 | 10 | Benchmark-only B-tree on `(issued_at, capability_id)` |
+See `test_cleanup_scale_load.py` for the existing 10k/100k backlog and
+concurrent Bootstrap measurements. The 100k case uses a test-only candidate
+index and is not a production index recommendation.
 
-The current fixture function enforces a hard maximum batch size of 10. This
-benchmark does not change that ceiling. The 100,000-row scenario adds an index
-only inside the disposable CI database because repeatedly sorting a 100k-row
-backlog for 10,000 small transactions would make the first scale run
-unnecessarily expensive. The index is an experimental comparison, not an
-approved production schema change.
+## Primary / Streaming Replica / Vacuum stage
 
-Each scenario seeds eight real Bootstrap-issued capabilities and uses
-synthetic fixture rows to reach the target backlog size. It also retains five
-recent rows. During cleanup, eight worker threads continuously issue real
-Bootstrap calls through the direct `hudoorak_app` LOGIN using the two seeded
-session digests. These requests share one seeded user and therefore include
-same-user advisory-lock contention; they are not a representative multi-user
-traffic distribution.
+The dedicated workflow
+`.github/workflows/hudoorak-cleanup-replica-vacuum-benchmark.yml`:
 
-## Measurements
+1. Starts a disposable Primary with WAL replication enabled.
+2. Creates a replication-only login and runs `pg_basebackup -R` to initialize
+   a second PostgreSQL data directory as a physical Streaming Replica.
+3. Verifies `pg_stat_replication.status = streaming`.
+4. Seeds a 10,000-row eligible backlog and five recent rows.
+5. Captures table statistics before cleanup.
+6. Drains the backlog with batch ceiling 10 while sampling replay lag.
+7. Waits for replay through the cleanup LSN and captures statistics after
+   cleanup but before Vacuum.
+8. Runs `VACUUM (ANALYZE)` on the disposable Primary, waits for replay through
+   the Vacuum WAL position, and captures post-Vacuum statistics.
 
-The test emits one JSON record per scenario containing:
+Autovacuum is disabled only on the disposable benchmark table to avoid racing
+the observations. `ANALYZE` runs after deletion and before explicit Vacuum to
+refresh estimates without reclaiming dead tuples.
 
-- cleanup drain time, throughput, batch count, and batch latency p50/p95/max;
-- concurrent Bootstrap success/failure count and latency p50/p95/max;
-- successful Bootstrap requests per cleanup second;
-- eligible backlog remaining and recent/new capability rows retained;
-- index mode, explicitly identifying the test-only candidate index.
+## Metrics and limits
 
-## Interpretation limits
+- Maximum sampled replay lag in bytes and PostgreSQL-reported milliseconds.
+- Replica replay wait after cleanup and after Vacuum.
+- `n_live_tup`, `n_dead_tup`, insert/delete counters, heap bytes, and exact
+  live-row count at all three stages.
+- Cleanup duration, throughput, batch p50/p95/max, and Vacuum duration.
 
-- The 48-hour outage is simulated by aging `issued_at`; no scheduler process is
-  stopped for 48 hours.
-- This stage does not create a streaming replica and does not measure replica
-  lag.
-- This stage does not measure dead tuples, autovacuum, or manual VACUUM behavior.
-- CI timings are comparative observations, not production SLAs.
-- The 100k indexed result cannot be compared as if it were the same physical
-  plan as the 10k no-index baseline.
-- No production retention period, scheduler cadence, batch size, or index is
-  approved by this benchmark.
+`n_live_tup` and `n_dead_tup` are PostgreSQL estimates, not exact tuple
+counts. Exact live rows are counted separately. Normal VACUUM makes dead space
+reusable but does not promise to shrink the relation file; this benchmark
+intentionally does not use `VACUUM FULL`. A single CI host is not a production
+SLA or scheduler-policy proof.
 
-## Run
-
-The dedicated GitHub Actions workflow runs on pushes to the benchmark branch,
-matching pull requests, or manual dispatch. It provisions a fresh PostgreSQL
-18.7 service, runs the fixture and benchmark, and tears down the disposable
-schemas at test completion.
+No production cleanup batch size, TTL, scheduler cadence, or index is approved
+by these measurements.
