@@ -3214,7 +3214,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text("SELECT current_setting('app.request_context_id', true)")
             ).scalar_one()
             self.assertEqual(self._visible_attendance(app), ["unified-branch-one"])
-            fresh_generation = app.execute(
+
+        # Inspect the private row only as the disposable cluster administrator;
+        # do not grant the application direct access just to support this assertion.
+        with self.restore_admin_engine.connect() as target:
+            fresh_generation = target.execute(
                 text(
                     """
                     SELECT deployment_generation::text
@@ -3225,6 +3229,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 {"token": fresh_token},
             ).scalar_one()
             self.assertEqual(fresh_generation, new_generation)
+            target.rollback()
 
 
 if __name__ == "__main__":
