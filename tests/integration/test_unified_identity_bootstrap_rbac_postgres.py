@@ -3001,8 +3001,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             )
 
         # Create a deterministic cross-installation PID + XID8 equality.
-        # This is an explicit synthetic collision model, not a claim that an
-        # OS PID or PostgreSQL transaction allocator naturally collided.
+        # This is an explicit synthetic PID/XID8 collision model, not a claim
+        # that an OS PID or PostgreSQL transaction allocator naturally collided.
         with self.restore_app_engine.connect() as app:
             with app.begin():
                 target_pid, target_xid = app.execute(
@@ -3028,7 +3028,6 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     )
 
                 # Show that the legacy three-field predicate would match exactly.
-                legacy_match = self.restore_admin_engine.execute if False else None
                 with self.restore_admin_engine.connect() as target_admin:
                     matches = target_admin.execute(
                         text(
