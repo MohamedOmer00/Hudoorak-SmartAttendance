@@ -6,16 +6,16 @@
 | Workstream | HUD-BE-04 / Gate B |
 | Version | 0.1 |
 | Date | 2026-12-15 |
-| Status | DISPOSABLE FIXTURE CLEANUP PROOF VERIFIED — NO PRODUCTION IMPLEMENTATION |
+| Status | DISPOSABLE FIXTURE CLEANUP PROOF VERIFIED — PRODUCTION POLICY AND IMPLEMENTATION OPEN |
 | Prerequisite | HUD-BE-04.53 — Backend PID / XID8 lifecycle proof |
 | Branch | `feature/hudoorak-unified-identity-bootstrap-rbac-postgres` |
 | Production status | NOT APPROVED; NO PRODUCTION CHANGE |
 
 ## 1. Objective
 
-Define a safe retention and cleanup design for `private_auth.request_contexts`. This document is a design only. It does not create a cleanup function, add privileges, add an index, delete rows, or change any production or disposable fixture schema.
+Define the retention and cleanup policy for `private_auth.request_contexts`, then record the disposable PostgreSQL proof. The cleanup routine, restricted roles and RLS policies described in Section 8 exist only in the isolated CI fixture. No production database, production schema, production role, production privilege, scheduler or runtime service has been changed or approved.
 
-## 2. Current state observed
+## 2. Table contract and implementation boundary
 
 The disposable PostgreSQL fixture defines `private_auth.request_contexts` with:
 
@@ -26,17 +26,16 @@ The disposable PostgreSQL fixture defines `private_auth.request_contexts` with:
 - `issued_at TIMESTAMPTZ NOT NULL DEFAULT pg_catalog.clock_timestamp()`;
 - `UNIQUE (backend_pid, transaction_id)`.
 
-Current controls:
+The fixture's trusted-context controls include:
 
-- `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` are active.
-- A narrow INSERT policy is assigned to `hudoorak_bootstrap_fn_owner`.
-- A narrow SELECT policy is assigned to `hudoorak_context_fn_owner`.
-- The application login `hudoorak_app` has no direct SELECT, INSERT, UPDATE or DELETE privilege on this table.
-- There is no index on `issued_at` in the current fixture.
-- There is no cleanup function or dedicated cleanup-owner role in the current fixture.
-- Existing indexes are the primary key on `capability_id` and the unique key on `(backend_pid, transaction_id)`.
+- `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`.
+- A narrow INSERT policy for `hudoorak_bootstrap_fn_owner`.
+- A narrow SELECT policy for `hudoorak_context_fn_owner`.
+- No direct SELECT, INSERT, UPDATE or DELETE privilege for `hudoorak_app`.
+- The test-only cleanup owner, executor, policies and SECURITY DEFINER function documented in Section 8.
+- No `issued_at` index; the existing indexes are the primary key on `capability_id` and unique key on `(backend_pid, transaction_id)`.
 
-The current `issued_at` value is set by PostgreSQL at INSERT time. The app does not control the timestamp or create these rows directly.
+The fixture sets `issued_at` inside PostgreSQL at INSERT time. The app does not control the timestamp or insert rows directly. These facts describe the disposable fixture, not an approved production schema.
 
 ## 3. Key transaction-safety finding
 
@@ -62,7 +61,7 @@ Treat `request_contexts` as short-lived authorization support state, not as an a
 
 ### 5.1 Dedicated maintenance boundary
 
-Use a dedicated non-login role for a fixed-purpose SECURITY DEFINER cleanup routine:
+For a future production adaptation only, consider a dedicated non-login role for a fixed-purpose SECURITY DEFINER cleanup routine. The disposable fixture counterpart is test-only:
 
 - Role: proposed `hudoorak_context_cleanup_fn_owner`.
 - It must be `NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEDB`, `NOCREATEROLE`, and have no interactive membership path from `hudoorak_app`.
@@ -141,7 +140,7 @@ This index is a proposal only. The write amplification and disk cost of maintain
 - **Backup/restore/clone:** HUD-BE-04.53 did not verify cross-cluster capability invalidation. Restore procedures should invalidate outstanding request-context rows or advance an explicitly designed deployment/cluster generation before the restored service accepts traffic.
 - **Audit:** Capability rows are not an audit journal. Any required historical evidence must be preserved separately under the approved retention schedule.
 
-## 8A. Disposable PostgreSQL cleanup proof — implementation and results
+## 8. Disposable PostgreSQL cleanup proof — implementation and results
 
 The design was translated into a test-only cleanup routine in \`tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql\`. This is disposable CI fixture code only.
 
@@ -181,10 +180,12 @@ GitHub Actions run **49714122341** (run number 82), job **153141557375**, commit
 
 This proves the cleanup behavior in the disposable PostgreSQL fixture. It does not approve a production cleanup role, function, schedule, TTL, index, or any production schema change.
 
-## 8. Disposition and safety boundary
+## 9. Final disposition and safety boundary
 
-This is a design proposal only. No cleanup SQL has been executed, no role or policy has been created, no index has been added, and no capability rows have been deleted.
+The cleanup routine, two restricted test roles, two RLS policies and five associated integration tests have been implemented and verified only in the disposable PostgreSQL fixture. This is evidence that the proposed deletion pattern can be tested safely under the fixture's MVCC and privilege boundaries.
 
-No production ORM, Alembic, DDL, grants, RLS policies, SECURITY DEFINER functions, runtime jobs, or application permissions are changed or approved. Gate B remains OPEN. PR #27 remains Draft and unmerged.
+The five tests do not prove concurrent-worker serialization, production scheduler authentication, production retention suitability, index benefit, production load behaviour, operational recovery from a partially failed scheduled run, or cross-cluster invalidation. Those remain separate acceptance items.
 
-**Next step:** after reviewing the proposed semantics and obtaining the retention/operational decisions, implement the cleanup proof only inside the disposable PostgreSQL fixture, run the adversarial tests above, and document the exact results before considering any production adaptation.
+No production ORM, Alembic, DDL, grants, RLS policies, SECURITY DEFINER functions, runtime jobs, scheduler identities, retention TTL, batch setting, index or application permissions have been changed or approved. Gate B remains OPEN. PR #27 remains Draft and unmerged.
+
+**Next step:** complete the Security, Privacy, Audit, Database and Operations review of TTL, cadence, batch sizing, scheduling identity, observability and index need. In parallel, review the separate backup/restore/clone invalidation gap in HUD-BE-04.55. Do not infer a production value from the fixture's 24-hour or 10-row test constants.
