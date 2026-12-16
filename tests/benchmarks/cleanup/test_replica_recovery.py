@@ -78,7 +78,7 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
         self._primary("""
             INSERT INTO public.hudoorak_replica_recovery_probe(phase,id,payload)
             SELECT %s,g,repeat(md5(g::text),%s/32)
-            FROM generate_series(%s,%s) AS g
+            FROM generate_series(%s::bigint,%s::bigint) AS g
         """, (phase, payload_bytes, first_id, first_id + count - 1))
 
     def _table_digest(self, dsn: str):
