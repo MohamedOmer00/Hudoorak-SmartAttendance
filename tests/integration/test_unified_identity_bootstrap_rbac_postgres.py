@@ -3487,11 +3487,6 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(clone_control_sha, base_control_sha)
 
             self._physical_container_exec("mkdir", "-m", "700", archive_dir)
-            archive_config = (
-                "archive_mode = 'on'\n"
-                f"archive_command = 'test ! -f {archive_dir}/%f && cp %p {archive_dir}/%f'\n"
-                "archive_timeout = '1s'\n"
-            )
             self._physical_start_cluster(clone_a, port_a, archive_log)
             started.append(clone_a)
             self._physical_start_cluster(clone_b, port_b, clone_b_log)
@@ -3504,11 +3499,12 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 f"test ! -f {archive_dir}/%f && cp %p {archive_dir}/%f"
             )
             self._physical_psql(port_a, "ALTER SYSTEM SET archive_mode = 'on'")
+            quoted_archive_command = archive_command.replace("'", "''")
             self._physical_psql(
                 port_a,
-                "ALTER SYSTEM SET archive_command = $"
-                + archive_command
-                + "$",
+                "ALTER SYSTEM SET archive_command = '"
+                + quoted_archive_command
+                + "'",
             )
             self._physical_psql(port_a, "ALTER SYSTEM SET archive_timeout = '1s'")
             self._physical_stop_cluster(clone_a)
