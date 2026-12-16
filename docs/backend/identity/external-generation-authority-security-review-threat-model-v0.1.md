@@ -344,3 +344,36 @@ Signing algorithm and key sizes; KMS/HSM provider and hosting; key hierarchy and
 
 **Threat and test mapping**
 DC-07 addresses T-05, T-06 and T-27 and Risk R-05. AT-04 and AT-10 must be extended/implemented to cover wrong-purpose keys, unauthorized signing, revoked-key rejection, bounded rotation overlap, verifier propagation, compromised-key artifact reassessment and fail-closed behavior during key-service/revocation outages. These are future test requirements; no tests are claimed as implemented or executed.
+
+
+## 8.8 DC-08 owner decision — ACCEPTED: per-target consistency and split-brain prevention
+
+The project owner accepted a strong per-target consistency and split-brain prevention contract for the External Control Plane. The owner also established zero-cost hosting as a mandatory constraint for development and the initial pilot; no paid service or subscription may be activated without separate explicit approval. These are design/selection constraints only and do not authorize deployment.
+
+**DC-08 accepted invariants**
+1. Each `target_id` has one authoritative, serializable sequence of state transitions. Two concurrent operations MUST NOT both commit as the current owner or produce conflicting admitted states.
+2. State transitions, ownership changes, fencing-token high-water updates and idempotency outcomes MUST be committed atomically under a strong consistency mechanism (for example, a linearizable compare-and-swap/transaction or a consensus-backed single-writer authority). The exact implementation is deferred to platform selection.
+3. Idempotency records MUST be durable and bound to authenticated principal/workload, target, operation, canonical request digest and outcome. Reusing an idempotency key with different parameters MUST be rejected; retrying the same request MUST return/reconcile the same outcome without allocating a second generation or conflicting token.
+4. Every new owner/operation receives a fencing token strictly greater than the last accepted token for that target/ownership scope. Every side-effect enforcement point validates the token at commit time, as required by DC-04.
+5. A partitioned, stale or isolated Control Plane replica MUST NOT continue making authoritative writes without proving current ownership and fencing. A node that cannot reach the consistency/quorum mechanism MUST stop protected writes and fail closed.
+6. No automatic promotion based only on local health, stale replica availability or a restored snapshot is allowed. Promotion must prove the latest committed state and ownership against the approved consistency protocol and DC-06 independent witness.
+7. If the system cannot prove a single current authority, state transitions, generation issuance, lease renewal, admission commitment and ingress opening remain blocked; affected targets remain fenced/quarantined until reconciliation.
+8. Audit records MUST identify the winning transition, rejected concurrent/stale attempts, token values or references, idempotency outcome and consistency failure without exposing secrets.
+
+**Partition and recovery behavior**
+- Prefer consistency over write availability for authority-bearing operations. During a network partition, do not allow two sides to accept writes for the same target.
+- Reconciliation MUST preserve the highest accepted authority epoch and fencing high-water marks; it MUST NOT silently discard committed revocations or idempotency outcomes.
+- DC-06 witness validation is a necessary anti-rollback check, but does not by itself replace the Control Plane's per-target serialization/consensus mechanism.
+- A restored or promoted node remains non-authoritative until current ownership, committed state and witness checkpoint are reconciled.
+
+**Zero-cost hosting constraint**
+- Development and initial pilot hosting MUST be designed around genuinely free tiers/free services wherever possible; no recurring paid plan, paid add-on, or chargeable resource may be enabled without the owner's explicit approval.
+- Any candidate must be checked for free-tier eligibility, hard usage quotas, sleep/suspension behavior, database/storage limits, region availability, required KMS/HSM features, egress charges, backup charges and payment/account eligibility.
+- If a free tier cannot satisfy an essential security invariant (independent witness, key custody, durable state, ingress fencing or recovery), record the gap plainly. Do not claim production-grade security/HA from a free-tier workaround.
+- Separate the free development/pilot profile from a future production profile. Paid production services, migration and budget remain undecided and require separate approval.
+
+**Deferred decisions**
+Consistency technology and guarantee scope; leader election/consensus or managed database semantics; per-target partitioning; idempotency retention; promotion protocol; free-tier provider/service choices; region; free quota sizing; and any future production budget remain open. No vendor or paid resource is selected.
+
+**Threat/test mapping**
+DC-08 addresses T-09, T-10, T-11 and T-28 and Risk R-02. AT-08 and AT-09 must verify idempotency substitution rejection and concurrent transition serialization; AT-06/22 must verify rollback-safe recovery; AT-10 must verify authority unavailability fails closed. These remain test requirements, not executed tests.
