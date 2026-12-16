@@ -167,8 +167,12 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
             15, "Primary applying the 1MB disposable WAL-slot retention ceiling")
         configured_limit = self._primary("SHOW max_slot_wal_keep_size")[0]
         self.assertEqual(configured_limit,"1MB", f"pg_reload_conf returned {reload_result!r}")
+        wal_before_exhaustion = self._primary_lsn()
         self._write_rows("slot_retention_exhaustion",2000,8192)
         exhausted_target = self._primary_lsn()
+        wal_generated_bytes = self._primary(
+            "SELECT pg_wal_lsn_diff(%s::pg_lsn,%s::pg_lsn)::bigint",
+            (exhausted_target, wal_before_exhaustion))[0]
         self._primary("CHECKPOINT")
         lost_slot = self._slot_snapshot()
         self.assertEqual(lost_slot["wal_status"],"lost",
@@ -181,7 +185,9 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
         # A lost slot cannot supply missing WAL. Rebuild from a new snapshot and slot.
         self._primary("ALTER SYSTEM SET max_slot_wal_keep_size='-1'")
         self._primary("SELECT pg_reload_conf()")
+        reinitialize_started = time.perf_counter()
         self._reinitialize_replica()
+        reinitialize_seconds = round(time.perf_counter()-reinitialize_started,4)
         reinit_replay = self._wait_replay(exhausted_target,240)
         final_primary_digest = self._table_digest(PRIMARY_DSN)
         final_replica_digest = self._table_digest(REPLICA_DSN)
@@ -192,7 +198,9 @@ class ReplicaRecoveryAfterOutageTests(unittest.TestCase):
         final_slot = self._slot_snapshot()
         self.assertTrue(final_slot["active"])
         report["reinitialized_replica"] = {
-            "recovery_wait_seconds":reinit_replay,"primary_count_digest":final_primary_digest,
+            "reinitialization_basebackup_and_start_seconds":reinitialize_seconds,
+            "replay_wait_after_reinitialization_seconds":reinit_replay,
+            "primary_count_digest":final_primary_digest,
             "replica_count_digest":final_replica_digest,
             "data_integrity_match":final_primary_digest==final_replica_digest,
             "streaming_slot":final_slot,"reinitialization_required":True}
