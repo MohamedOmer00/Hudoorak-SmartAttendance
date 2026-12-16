@@ -554,3 +554,42 @@ No code, runtime, database, schema, role, grant, RLS policy, function, secret, c
 The following values are deliberately not selected by this decision: lease lifetime, renewal interval, maximum revocation propagation time, clock-skew tolerance, and in-flight request deadline. They require a separate decision informed by hosting topology, availability objectives and operational constraints.
 
 **Disposition:** DC-02 accepted at design level. No code, runtime, database, secret, network rule or production configuration is changed. No numeric timing policy is approved.
+
+
+## 19. DC-03 — Authority epoch scope and clone identity (owner accepted)
+
+**Owner decision:** The project owner accepted a monotonically increasing `authority_epoch` controlled by the External Control Plane, with every authority decision bound to the exact target. The sequence distribution/partitioning mechanism is deferred to a separate technical decision. This is design-only and is not implementation or production approval.
+
+### 19.1 Distinct identity dimensions
+- `environment_id` identifies the logical environment.
+- `target_id` identifies one specific operational target/instance, including an independent clone or replacement target.
+- `authority_epoch` is the monotonically increasing authority sequence issued and controlled by the External Control Plane. Database rows, backups, restored manifests, environment variables and caller-supplied values cannot establish or reduce the authoritative current epoch.
+
+### 19.2 Target-bound authority decisions
+Every generation assertion, admission lease, revocation, ingress decision and state-changing authority decision MUST be bound to the exact `environment_id`, `target_id`, operation and authority state version, as applicable. A valid signature or unexpired lease for one target is not valid evidence for another target.
+
+### 19.3 Independent clone behavior
+An independent clone MUST receive:
+- a newly assigned `target_id`;
+- a fresh generation and authority decision issued for that target;
+- destination-specific workload identity and credentials as required by the approved isolation policy;
+- no inherited source admission, ingress authorization or source epoch as proof of currentness.
+
+The clone's restored copy of an epoch/high-water value is untrusted data. It cannot authorize the clone or override the External Control Plane's current state.
+
+### 19.4 Monotonicity and idempotency
+- The authoritative sequence MUST NOT decrease or reuse an epoch within its defined scope.
+- Concurrent transitions must not produce two conflicting current authority states for the same target.
+- Retrying the same canonical operation/idempotency key returns the same recorded outcome; it must not allocate a second epoch.
+- A request with a reused idempotency key but changed target or parameters is rejected and audited.
+
+### 19.5 Deferred technical choices
+The following remain OPEN and are not selected by this owner decision:
+- global versus partitioned/per-environment sequence scope;
+- sequence allocation, persistence, replication and consistency mechanism;
+- consensus/CAS strategy and regional failover behavior;
+- numeric representation and throughput limits.
+
+These choices must preserve monotonicity, target binding, idempotency and anti-rollback under the approved hosting and disaster-recovery model.
+
+**Disposition:** DC-03 accepted at design level. No provider, algorithm, schema, code, runtime, database object, secret, cloud resource or production configuration is selected or changed.
