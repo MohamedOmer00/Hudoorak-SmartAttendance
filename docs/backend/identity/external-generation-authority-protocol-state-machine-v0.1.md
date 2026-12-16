@@ -521,3 +521,18 @@ The accepted design direction is translated into a vendor-neutral identity model
 Provider/platform, authority consistency and anti-rollback implementation, cryptographic profile, HA promotion policy, actual ingress point, credential/session rotation, authority disaster recovery and production topology remain OPEN.
 
 No code, runtime, database, schema, role, grant, RLS policy, function, secret, cloud resource, restore hook or network rule has been changed by this specification. No test in this document is claimed as passed. All related PRs remain Draft and unmerged. Gate B remains OPEN.
+
+
+## 8.4 DC-04 owner decision — ACCEPTED: end-to-end fencing tokens
+
+The project owner accepted end-to-end fencing as a mandatory protocol invariant. This is design-only and does not authorize implementation or production changes.
+
+1. The External Control Plane issues a monotonically increasing fencing token for each ownership-bearing operation within the approved scope. The token is bound to the authenticated actor/workload, target, operation and authority state version/ownership epoch as applicable.
+2. Every component capable of a protected side effect validates the token against current authoritative state at the side-effect commit boundary. Validation at workflow start or by an upstream component alone is insufficient.
+3. Mandatory enforcement inventory includes orchestrators, destination agents, database maintenance adapters, ingress controllers, workers, schedulers, queue consumers and management/state-changing paths.
+4. Each enforcement point rejects stale, superseded, lower, missing, malformed, wrong-target or unverifiable tokens. No permissive fallback is allowed.
+5. A delayed operation from a former owner is rejected after takeover even if it was queued or created before takeover. Restarted processes and cached state do not restore ownership.
+6. If currentness cannot be established, protected side effects fail closed; the affected target remains fenced or quarantined until reconciliation.
+7. Retries of the same idempotent operation cannot allocate a competing token or lower the accepted high-water mark. A new owner must receive a token strictly greater than every token previously accepted for that scope.
+
+The token allocation mechanism, scope granularity, durable high-water storage, consistency guarantees and component-specific integrations remain open technical decisions. A token is not a substitute for authentication or authorization. No provider, algorithm, code or production topology is selected here.
