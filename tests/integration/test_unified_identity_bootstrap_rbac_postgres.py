@@ -3613,9 +3613,20 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 "recovery_target_action = 'promote'\n"
                 "recovery_target_timeline = 'current'\n"
             )
+            # PostgreSQL always reads postgresql.auto.conf after its main
+            # configuration file. Keep the restore command in the restored
+            # data directory so a relocated config_file cannot hide it.
             self._physical_write_file(
-                f"{pitr_restore}/postgresql.conf", recovery_config, append=True
+                f"{pitr_restore}/postgresql.auto.conf", recovery_config, append=True
             )
+            configured_restore_command = self._physical_container_exec(
+                "postgres", "-D", pitr_restore, "-C", "restore_command"
+            ).stdout.strip()
+            configured_target_lsn = self._physical_container_exec(
+                "postgres", "-D", pitr_restore, "-C", "recovery_target_lsn"
+            ).stdout.strip()
+            self.assertIn(archive_dir, configured_restore_command)
+            self.assertEqual(configured_target_lsn, keep_lsn)
             self._physical_container_exec("touch", f"{pitr_restore}/recovery.signal")
             self._physical_container_exec(
                 "rm", "-f",
