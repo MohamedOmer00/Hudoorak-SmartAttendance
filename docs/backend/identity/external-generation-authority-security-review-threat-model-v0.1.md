@@ -213,3 +213,24 @@ No provider, cryptographic algorithm or production topology is selected. No code
 - If enforcement state cannot be proven, keep or restore the affected paths to DENY and quarantine when uncertainty persists.
 
 **Consequences:** This bounds stale admission during authority outages, prevents wall-clock rollback and process restart from extending trust, separates scheduled expiry from emergency revocation, and makes revocation evidence observable. The numeric lease and request deadlines remain OPEN and are not inferred here.
+
+
+## 7.3 DC-03 owner decision — ACCEPTED
+
+**Decision:** The project owner accepted a Control-Plane-managed, monotonically increasing authority epoch, with every authority decision bound to an exact target. The distribution, partitioning and storage mechanism for the sequence is deferred to a separate technical decision informed by the hosting and consistency model. This is a design decision only; it does not authorize implementation or production changes.
+
+**Accepted identity and epoch rules**
+- `environment_id` identifies the logical environment.
+- `target_id` identifies one specific operational target/instance. A target identity is not inferred from restored database contents, hostname, IP address or PostgreSQL system identifier.
+- `authority_epoch` is a monotonically increasing sequence issued and controlled by the External Control Plane. Restored or cloned data cannot set, lower, replay or otherwise establish the authoritative current epoch.
+- Every generation, admission lease, revocation, ingress decision and state-changing authority decision MUST bind to the exact `environment_id`, `target_id`, operation and authority state version, as applicable.
+- A newly created independent clone receives a new `target_id` and a fresh generation/authority decision. It does not inherit the source target's admission, workload identity or epoch as proof of current authority.
+- A target-local copied high-water value is evidence at most; it is not the authority source. Currentness must be established against the External Control Plane's authoritative sequence/state.
+- Epoch values MUST NOT be reused or decreased for the same authority sequence scope. Concurrent or retried requests must preserve monotonicity and idempotency.
+
+**Explicitly deferred**
+- Whether the sequence is global, partitioned, per-environment or implemented through another allocation scheme.
+- The storage, replication, consensus/CAS and disaster-recovery mechanism used to preserve monotonicity across failures and regions.
+- Numeric representation, allocation throughput and operational limits.
+
+**Consequences:** This removes ambiguity between logical environment identity and individual target identity, prevents a clone from inheriting source authority, and makes epoch freshness an external authority property. The exact sequencing topology remains OPEN pending the platform/consistency decision.
