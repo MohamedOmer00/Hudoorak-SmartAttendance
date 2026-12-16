@@ -557,3 +557,31 @@ Each evidence object MUST identify: authenticated `issuer_id`; exact `environmen
 A preflight pass applies only to the exact immutable target/configuration/authority snapshot it describes; it is not a reusable or indefinite permission to admit the target.
 
 Evidence schema/encoding, issuer-authentication mechanism, cryptographic integrity profile, trusted time, revocation lookup, digest construction and serialization/consistency mechanism remain open technical decisions. No provider or algorithm is selected by this decision.
+
+
+## 8.6 DC-06 owner decision — ACCEPTED: independent anti-rollback witness
+
+The project owner accepted an independent anti-rollback witness as a mandatory part of Control Plane recovery and reactivation. This is design-only and does not authorize implementation or production changes.
+
+**Witness contract**
+1. The witness is a separate trust domain from the External Control Plane and maintains a durable, monotonically increasing high-water record for the approved `authority_epoch` scope, together with authenticated checkpoints needed to detect stale or conflicting authority history.
+2. Before a restored, recovered, promoted or reactivated Control Plane can perform any authority-bearing action—including generation issuance, admission-lease issuance/renewal, admission commitment or ingress-open authorization—it MUST validate its recovered state against the latest valid witness checkpoint.
+3. If the recovered Control Plane state is lower than the witness high-water mark, conflicts with a checkpoint, or cannot be proven consistent, it MUST NOT become authoritative. Generation issuance and sensitive ingress remain DENY; affected targets remain fenced/quarantined pending reviewed reconciliation.
+4. Control Plane database rows, backups, cached state, timestamps and caller-provided epoch claims are not independent freshness proofs and MUST NOT be used to rewrite or lower the witness high-water mark.
+5. The witness must be independently administered and protected. The same principal or administrator must not be able to unilaterally rewrite both Control Plane authority state and the witness evidence. Changes to witness state require authenticated, authorized, attributable and auditable operations with replay/conflict protection.
+6. Witness unavailability, corruption, integrity failure, checkpoint loss or ordering uncertainty MUST fail closed. No local cache, grace period or manual epoch reset may restore authority.
+7. Recovery after witness loss or conflict requires a separately approved, independently evidenced recovery ceremony with separation of duties. The restored Control Plane snapshot alone is insufficient.
+
+**Recovery sequence**
+- Restore the Control Plane into a non-authoritative, fenced recovery state.
+- Authenticate to and obtain the latest valid witness checkpoint/high-water evidence.
+- Compare the recovered authority history and epoch against that evidence.
+- If stale or conflicting, keep authority actions disabled and reconcile from independently trusted records under the approved recovery process.
+- Revalidate the reconciled state against the witness; only then may a separately authorized activation proceed.
+- If consistency cannot be proven, remain quarantined with generation issuance and ingress denied.
+
+**Deferred implementation choices**
+Epoch scope and sequencing; witness provider/technology/hosting; checkpoint representation and cadence; consistency/replication/quorum model; authentication and integrity profile; witness backup and disaster recovery; operator recovery ceremony; and availability/RTO objectives remain open. This decision selects no vendor, algorithm, storage system or production topology.
+
+**Protocol consequences and tests**
+The witness is an independent freshness authority, not merely another table or replica controlled by the Control Plane. DC-06 is covered by AT-06 (authority-state rollback) and AT-22 (authority/audit disaster recovery); these remain specified acceptance tests and have NOT been implemented or run. No production implementation is authorized.
