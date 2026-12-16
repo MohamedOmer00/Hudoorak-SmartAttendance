@@ -4,9 +4,9 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Gate B |
-| Version | 0.1 |
-| Date | 2026-12-15 |
-| Status | DISPOSABLE FIXTURE CLEANUP PROOF VERIFIED — PRODUCTION POLICY AND IMPLEMENTATION OPEN |
+| Version | 0.2 |
+| Date | 2026-12-16 |
+| Status | CLEANUP PROOF VERIFIED — RETENTION / SCHEDULING DECISION REVIEWED; PRODUCTION VALUES OPEN |
 | Prerequisite | HUD-BE-04.53 — Backend PID / XID8 lifecycle proof |
 | Branch | `feature/hudoorak-unified-identity-bootstrap-rbac-postgres` |
 | Production status | NOT APPROVED; NO PRODUCTION CHANGE |
@@ -137,7 +137,7 @@ This index is a proposal only. The write amplification and disk cost of maintain
 - **Scheduler identity:** Not selected. It must be separate from the application login and use an approved secret/credential mechanism.
 - **Index:** Not approved; measure first.
 - **Prepared transactions:** Not in current app contract. If two-phase commit is ever enabled, its interaction with capability rows requires a dedicated proof.
-- **Backup/restore/clone:** HUD-BE-04.53 did not verify cross-cluster capability invalidation. Restore procedures should invalidate outstanding request-context rows or advance an explicitly designed deployment/cluster generation before the restored service accepts traffic.
+- **Backup/restore/clone:** HUD-BE-04.55 now verifies logical restore, physical base backup, PITR and sibling physical-clone database proofs in disposable CI. This does not approve a production restore hook or cleanup-on-restore policy. External generation authority, ingress fencing and HA promotion policy remain open; restore-time invalidation is separate from periodic age-based pruning.
 - **Audit:** Capability rows are not an audit journal. Any required historical evidence must be preserved separately under the approved retention schedule.
 
 
@@ -181,6 +181,71 @@ Prefer bounded transactions and repeatable batches over one unbounded deletion t
 **Index decision** must be supported by measurements. Compare the cost of a candidate `(issued_at, capability_id)` index on every Bootstrap insert with the cleaner's scan cost at realistic row counts. Do not add the index solely because the query filters on `issued_at`.
 
 The decision record must name each approving owner, the measured workload, the selected value, the rationale, the maximum tolerated delay, alert thresholds and the rollback/disable procedure. Until then, TTL, cadence, batch limit, scheduler credentials and index remain OPEN.
+
+### 7.2 Decision review — what can be settled now
+
+The review separates architectural controls from numeric production settings. The following design directions are suitable to carry forward as the basis for a future production proposal, but they do not authorize production deployment:
+
+| Area | Review finding | Decision status |
+|---|---|---|
+| Purpose of the table | Short-lived authorization support state, not audit history. | Design direction confirmed |
+| Eligibility | A committed row is no longer useful to authorize a later transaction; an uncommitted row is invisible to a separate cleaner under the tested MVCC boundary. | Fixture-proven; production policy pending |
+| TTL value | Set only to the minimum period justified by diagnostics, incident response, privacy and audit needs. | OPEN — no numeric value |
+| Sweep cadence | Define a maximum over-retention SLO first, then derive cadence and outage/backlog allowance. | OPEN — no schedule |
+| Batch ceiling | Use one bounded transaction per batch; select the ceiling from load and WAL/replica/vacuum measurements. | OPEN — fixture ceiling is not a candidate default |
+| Worker concurrency | Prefer one scheduled worker with a transaction-level advisory lock as the simplest initial architecture, unless measured volume requires a different design. | Provisional design preference; not approved |
+| Maintenance privileges | Keep function owner NOLOGIN and separate from the authenticated scheduler/executor. Application login must never receive cleanup privileges. | Security boundary confirmed in fixture; production identity open |
+| Index | Do not add an issued_at index before measurement. | No index approved |
+| Audit | Store required historical events in a separate approved append-only audit system. | Boundary confirmed; audit retention separately open |
+
+The initial single-worker preference is not a production throughput decision. It is a conservative starting architecture because the current fixture already serializes the cleanup routine with a transaction-level advisory lock and does not grant UPDATE or table-owner privileges to the maintenance principal. If measured backlog cannot be drained within the approved SLO, the concurrency model must be redesigned and tested rather than adding workers and broader privileges informally.
+
+### 7.3 Cadence and outage calculation
+
+Let:
+
+- I = nominal interval between successful cleanup starts;
+- O = maximum scheduler outage assumed by the operations policy;
+- R = retry and recovery delay after the scheduler returns;
+- Q = time required to drain the accumulated eligible-row backlog;
+- S = approved maximum over-retention SLO after a row crosses the TTL cutoff.
+
+A conservative bound is:
+
+Maximum over-retention ≈ I + O + R + Q
+
+The policy must demonstrate I + O + R + Q ≤ S under the agreed load and outage assumptions. This is a design inequality, not a selected schedule. The current repository has no measured production issuance rate, scheduler outage distribution or catch-up benchmark, so neither I nor S can responsibly be assigned yet.
+
+A production load test must model both steady-state issuance and a stopped-scheduler interval, then verify that bounded cleanup batches can drain the backlog without violating Bootstrap latency, replica-lag, WAL, lock-wait or vacuum limits. An alert should fire before the oldest eligible row exceeds the approved over-retention SLO.
+
+### 7.4 Production decision inputs still missing
+
+The current test fixture establishes correctness and privilege boundaries, not production sizing. Before numeric settings are approved, the owners need:
+
+1. Expected and peak Bootstrap issuance rates, including hourly/day-of-week variation and pilot growth assumptions.
+2. Measured row and index footprint, expected database storage headroom, and the effect of adding an issued_at index on every Bootstrap insert.
+3. Acceptable diagnostic/incident-response window and written Security, Privacy, Legal and Audit requirements for this non-audit table.
+4. Maximum cleanup over-retention SLO, scheduler availability assumptions, retry policy and target backlog-drain time.
+5. Load-test evidence for candidate batch sizes: p95/p99 execution time, WAL generation, replica lag, lock waits, dead tuples, vacuum behaviour and impact on request latency.
+6. The production scheduler authentication mechanism, credential storage, rotation/revocation procedure, monitoring owner and on-call escalation path.
+
+No production traffic baseline or approved retention obligation is available in this workstream. Consequently, this review does not select a TTL, cadence, batch count, scheduler credential, alert threshold or index. The fixture's 24-hour age threshold and 10-row batch maximum remain test-only constants and must not be copied into production by default.
+
+### 7.5 Proposed acceptance record before Gate B closure
+
+A production policy proposal must include a filled and approved record for every item below:
+
+| Decision record | Required evidence | Approver(s) | Current state |
+|---|---|---|---|
+| Retention TTL | Data minimization rationale, incident diagnostic window, privacy/audit obligations | Security, Privacy, Audit, Operations | OPEN |
+| Cleanup cadence and over-retention SLO | Scheduler availability, outage/retry assumptions and backlog-drain test | Operations, Database, Security | OPEN |
+| Batch ceiling | Load test with WAL, lag, locks, vacuum and request-latency results | Database, Operations | OPEN |
+| Scheduler identity | Authentication, secret storage, rotation/revocation, least-privilege review | Security, Operations | OPEN |
+| Index strategy | Insert overhead vs measured cleanup scan benefit | Database | OPEN |
+| Monitoring and incident response | Dashboard, alert thresholds, failure runbook, on-call owner | Operations, Security | OPEN |
+| Audit separation / legal hold | Event schema, access, separate retention schedule and hold/release authority | Audit, Legal, Privacy | OPEN |
+
+The cleanup implementation cannot be considered production-ready until these values and owners are approved, the chosen settings are represented as configuration or controlled policy, and the complete operational failure/recovery path passes disposable load and adversarial tests.
 
 
 ## 8. Disposable PostgreSQL cleanup proof — implementation and results
@@ -227,8 +292,8 @@ This proves the cleanup behavior in the disposable PostgreSQL fixture. It does n
 
 The cleanup routine, two restricted test roles, two RLS policies and five associated integration tests have been implemented and verified only in the disposable PostgreSQL fixture. This is evidence that the proposed deletion pattern can be tested safely under the fixture's MVCC and privilege boundaries.
 
-The five tests do not prove concurrent-worker serialization, production scheduler authentication, production retention suitability, index benefit, production load behaviour, operational recovery from a partially failed scheduled run, or cross-cluster invalidation. Those remain separate acceptance items.
+The five tests do not prove concurrent-worker load behaviour, production scheduler authentication, production retention suitability, index benefit, production load behaviour, or operational recovery from a partially failed scheduled run. Cross-cluster database recovery/clone fencing is now separately proved in the HUD-BE-04.55 disposable fixture; external generation authority, ingress fencing and HA policy remain separate acceptance items.
 
 No production ORM, Alembic, DDL, grants, RLS policies, SECURITY DEFINER functions, runtime jobs, scheduler identities, retention TTL, batch setting, index or application permissions have been changed or approved. Gate B remains OPEN. PR #27 remains Draft and unmerged.
 
-**Next step:** complete the Security, Privacy, Audit, Database and Operations review of TTL, cadence, batch sizing, scheduling identity, observability and index need. In parallel, review the separate backup/restore/clone invalidation gap in HUD-BE-04.55. Do not infer a production value from the fixture's 24-hour or 10-row test constants.
+**Next step:** collect the workload, diagnostic-retention and operations inputs listed in Section 7.4, then run a disposable steady-state and scheduler-outage load test to evaluate candidate TTL/cadence/batch combinations. Obtain Security, Privacy, Audit, Database and Operations approval for each selected value before production implementation. HUD-BE-04.55 has the database-level logical/physical recovery and clone proofs; its external generation authority, ingress fence and HA decisions remain separate. Do not infer a production value from the fixture's 24-hour or 10-row test constants.
