@@ -6,6 +6,7 @@ on:
       - main
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-membership-resolver-fastapi-boundary
+      - feature/hudoorak-identity-migration-candidate
   pull_request:
     branches:
       - main
@@ -107,6 +108,31 @@ jobs:
           PY
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
+      - name: Render Alembic SQL offline for identity migration review
+        env:
+          DATABASE_URL: postgresql+psycopg://offline:offline@127.0.0.1:5432/hudoorak_test
+        run: |
+          mkdir -p artifacts
+          if alembic upgrade head --sql > /tmp/hudoorak-full-history.sql 2> /tmp/hudoorak-full-history.err; then
+            cp /tmp/hudoorak-full-history.sql artifacts/hudoorak-identity-migration.sql
+            echo "Rendered full Alembic history in offline mode."
+          else
+            echo "Full-history offline rendering is blocked by an earlier online-only revision."
+            echo "Falling back to the new revision range only; no database connection is opened."
+            sed -n '1,100p' /tmp/hudoorak-full-history.err
+            alembic upgrade 20261214_perm01:head --sql > artifacts/hudoorak-identity-migration.sql
+          fi
+          test -s artifacts/hudoorak-identity-migration.sql
+          echo "Rendered SQL lines: $(wc -l < artifacts/hudoorak-identity-migration.sql)"
+          echo "Rendered SQL SHA-256:"
+          sha256sum artifacts/hudoorak-identity-migration.sql
+      - name: Upload offline SQL review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hudoorak-identity-migration-sql
+          path: artifacts/hudoorak-identity-migration.sql
+          if-no-files-found: error
+          retention-days: 14
       - name: Apply migrations using restricted migrator role
         env:
           DATABASE_URL: ${{ env.HUDOORAK_MIGRATOR_DATABASE_URL }}
