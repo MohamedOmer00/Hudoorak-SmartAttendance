@@ -96,7 +96,11 @@ class IdentityOrmConstraintTests(unittest.TestCase):
             if isinstance(c, CheckConstraint)
         }
         self.assertIn("ck_identity_sessions_context_version_positive", checks)
+        self.assertIn("ck_identity_sessions_assurance_context_nonempty", checks)
         self.assertIn("ck_identity_sessions_credential_hash_sha256_length", checks)
+        assurance = IdentitySession.__table__.c.assurance_context
+        self.assertFalse(assurance.nullable)
+        self.assertEqual(assurance.type.length, 64)
         self.assertEqual(
             IdentitySession.__table__.c.credential_hash.type.__class__.__name__,
             "LargeBinary",
@@ -178,6 +182,7 @@ class IdentityOrmSqlitePersistenceTests(unittest.TestCase):
             user_id=self.user_b.id,
             active_membership_id=membership.id,
             credential_hash=b"x" * 32,
+            assurance_context="password+mfa",
             expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
         ))
         with self.assertRaises(IntegrityError):
@@ -188,6 +193,7 @@ class IdentityOrmSqlitePersistenceTests(unittest.TestCase):
         self.session.add(IdentitySession(
             user_id=self.user_a.id,
             credential_hash=b"short",
+            assurance_context="password",
             expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
         ))
         with self.assertRaises(IntegrityError):

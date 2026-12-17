@@ -4,8 +4,8 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 — Identity persistence |
-| Status | INTERFACE DESIGN REVIEW COMPLETE — IMPLEMENTATION NOT STARTED |
-| Depends on | HUD-BE-04.42 contract v1.0; HUD-BE-04.43 ORM foundation; HUD-BE-04.44 migration candidate |
+| Status | IMPLEMENTATION COMPLETE ON ISOLATED CANDIDATE — FULL CI VERIFICATION IN PROGRESS |
+| Depends on | HUD-BE-04.42 v1.0 clarified by ADR-001; HUD-BE-04.43 ORM foundation; HUD-BE-04.44 migration candidate |
 | Candidate branch | feature/hudoorak-identity-migration-candidate |
 | Alembic candidate | 20261217_idn01 |
 | Database mutation | Disposable PostgreSQL CI only; no persistent database changes authorized |
@@ -71,61 +71,49 @@ The raw SessionCredential must be hashed at the application boundary. Repositori
 
 The latest Backend Attendance run #179 skipped the existing direct-`hudoorak_app` Unit of Work PostgreSQL integration tests because their direct app-login test URL was not configured. The repository workstream must therefore add a dedicated minimally privileged CI-only test identity and execute the repository/UoW integration tests against the disposable PostgreSQL service. This does not authorize changes to persistent runtime grants.
 
-## 4. Design decisions required before implementation
+## 4. Approved and implemented repository contracts
 
-### 4.1 Repository ownership and UoW composition
+The interface decisions are captured in `HUD-BE-04.45-repository-interfaces-and-uow-design-review.md` and implementation now exists on this isolated branch.
 
-The current concrete SqlAlchemyIdentityUnitOfWork exposes a session property, while the domain-facing UnitOfWorkPort does not expose repository accessors or a SQLAlchemy Session.
+### 4.1 Repository ports
 
-The next design review must choose one explicit boundary. Preferred approach:
+- `UserRepositoryPort`: owner-safe User reads, authentication-only projection, insert, guarded lifecycle transition.
+- `MembershipRepositoryPort`: owner-scoped list/read, eligible read that revalidates User/Organization/Branch status, insert, guarded lifecycle transition.
+- `IdentitySessionRepositoryPort`: digest-only insert/lookup, owner-scoped read, selected-Membership compare-and-set, active listing, activity touch, credential rotation, individual/global revocation.
+- `UserContactRepositoryPort`: pending add, owner-scoped list, atomic verified claim, primary switch, retirement with the active-User last-verified-contact guard.
 
-- define small repository protocols in the identity ports package;
-- expose repository properties through the application-facing UnitOfWork protocol;
-- construct SQLAlchemy repository adapters from the one Session owned by SqlAlchemyIdentityUnitOfWork;
-- ensure all repositories in the bundle share that exact Session;
-- keep the SQLAlchemy Session type out of domain/application contracts.
+### 4.2 Domain records and identifier mapping
 
-Do not make application services depend directly on SqlAlchemyIdentityUnitOfWork.session. Any alternative must prove the same-session guarantee and preserve dependency inversion.
+Added immutable framework-free records and typed commands in `domain/records.py`. Sensitive password verifier and contact values are excluded from repr output. Repositories return these records, not ORM objects.
 
-### 4.2 Repository surfaces
+The infrastructure mapping layer converts canonical UUID references and positive ASCII decimal Organization/Branch references. Malformed UUIDs, uppercase/noncanonical spellings, leading-zero integers, signs, Unicode digits, booleans, non-positive values, and PostgreSQL INTEGER overflow are rejected.
 
-Avoid a generic CRUD repository. Define purpose-specific methods needed by the accepted use cases.
+### 4.3 Session assurance decision
 
-Initial candidates for review:
+ADR `HUD-BE-04.45-ADR-001` resolves the contract mismatch:
 
-| Repository | Initial responsibilities |
-|---|---|
-| User | Load by ID; load for an approved authentication/activation flow; insert; perform guarded status transitions |
-| Membership | List a User's Memberships; load one Membership by both User ID and Membership ID; reload current Organization/Branch eligibility |
-| IdentitySession | Insert session digest; resolve by digest; load by session/User pair; compare-and-set selected Membership context/version; list active sessions; revoke one or all sessions |
-| UserContact | Insert pending contact; load by User/channel; atomically claim a verified normalized contact; retire or change primary contact under accepted invariants |
+- `assurance_context VARCHAR(64) NOT NULL` is persisted on each Session.
+- It is a server-derived, non-secret assurance label; it is not client-selected.
+- No default silently fabricates assurance. The Session creation command requires a valid typed digest, assurance label, and timezone-aware expiry.
+- `SessionSummary.last_seen_at` is now `datetime | None`, matching the existing nullable database field.
+- A dedicated `SessionCredentialDigest` value object separates the 32-byte persistence verifier from the raw `SessionCredential`.
 
-The methods and returned domain records must be finalized against the existing application use cases before code is written. Do not add speculative methods merely because a table has a column.
+The candidate ORM and Alembic revision have been updated together. This candidate remains unmerged and has not been applied to a persistent database.
 
-### 4.3 Identity and scope mapping
+### 4.4 Unit of Work composition
 
-- Map domain User/Session/Membership references to PostgreSQL UUID values at the infrastructure edge.
-- Map Organization/Branch references to their existing INTEGER keys without changing their public domain representation.
-- Membership resolution must use both user_id and membership_id; never resolve a Membership by identifier alone for an authenticated request.
-- Branch-scoped Membership reads must prove the Branch belongs to the same Organization.
-- User status, Membership status, Organization status, Branch status, Session status, expiry, and revocation must be reloaded from persistence; do not trust cached client claims.
+`IdentityPersistenceUnitOfWorkPort` extends the existing generic `UnitOfWorkPort` with typed `users`, `memberships`, `sessions`, `contacts`, and `flush()`.
 
-### 4.4 Session context and concurrency
+`SqlAlchemyIdentityUnitOfWork` creates one Session/transaction and injects that exact Session into all four repository adapters. The public `session` and `connection` accessors were removed. All repository properties are available only inside the active UoW. The UoW alone commits/rolls back and clears its in-memory references on exit.
 
-- A Session context change uses compare-and-set on the expected context_version.
-- A successful change increments context_version exactly once and returns the new descriptor.
-- A stale version produces a domain Conflict and must not partially modify the Session.
-- Session lookup uses a digest derived from the presented high-entropy credential; only the digest is queried.
-- Session revocation and account closure must be transactionally consistent with the accepted session lifecycle contract.
-- Concurrent duplicate credential creation, selected-Membership switching, and revocation must have explicit tests.
+### 4.5 Concurrency and integrity policy
 
-### 4.5 Contact claims
-
-- Pending duplicate contacts remain possible until verification/claim.
-- Verified, current normalized email and phone values are globally unique per channel.
-- Primary contact uniqueness is per User and channel.
-- The repository must map the named unique-index conflict to a domain Conflict without swallowing unrelated integrity failures.
-- The application layer remains responsible for email normalization (including IDNA policy), E.164 phone normalization, verification proof, and the active-User verified-contact invariant.
+- Recoverable unique/exclusion violations execute inside savepoints and map only recognized named constraints to domain Conflict/ValidationFailed results.
+- Membership lifecycle transitions are guarded by an explicit transition matrix; PostgreSQL remains authoritative for scope overlap.
+- User activation is conditional on at least one verified current contact and serialized with contact claim/retirement by locking the User row.
+- Session context switching uses expected context_version and refuses same-context no-op changes.
+- Session rotation conditionally replaces the expected old digest; replay of the previous digest no longer resolves.
+- Contact claim and primary-contact changes serialize per User while global normalized ownership remains guarded by unique partial indexes.
 
 ## 5. Transaction and failure semantics
 
@@ -148,26 +136,18 @@ Rules:
 - Read-only authentication lookups must still use a well-defined Unit of Work lifecycle.
 - A repository must not expose lazy ORM relationships after the Unit of Work closes; return immutable domain records/value objects.
 
-## 6. Test strategy
+## 6. Test strategy and CI evidence required
 
-All PostgreSQL integration tests must use the workflow's explicitly disposable, allow-listed PostgreSQL service. Do not target hudoorak_dev, staging, or production.
+The implementation adds:
+- framework-free unit tests for strict ID mapping, digest type/length, secure credential issuance, assurance-context bounds, nullable last-seen activity, and command validation;
+- ORM tests for the assurance column/check and SQLite-compatible metadata;
+- migration behavior tests for the required/non-empty assurance field;
+- restricted-role PostgreSQL repository tests for same-Session/same-backend composition, ownership, lifecycle guards, Session creation and compare-and-set, digest rotation/replay rejection, contact uniqueness/primary/retirement, recoverable savepoint conflicts, and all-or-nothing multi-repository rollback;
+- existing UoW mechanics tests using the restricted identity-test connection and private adapter internals.
 
-Required coverage:
+The CI workflow creates a fresh random-password `hudoorak_identity_repo_test` login on the disposable PostgreSQL service and grants only schema usage, read access to Organization/Branch, and SELECT/INSERT/UPDATE on the four identity tables. It has no elevated role attributes, no runtime-role membership, and no grants on any persistent database. Fixture cleanup uses the disposable CI admin connection.
 
-1. Repository adapters share the exact Session enlisted by one Unit of Work.
-2. Closing/rolling back the UoW closes the Session and does not leak transaction-local settings to a pooled connection.
-3. User and Membership reads enforce the requested ownership pair.
-4. Membership resolution reloads current state and rejects suspended/ended Memberships and unusable Organization/Branch parents.
-5. Session digest lookup never requires or stores raw credentials.
-6. Session context compare-and-set accepts the expected version, increments once, and rejects stale versions without partial writes.
-7. Individual and global Session revocation are idempotent and respect the except_session_id rule.
-8. Verified-contact claims enforce global uniqueness under concurrent transactions; pending duplicates remain allowed.
-9. Primary-contact changes preserve one verified, current primary per User/channel.
-10. Constraint failures map to the correct domain Conflict while unrelated integrity failures are not misclassified.
-11. Multi-repository use cases commit atomically and roll back every write after an injected failure.
-12. Membership scope behavior continues to rely on the PostgreSQL Exclusion Constraint verified in HUD-BE-04.44.
-
-Test execution under a disposable schema owner is for adapter correctness only. It must not be represented as proof that the eventual runtime role has the correct grants or tenant isolation. Runtime privileges require a separate explicit review.
+The previous HUD-BE-04.44 run #179 predates this assurance-column amendment; it is not evidence for this amended schema. HUD-BE-04.45 closure requires a new successful CI run against the current candidate head, including compilation, offline SQL render, migration upgrade, ORM drift check, all unit/integration tests, and empty-only downgrade/re-upgrade.
 
 ## 7. Explicit non-goals and safety gates
 
@@ -187,15 +167,20 @@ The existing four Tenant Isolation expected failures remain open. A successful r
 
 ## 8. Acceptance criteria
 
-HUD-BE-04.45 may close only when:
+HUD-BE-04.45 may close only when the current candidate head passes all of the following:
 
-- repository protocols are narrowly scoped and documented;
-- SQLAlchemy adapters implement them without leaking ORM objects;
-- the UnitOfWork protocol/composition guarantees one shared Session for all repositories;
-- domain-to-database identifier mapping is strict and covered by tests;
-- session and contact concurrency semantics are proved against disposable PostgreSQL;
-- multi-repository transaction commit/rollback tests pass;
-- all new CI checks pass;
-- documentation accurately distinguishes adapter correctness from runtime authorization and tenant isolation.
+- [x] Four repository Protocols and the composed identity persistence UoW Protocol are defined.
+- [x] Immutable persistence records and strict identifier mapping are implemented.
+- [x] Session assurance mismatch is resolved by ADR-001 and reflected in ORM/migration/domain records.
+- [x] Nullable last_seen_at is reflected in domain and persistence records.
+- [x] Four SQLAlchemy repository adapters use the one Session owned by the UoW.
+- [x] Application-facing UoW no longer exposes raw Session or Connection properties.
+- [x] Session digest lookup, credential rotation/replay rejection, selected-Membership CAS, touch, and revocation methods are present.
+- [x] Contact claim, primary selection, retirement, and User activation concurrency invariants are implemented.
+- [x] Known integrity failures are mapped by exact constraint identity; unrelated failures are not swallowed.
+- [x] CI-only restricted PostgreSQL test identity is configured without persistent runtime grants.
+- [ ] Current candidate Backend Attendance workflow succeeds, including offline SQL render, PostgreSQL 18.7 upgrade, full test discovery, Alembic check, downgrade, and re-upgrade.
+- [ ] Current candidate Identity Contract/Foundation workflow succeeds.
+- [ ] Results and final commit/run identifiers are added to this plan and closure report.
 
-**Current status: plan opened. The first implementation gate is to finalize repository interfaces and UoW composition before writing persistence adapter code.**
+**Current status: implementation is committed to the isolated candidate branch; closure is pending the current-head CI verification. No persistent database has been changed, and runtime authentication remains disabled.**

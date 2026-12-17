@@ -198,6 +198,10 @@ class IdentitySession(Base):
             name="ck_identity_sessions_context_version_positive",
         ),
         CheckConstraint(
+            "assurance_context ~ '[^[:space:]]'",
+            name="ck_identity_sessions_assurance_context_nonempty",
+        ).ddl_if(dialect="postgresql"),
+        CheckConstraint(
             "length(credential_hash) = 32",
             name="ck_identity_sessions_credential_hash_sha256_length",
         ),
@@ -225,6 +229,7 @@ class IdentitySession(Base):
     id: Mapped[UUID] = mapped_column(_ID_TYPE, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(_ID_TYPE, nullable=False)
     credential_hash: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    assurance_context: Mapped[str] = mapped_column(String(64), nullable=False)
     active_membership_id: Mapped[UUID | None] = mapped_column(_ID_TYPE, nullable=True)
     context_version: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=1, server_default=text("1")

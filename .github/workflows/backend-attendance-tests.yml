@@ -66,11 +66,17 @@ jobs:
 
           app_password = secrets.token_urlsafe(32)
           migrator_password = secrets.token_urlsafe(32)
+          identity_repo_test_password = secrets.token_urlsafe(32)
 
           admin_dsn = "postgresql://postgres:postgres@localhost:5432/postgres"
           with psycopg.connect(admin_dsn, autocommit=True) as connection:
               connection.execute("CREATE ROLE hudoorak_owner NOLOGIN")
               connection.execute("CREATE ROLE hudoorak_runtime NOLOGIN")
+              connection.execute(
+                  sql.SQL("CREATE ROLE hudoorak_identity_repo_test LOGIN PASSWORD {}").format(
+                      sql.Literal(identity_repo_test_password)
+                  )
+              )
               connection.execute(
                   sql.SQL("CREATE ROLE hudoorak_app LOGIN PASSWORD {}").format(
                       sql.Literal(app_password)
@@ -106,6 +112,11 @@ jobs:
                   "HUDOORAK_TEST_APP_DATABASE_URL=postgresql+psycopg://"
                   "hudoorak_app:"
                   f"{app_password}@localhost:5432/hudoorak_test\n"
+              )
+              env_file.write(
+                  "HUDOORAK_IDENTITY_REPO_TEST_DATABASE_URL=postgresql+psycopg://"
+                  "hudoorak_identity_repo_test:"
+                  f"{identity_repo_test_password}@localhost:5432/hudoorak_test\n"
               )
           PY
       - name: Compile backend and attendance tests
@@ -162,6 +173,26 @@ jobs:
               print(
                   "SKIPPED: identity ORM metadata is intentionally ahead of the schema; "
                   "run Alembic check after the reviewed identity migration is applied."
+              )
+          PY
+      - name: Grant isolated identity repository test permissions
+        run: |
+          python - <<'PY'
+          import psycopg
+
+          dsn = "postgresql://postgres:postgres@localhost:5432/hudoorak_test"
+          with psycopg.connect(dsn, autocommit=True) as connection:
+              connection.execute(
+                  "GRANT USAGE ON SCHEMA public TO hudoorak_identity_repo_test"
+              )
+              connection.execute(
+                  "GRANT SELECT ON public.organizations, public.branches "
+                  "TO hudoorak_identity_repo_test"
+              )
+              connection.execute(
+                  "GRANT SELECT, INSERT, UPDATE ON "
+                  "public.users, public.memberships, public.identity_sessions, public.user_contacts "
+                  "TO hudoorak_identity_repo_test"
               )
           PY
       - name: Run unit and PostgreSQL integration tests

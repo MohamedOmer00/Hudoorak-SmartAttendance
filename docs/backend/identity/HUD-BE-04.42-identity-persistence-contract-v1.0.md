@@ -5,15 +5,18 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 — Identity persistence |
 | Version | 1.0 |
-| Status | ACCEPTED DESIGN CONTRACT — IMPLEMENTATION NOT YET AUTHORIZED |
+| Status | ACCEPTED DESIGN CONTRACT — CLARIFIED BY HUD-BE-04.45 ADR-001 |
 | Accepted on | 2026-12-17 |
-| Target branch | feature/hudoorak-membership-resolver-fastapi-boundary |
+| Target branch | feature/hudoorak-identity-migration-candidate (isolated review only) |
 | Supersedes | The uncommitted Identity Persistence Contract v1.0 review draft |
 | Related decision | HUD-BE-04.41 — Global User and Multiple Memberships |
 | Database target | PostgreSQL for production-grade identity constraints |
-| Implementation boundary | No ORM, Alembic migration, grants, RLS, or runtime activation is included |
+| Implementation boundary | This document defines the contract only; implementation is tracked in HUD-BE-04.43–04.45. No persistent migration, runtime grants, RLS, or authentication-route activation is authorized. |
 
 ## 1. Purpose and authority
+
+Clarification: ADR `HUD-BE-04.45-ADR-001` resolves the assurance-context field and nullable `last_seen_at` alignment described below. See that ADR for the reason, invariants, and verification evidence.
+
 
 This contract consolidates the accepted identity-domain and persistence-design decisions for the global User, Membership, Session, and Contact records. It is the design reference for subsequent ORM and migration work.
 

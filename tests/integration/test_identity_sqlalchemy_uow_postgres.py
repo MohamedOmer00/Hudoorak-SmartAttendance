@@ -24,10 +24,10 @@ from backend.modules.identity.infrastructure.sqlalchemy_uow import (
 )
 
 
-DATABASE_URL = os.getenv("HUDOORAK_TENANT_CONTEXT_TEST_APP_DATABASE_URL")
+DATABASE_URL = os.getenv("HUDOORAK_IDENTITY_REPO_TEST_DATABASE_URL")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ALLOWED_DATABASES = {"hudoorak_test", "hudoorak_migration_test"}
-EXPECTED_LOGIN = "hudoorak_app"
+EXPECTED_LOGIN = "hudoorak_identity_repo_test"
 CONTEXT_KEYS = (
     "app.user_id",
     "app.session_id",
@@ -76,7 +76,7 @@ class _SyntheticRollback(Exception):
 
 @unittest.skipUnless(
     DATABASE_URL,
-    "requires a direct hudoorak_app LOGIN to an allowlisted disposable local PostgreSQL database",
+    "requires a direct hudoorak_identity_repo_test LOGIN to an allowlisted disposable local PostgreSQL database",
 )
 class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
     @classmethod
@@ -125,7 +125,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             if row[0] != EXPECTED_LOGIN or row[1] not in ALLOWED_DATABASES:
                 raise AssertionError("Connected identity/database differs from the explicit test allowlist.")
             if tuple(row[2:]) != (False, False, False, False, False):
-                raise AssertionError("hudoorak_app must not have elevated PostgreSQL attributes.")
+                raise AssertionError("hudoorak_identity_repo_test must not have elevated PostgreSQL attributes.")
             connection.rollback()
 
     @classmethod
@@ -151,12 +151,12 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
     def test_subject_is_validated_and_context_is_bound_to_session_connection(self) -> None:
         subject = make_subject("same-connection")
         with self.uow_factory() as uow:
-            self.assertTrue(uow.session.in_transaction())
-            self.assertTrue(uow.connection.in_transaction())
-            connection_pid = uow.connection.execute(
+            self.assertTrue(uow._session.in_transaction())
+            self.assertTrue(uow._connection.in_transaction())
+            connection_pid = uow._connection.execute(
                 text("SELECT pg_backend_pid()")
             ).scalar_one()
-            session_pid = uow.session.execute(
+            session_pid = uow._session.execute(
                 text("SELECT pg_backend_pid()")
             ).scalar_one()
             self.assertEqual(connection_pid, session_pid)
@@ -164,19 +164,19 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             uow.bind_tenant_context(subject)
             self.assertEqual(uow.bound_subject, subject)
             self.assertEqual(
-                self.read_setting(uow.connection, "app.user_id"),
+                self.read_setting(uow._connection, "app.user_id"),
                 subject.user.user_id.value,
             )
             self.assertEqual(
-                self.read_setting(uow.session, "app.session_id"),
+                self.read_setting(uow._session, "app.session_id"),
                 subject.session.session_id.value,
             )
             self.assertEqual(
-                self.read_setting(uow.session, "app.membership_id"),
+                self.read_setting(uow._session, "app.membership_id"),
                 subject.membership.membership_id.value,
             )
             self.assertEqual(
-                self.read_setting(uow.connection, "app.context_version"),
+                self.read_setting(uow._connection, "app.context_version"),
                 str(subject.session.context_version),
             )
 
@@ -203,7 +203,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
                 with self.uow_factory() as uow:
                     uow.bind_tenant_context(make_subject(suffix, scope))
                     actual = tuple(
-                        self.read_setting(uow.connection, key)
+                        self.read_setting(uow._connection, key)
                         for key in (
                             "app.scope_type",
                             "app.organization_id",
@@ -248,7 +248,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             with self.assertRaises(ValidationFailed):
                 uow.bind_tenant_context(inactive)
             for key in CONTEXT_KEYS:
-                self.assertIn(self.read_setting(uow.connection, key), (None, ""))
+                self.assertIn(self.read_setting(uow._connection, key), (None, ""))
 
     def test_zero_context_version_is_rejected_before_guc_write(self) -> None:
         valid = make_subject("zero-context-version")
@@ -269,18 +269,18 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             with self.assertRaises(ValidationFailed):
                 uow.bind_tenant_context(malformed_subject)
             for key in CONTEXT_KEYS:
-                self.assertIn(self.read_setting(uow.connection, key), (None, ""))
+                self.assertIn(self.read_setting(uow._connection, key), (None, ""))
 
     def test_tenant_context_cannot_be_replaced_during_one_transaction(self) -> None:
         first = make_subject("immutable-a")
         second = make_subject("immutable-b")
         with self.uow_factory() as uow:
             uow.bind_tenant_context(first)
-            before = self.read_setting(uow.connection, "app.organization_id")
+            before = self.read_setting(uow._connection, "app.organization_id")
             with self.assertRaises(Conflict):
                 uow.bind_tenant_context(second)
             self.assertEqual(
-                self.read_setting(uow.connection, "app.organization_id"),
+                self.read_setting(uow._connection, "app.organization_id"),
                 before,
             )
             self.assertEqual(uow.bound_subject, first)
@@ -289,7 +289,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
         subject = make_subject("commit")
         with self.uow_factory() as uow:
             uow.bind_tenant_context(subject)
-            backend_pid = uow.connection.execute(
+            backend_pid = uow._connection.execute(
                 text("SELECT pg_backend_pid()")
             ).scalar_one()
 
@@ -307,7 +307,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
         with self.assertRaises(_SyntheticRollback):
             with self.uow_factory() as uow:
                 uow.bind_tenant_context(subject)
-                backend_pid = uow.connection.execute(
+                backend_pid = uow._connection.execute(
                     text("SELECT pg_backend_pid()")
                 ).scalar_one()
                 raise _SyntheticRollback()
@@ -326,7 +326,7 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             uow.bind_tenant_context(subject)
             uow.rollback()
             with self.assertRaises(RuntimeError):
-                _ = uow.connection
+                _ = uow.users
 
     def test_concurrent_tenant_units_of_work_never_share_context(self) -> None:
         barrier = Barrier(2)
@@ -335,14 +335,14 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             subject = make_subject(suffix)
             with self.uow_factory() as uow:
                 uow.bind_tenant_context(subject)
-                pid = uow.connection.execute(
+                pid = uow._connection.execute(
                     text("SELECT pg_backend_pid()")
                 ).scalar_one()
                 barrier.wait(timeout=10)
                 values = (
-                    self.read_setting(uow.session, "app.user_id"),
-                    self.read_setting(uow.connection, "app.organization_id"),
-                    self.read_setting(uow.session, "app.branch_id"),
+                    self.read_setting(uow._session, "app.user_id"),
+                    self.read_setting(uow._connection, "app.organization_id"),
+                    self.read_setting(uow._session, "app.branch_id"),
                 )
                 return pid, values, subject
 
@@ -375,19 +375,19 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
         backend_pid = None
         with self.uow_factory() as uow:
             uow.bind_tenant_context(first)
-            backend_pid = uow.connection.execute(
+            backend_pid = uow._connection.execute(
                 text("SELECT pg_backend_pid()")
             ).scalar_one()
 
         with self.uow_factory() as uow:
             self.assertEqual(
-                uow.connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                uow._connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
                 backend_pid,
             )
-            self.assert_context_cleared(uow.connection)
+            self.assert_context_cleared(uow._connection)
             uow.bind_tenant_context(make_subject("reuse-second"))
             self.assertEqual(
-                self.read_setting(uow.connection, "app.user_id"),
+                self.read_setting(uow._connection, "app.user_id"),
                 "synthetic-user-reuse-second",
             )
 

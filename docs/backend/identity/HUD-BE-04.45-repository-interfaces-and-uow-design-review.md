@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04.45 — Identity Persistence Repositories |
-| Status | DESIGN REVIEW COMPLETE — IMPLEMENTATION NOT STARTED |
+| Status | DESIGN REVIEW COMPLETE — IMPLEMENTATION COMMITTED — CI VERIFICATION PENDING |
 | Review date | 2026-12-17 |
 | Depends on | HUD-BE-04.42 v1.0; HUD-BE-04.43; HUD-BE-04.44 |
 | Branch | feature/hudoorak-identity-migration-candidate |
@@ -13,13 +13,11 @@
 
 ## 1. Review conclusion
 
-The existing SQLAlchemy Unit of Work is a sound transaction foundation: it creates one SQLAlchemy Session, opens one transaction, pins the Connection enlisted by that Session, and binds transaction-local context through that same Connection. The repository layer should be composed inside this Unit of Work, not beside it.
+The design review is complete and the implementation now follows the approved shape on the isolated candidate branch. Four purpose-specific repository Protocols are composed through an `IdentityPersistenceUnitOfWorkPort`. All SQLAlchemy repository adapters receive the exact one Session owned by `SqlAlchemyIdentityUnitOfWork`; the public Session/Connection accessors have been removed. Repositories return immutable domain records, never ORM entities.
 
-The current contracts are not yet sufficient for repository implementation. The key gap is structural: UnitOfWorkPort does not expose repository accessors, while the concrete SQLAlchemy adapter exposes its raw Session. Implementing repositories against that concrete Session would make application code depend on SQLAlchemy and bypass the intended ports/adapters boundary.
+Two contract mismatches identified in the review have been resolved by ADR `HUD-BE-04.45-ADR-001`: assurance_context is persisted per Session as a required bounded server-derived label, and `SessionSummary.last_seen_at` is optional to match the nullable database column.
 
-**Recommended design:** introduce four narrow repository protocols and one persistence-specific Unit of Work protocol. The SQLAlchemy Unit of Work constructs the four repository adapters from its one private Session. Application services access repositories through the Unit of Work, never through a public Session or Engine.
-
-No repository code is created by this review.
+Implementation code and tests are committed as Git objects to this review branch. Full CI verification of the amended migration and repository implementation is still required before closing HUD-BE-04.45.
 
 ## 2. Findings in the existing contracts
 
@@ -245,16 +243,31 @@ The existing UoW PostgreSQL integration tests currently require a direct hudoora
 14. Tenant-context settings clear after commit/rollback and never leak when the same physical connection returns to the pool.
 15. All tests run only on the disposable, explicitly allow-listed PostgreSQL service.
 
-## 9. Implementation blockers and sequencing
+## 9. Resolved blockers and verification gate
 
-Before production-quality SessionStore/SessionAuthenticator adapters are implemented:
+### Resolved design conflicts
 
-- Resolve the missing assurance_context persistence decision against HUD-BE-04.42 and update the domain/service contract accordingly.
-- Change SessionSummary.last_seen_at to optional, or formally amend the schema/contract to make it non-null. Recommended: optional.
-- Define the typed immutable persistence records and SessionCredentialDigest boundary.
-- Add the repository Protocols and IdentityPersistenceUnitOfWorkPort.
-- Implement the four adapters and UoW composition only after the Protocol/type review is accepted.
-- Keep all runtime grants, RLS, route activation, and persistent migration execution out of this workstream.
+- `assurance_context`: resolved by ADR-001, persisted as `VARCHAR(64) NOT NULL` with a non-whitespace check, server-derived only.
+- `last_seen_at`: retained nullable in PostgreSQL and changed to `datetime | None` in the SessionSummary/domain record.
+- Raw credential: separate `SessionCredentialDigest`; application boundary issues a random 256-bit token and computes SHA-256 before persistence.
+- Repository/UoW composition: four repository Protocols plus typed accessors and `flush()` on `IdentityPersistenceUnitOfWorkPort`; raw Session/Connection are private.
+- Test-role gap: CI defines a dedicated minimally privileged `hudoorak_identity_repo_test` role and URL on the disposable database.
+
+### Implemented
+
+- Immutable User, Membership, Session, and Contact persistence records/commands.
+- Strict UUID/INTEGER mapping helpers.
+- Four SQLAlchemy adapters.
+- Owner-scoped Membership/Session operations and current-state eligibility checks.
+- User/ Membership lifecycle transition guards.
+- Session credential rotation, expected-digest compare-and-set, and replay rejection.
+- Contact verification claim, primary selection, retirement, and last-verified-contact protections.
+- Savepoint-based handling for known recoverable integrity conflicts.
+- Same-Session/same-backend PostgreSQL tests and multi-repository rollback tests.
+
+### Remaining verification
+
+The full candidate-head Backend Attendance and Identity Contract workflows must pass. The previous HUD-BE-04.44 run #179 predates the new assurance_context column and is not evidence for this amended schema. No persistent database or runtime grants are changed by this work.
 
 ## 10. Final recommendation
 
@@ -262,4 +275,4 @@ Adopt the four purpose-specific repositories composed by one IdentityPersistence
 
 This is the smallest design that preserves dependency inversion, atomic multi-repository operations, same-connection tenant-context binding, and clear security ownership.
 
-**Review status: COMPLETE. Implementation has not started. The Session assurance-context mismatch must be resolved before the high-level SessionStore/SessionAuthenticator adapters are built.**
+**Review status: DESIGN COMPLETE AND IMPLEMENTATION COMMITTED. Final candidate-head CI verification is the remaining closure gate. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows.**

@@ -189,6 +189,18 @@ class SessionCredential:
             raise ValueError("Session credential must not contain surrounding whitespace.")
 
 
+
+@dataclass(frozen=True, slots=True)
+class SessionCredentialDigest:
+    """SHA-256 verifier bytes; raw session credentials never reach persistence."""
+
+    value: bytes = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.value, bytes) or len(self.value) != 32:
+            raise ValueError("Session credential digest must contain exactly 32 bytes.")
+
+
 @dataclass(frozen=True, slots=True)
 class SessionDescriptor:
     session_id: OpaqueReference
@@ -198,6 +210,15 @@ class SessionDescriptor:
     context_version: int = 1
 
     def __post_init__(self) -> None:
+        if not isinstance(self.credential_digest, SessionCredentialDigest):
+            raise ValueError("A typed SHA-256 session credential digest is required.")
+        if (
+            not isinstance(self.assurance_context, str)
+            or not self.assurance_context
+            or self.assurance_context != self.assurance_context.strip()
+            or len(self.assurance_context) > 64
+        ):
+            raise ValueError("Session assurance context must be a non-empty token of at most 64 characters.")
         if (
             isinstance(self.context_version, bool)
             or not isinstance(self.context_version, int)
@@ -212,7 +233,7 @@ class SessionSummary:
     user_id: OpaqueReference
     is_current: bool
     created_at: datetime
-    last_seen_at: datetime
+    last_seen_at: datetime | None
     device_summary: str | None = None
 
 

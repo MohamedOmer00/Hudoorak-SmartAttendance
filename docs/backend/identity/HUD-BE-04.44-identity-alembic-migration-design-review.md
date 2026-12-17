@@ -594,3 +594,18 @@ Scope for the next workstream:
 4. Keep API authentication routes, runtime grants, and deployment activation disabled until migration merge/application and independent authorization/tenant-isolation gates are approved.
 
 The next workstream may be developed against the candidate branch and disposable CI only. It must not merge this migration or mutate a persistent database as an implicit consequence of starting HUD-BE-04.45.
+
+
+## 16. Post-closure candidate amendment — 17 December 2026
+
+After HUD-BE-04.44 closed, HUD-BE-04.45 ADR-001 resolved the existing domain contract's per-Session assurance_context field. Because revision `20261217_idn01` had not been merged or applied to any persistent developer/staging/production database, the isolated review-branch candidate was amended in place before merge:
+
+- Added `identity_sessions.assurance_context VARCHAR(64) NOT NULL`.
+- Added named constraint `ck_identity_sessions_assurance_context_nonempty`, rejecting whitespace-only labels.
+- Added the same field/constraint to the ORM metadata.
+- Added PostgreSQL migration tests for NOT NULL and non-whitespace assurance.
+- Kept `last_seen_at` nullable; only the domain type was aligned to `datetime | None`.
+
+The earlier HUD-BE-04.44 run #179 verified the pre-amendment candidate only. It must not be cited as verification for the amended DDL. The amended migration must pass a new candidate-head Backend Attendance CI run, including offline SQL rendering, PostgreSQL 18.7 upgrade, metadata drift check, full repository tests, empty-only downgrade, extension retention, and re-upgrade.
+
+No persistent database was changed by this amendment. If the candidate is ever applied to a persistent environment, migration immutability rules apply: an already-applied revision must not be edited; any later schema change requires a new forward revision.

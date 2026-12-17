@@ -267,15 +267,16 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             "id": str(uuid4()),
             "user_id": str(user_b),
             "credential_hash": b"x" * 32,
+            "assurance_context": "password+mfa",
             "active_membership_id": str(membership_a),
             "expires_at": now + timedelta(hours=1),
         }
         self._assert_sqlstate(
             """
             INSERT INTO public.identity_sessions (
-                id, user_id, credential_hash, active_membership_id, expires_at
+                id, user_id, credential_hash, assurance_context, active_membership_id, expires_at
             ) VALUES (
-                :id, :user_id, :credential_hash, :active_membership_id, :expires_at
+                :id, :user_id, :credential_hash, :assurance_context, :active_membership_id, :expires_at
             )
             """,
             session_values,
@@ -287,8 +288,8 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             text(
                 """
                 INSERT INTO public.identity_sessions (
-                    id, user_id, credential_hash, active_membership_id, expires_at
-                ) VALUES (:id, :user_id, :credential_hash, :active_membership_id, :expires_at)
+                    id, user_id, credential_hash, assurance_context, active_membership_id, expires_at
+                ) VALUES (:id, :user_id, :credential_hash, :assurance_context, :active_membership_id, :expires_at)
                 """
             ),
             {
@@ -305,24 +306,47 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             "id": str(uuid4()),
             "user_id": str(user_id),
             "credential_hash": b"x" * 32,
+            "assurance_context": "password",
             "expires_at": now + timedelta(hours=1),
         }
 
         self._assert_sqlstate(
             """
-            INSERT INTO public.identity_sessions (id, user_id, credential_hash, expires_at, context_version)
-            VALUES (:id, :user_id, :credential_hash, :expires_at, 0)
+            INSERT INTO public.identity_sessions (id, user_id, credential_hash, assurance_context, expires_at, context_version)
+            VALUES (:id, :user_id, :credential_hash, :assurance_context, :expires_at, 0)
             """,
             base,
             "23514",
         )
         self._assert_sqlstate(
             """
-            INSERT INTO public.identity_sessions (id, user_id, credential_hash, expires_at)
-            VALUES (:id, :user_id, :credential_hash, :expires_at)
+            INSERT INTO public.identity_sessions (id, user_id, credential_hash, assurance_context, expires_at)
+            VALUES (:id, :user_id, :credential_hash, :assurance_context, :expires_at)
             """,
             {**base, "id": str(uuid4()), "credential_hash": b"x" * 31},
             "23514",
+        )
+
+        self._assert_sqlstate(
+            """
+            INSERT INTO public.identity_sessions (
+                id, user_id, credential_hash, assurance_context, expires_at
+            ) VALUES (
+                :id, :user_id, :credential_hash, '   ', :expires_at
+            )
+            """,
+            {**base, "id": str(uuid4())},
+            "23514",
+        )
+
+        self._assert_sqlstate(
+            """
+            INSERT INTO public.identity_sessions (
+                id, user_id, credential_hash, expires_at
+            ) VALUES (:id, :user_id, :credential_hash, :expires_at)
+            """,
+            {**base, "id": str(uuid4())},
+            "23502",
         )
 
     def test_concurrent_overlapping_membership_inserts_allow_at_most_one_commit(self) -> None:

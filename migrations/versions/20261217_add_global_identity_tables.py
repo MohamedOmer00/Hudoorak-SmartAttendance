@@ -211,6 +211,7 @@ def _verify_created_schema() -> None:
                     ('identity_sessions', 'fk_identity_sessions_selected_membership_same_user'),
                     ('identity_sessions', 'uq_identity_sessions_credential_hash'),
                     ('identity_sessions', 'ck_identity_sessions_context_version_positive'),
+                    ('identity_sessions', 'ck_identity_sessions_assurance_context_nonempty'),
                     ('identity_sessions', 'ck_identity_sessions_credential_hash_sha256_length'),
                     ('identity_sessions', 'ck_identity_sessions_expiry_after_creation'),
                     ('identity_sessions', 'ck_identity_sessions_revocation_state'),
@@ -414,6 +415,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("user_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("credential_hash", sa.LargeBinary(), nullable=False),
+        sa.Column("assurance_context", sa.String(length=64), nullable=False),
         sa.Column("active_membership_id", sa.Uuid(as_uuid=True), nullable=True),
         sa.Column(
             "context_version",
@@ -457,6 +459,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "context_version >= 1",
             name="ck_identity_sessions_context_version_positive",
+        ),
+        sa.CheckConstraint(
+            "assurance_context ~ '[^[:space:]]'",
+            name="ck_identity_sessions_assurance_context_nonempty",
         ),
         sa.CheckConstraint(
             "length(credential_hash) = 32",

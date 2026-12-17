@@ -24,7 +24,19 @@ from backend.modules.identity.domain.value_objects import (
     AuthorizationSubject,
     ScopeKind,
 )
-from backend.modules.identity.ports.contracts import UnitOfWorkPort
+from backend.modules.identity.infrastructure.sqlalchemy_repositories import (
+    SqlAlchemyIdentitySessionRepository,
+    SqlAlchemyMembershipRepository,
+    SqlAlchemyUserContactRepository,
+    SqlAlchemyUserRepository,
+)
+from backend.modules.identity.ports.repositories import (
+    IdentityPersistenceUnitOfWorkPort,
+    IdentitySessionRepositoryPort,
+    MembershipRepositoryPort,
+    UserContactRepositoryPort,
+    UserRepositoryPort,
+)
 
 
 _CONTEXT_SETTINGS = (
@@ -38,7 +50,7 @@ _CONTEXT_SETTINGS = (
 )
 
 
-class SqlAlchemyIdentityUnitOfWork(UnitOfWorkPort):
+class SqlAlchemyIdentityUnitOfWork(IdentityPersistenceUnitOfWorkPort):
     """One SQLAlchemy Session/transaction and one immutable tenant context."""
 
     def __init__(self, session_factory: Callable[[], Session]) -> None:
@@ -47,6 +59,10 @@ class SqlAlchemyIdentityUnitOfWork(UnitOfWorkPort):
         self._transaction: Any = None
         self._connection: Connection | None = None
         self._subject: AuthorizationSubject | None = None
+        self._users: UserRepositoryPort | None = None
+        self._memberships: MembershipRepositoryPort | None = None
+        self._sessions: IdentitySessionRepositoryPort | None = None
+        self._contacts: UserContactRepositoryPort | None = None
         self._state = "new"
 
     def __enter__(self) -> "SqlAlchemyIdentityUnitOfWork":
@@ -66,21 +82,40 @@ class SqlAlchemyIdentityUnitOfWork(UnitOfWorkPort):
         self._session = session
         self._transaction = transaction
         self._connection = connection
+        self._users = SqlAlchemyUserRepository(session)
+        self._memberships = SqlAlchemyMembershipRepository(session)
+        self._sessions = SqlAlchemyIdentitySessionRepository(session)
+        self._contacts = SqlAlchemyUserContactRepository(session)
         self._state = "active"
         return self
 
-    @property
-    def session(self) -> Session:
+
+    def _require_repository(self, repository):
         self._ensure_active()
-        assert self._session is not None
-        return self._session
+        if repository is None:
+            raise RuntimeError("The identity repositories are unavailable outside an active UnitOfWork.")
+        return repository
 
     @property
-    def connection(self) -> Connection:
-        """The physical Connection enlisted by this Session's active transaction."""
+    def users(self) -> UserRepositoryPort:
+        return self._require_repository(self._users)
+
+    @property
+    def memberships(self) -> MembershipRepositoryPort:
+        return self._require_repository(self._memberships)
+
+    @property
+    def sessions(self) -> IdentitySessionRepositoryPort:
+        return self._require_repository(self._sessions)
+
+    @property
+    def contacts(self) -> UserContactRepositoryPort:
+        return self._require_repository(self._contacts)
+
+    def flush(self) -> None:
         self._ensure_active()
-        assert self._connection is not None
-        return self._connection
+        assert self._session is not None
+        self._session.flush()
 
     @property
     def bound_subject(self) -> AuthorizationSubject | None:
@@ -165,7 +200,8 @@ class SqlAlchemyIdentityUnitOfWork(UnitOfWorkPort):
             raise Conflict("Tenant context is immutable for the lifetime of a UnitOfWork.")
 
         values = self._validate_subject(subject)
-        connection = self.connection
+        connection = self._connection
+        assert connection is not None
 
         # PostgreSQL's third set_config argument=true makes each value transaction-local.
         # Execute using the already-enlisted Connection, never Engine.connect().
@@ -208,6 +244,10 @@ class SqlAlchemyIdentityUnitOfWork(UnitOfWorkPort):
             self._connection = None
             self._transaction = None
             self._subject = None
+            self._users = None
+            self._memberships = None
+            self._sessions = None
+            self._contacts = None
             self._state = "closed"
         return False
 
