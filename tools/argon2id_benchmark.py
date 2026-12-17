@@ -29,7 +29,6 @@ from argon2 import PasswordHasher, Type
 _PRIMARY_FLOOR = (19_456, 2)  # KiB, passes
 _HIGHER_MEMORY_FLOOR = (47_104, 1)  # KiB, passes
 _MAX_CONCURRENCY = 32
-_MAX_PARALLELISM = 16
 _MAX_MEMORY_COST_KIB = 1_048_576  # 1 GiB per operation hard ceiling
 _MAX_SAMPLES_PER_WORKER = 2_000
 
@@ -56,8 +55,8 @@ def validate_profile(memory_cost_kib: int, time_cost: int, parallelism: int) -> 
             raise ValueError(f"{name} must be a positive integer.")
     if memory_cost_kib > _MAX_MEMORY_COST_KIB:
         raise ValueError("memory_cost_kib exceeds the 1 GiB per-operation hard ceiling.")
-    if parallelism > _MAX_PARALLELISM:
-        raise ValueError(f"parallelism must be at most {_MAX_PARALLELISM}.")
+    if parallelism != 1:
+        raise ValueError("The documented OWASP benchmark candidates require parallelism=1.")
     if memory_cost_kib < 8 * parallelism:
         raise ValueError("memory_cost_kib must be at least 8 KiB per lane.")
     primary = memory_cost_kib >= _PRIMARY_FLOOR[0] and time_cost >= _PRIMARY_FLOOR[1]
