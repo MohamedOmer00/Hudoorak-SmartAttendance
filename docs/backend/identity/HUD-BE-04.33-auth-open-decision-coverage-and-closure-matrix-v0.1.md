@@ -337,3 +337,17 @@ The controlled change request is `HUD-BE-04.47-CR-01`. Review is being tracked i
 | HUD-BE-04.48 Argon2id implementation | BLOCKED — policy approval and pilot host/container resource envelope required |
 
 No login route, password runtime, MFA flow or production authentication activation is authorized by this acceptance or issue. No production database, migration or role configuration was changed.
+
+
+## 22. HUD-BE-04.48 technical preparation started — 2026-12-17
+
+The Project Owner asked engineering to begin the next step. Engineering started the non-runtime preparation and recorded it in [HUD-BE-04.48 Argon2id Adapter Readiness and Benchmark Plan](HUD-BE-04.48-argon2id-adapter-readiness-and-benchmark-plan-v0.1.md).
+
+The preparation verifies the existing `PasswordHasherPort`, `PasswordHash`, authentication-only User projection and repository lookup boundary; specifies an immutable configuration and bounded concurrency design; identifies the missing root runtime dependency manifest/lockfile; and defines the pilot-host benchmark and automated test plan.
+
+**This is preparation only.** It does not mean the password-policy change is formally approved, the pilot host is known, or the Argon2id adapter has been implemented. AUTH-OPEN-06 remains PARTIAL; HUD-BE-04.48 runtime implementation remains BLOCKED until:
+1. Product/SRS and Security approve the password policy and record the controlled SRS update (Issue #33);
+2. the actual pilot host/container CPU, memory, worker and AI co-location profile is documented; and
+3. the runtime dependency-management approach is settled.
+
+No runtime dependency, login route, database migration, persistent data or production security setting has been changed.
