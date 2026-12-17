@@ -6,6 +6,8 @@ PostgreSQL is authoritative for the Membership scope exclusion constraint.
 """
 from __future__ import annotations
 
+from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -31,6 +33,10 @@ from sqlalchemy.types import Uuid
 
 from backend.database import Base
 from backend.models.base import TimestampMixin
+
+if TYPE_CHECKING:
+    from backend.models.branch import Branch
+    from backend.models.organization import Organization
 
 
 _ID_TYPE = Uuid(as_uuid=True)
@@ -61,8 +67,8 @@ class User(TimestampMixin, Base):
         String(20), nullable=False, default="pending", server_default=text("'pending'")
     )
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
-    activated_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
-    closed_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     memberships: Mapped[list[Membership]] = relationship(
         "Membership", back_populates="user", foreign_keys="Membership.user_id"
@@ -142,22 +148,22 @@ class Membership(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="active", server_default=text("'active'")
     )
-    started_at: Mapped[object] = mapped_column(
+    started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    ended_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
-    suspended_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_reason: Mapped[str | None] = mapped_column(String(500))
 
     user: Mapped[User] = relationship(
         "User", back_populates="memberships", foreign_keys=[user_id]
     )
-    organization: Mapped[object] = relationship(
+    organization: Mapped[datetime] = relationship(
         "Organization", foreign_keys=[organization_id]
     )
     # Read-only: organization_id participates in both the Organization FK and the
     # composite Branch FK. Services assign organization_id/branch_id explicitly.
-    branch: Mapped[object | None] = relationship(
+    branch: Mapped[datetime | None] = relationship(
         "Branch",
         primaryjoin=lambda: and_(
             Membership.organization_id == Branch.organization_id,
@@ -191,6 +197,10 @@ class IdentitySession(Base):
             name="ck_identity_sessions_context_version_positive",
         ),
         CheckConstraint(
+            "length(credential_hash) = 32",
+            name="ck_identity_sessions_credential_hash_sha256_length",
+        ),
+        CheckConstraint(
             "expires_at > created_at",
             name="ck_identity_sessions_expiry_after_creation",
         ),
@@ -221,14 +231,14 @@ class IdentitySession(Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="active", server_default=text("'active'")
     )
-    created_at: Mapped[object] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    last_seen_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
-    expires_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
-    revoked_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     device_summary: Mapped[str | None] = mapped_column(String(255))
-    rotated_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(
         "User", back_populates="sessions", foreign_keys=[user_id]
@@ -310,11 +320,11 @@ class UserContact(TimestampMixin, Base):
     channel: Mapped[str] = mapped_column(String(10), nullable=False)
     value_raw: Mapped[str] = mapped_column(String(320), nullable=False)
     value_normalized: Mapped[str] = mapped_column(String(320), nullable=False)
-    verified_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_primary: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
-    retired_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(
         "User", back_populates="contacts", foreign_keys=[user_id]
