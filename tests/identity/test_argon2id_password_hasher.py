@@ -106,14 +106,14 @@ class Argon2idPasswordHasherTests(unittest.TestCase):
 
     def test_malformed_hash_is_rejected_before_argon_verify(self) -> None:
         malformed = PasswordHash("not-an-argon2-hash")
-        with patch.object(self.adapter._hasher, "verify") as verify:
+        with patch.object(self.adapter, "_verify_encoded") as verify:
             self.assertFalse(self.adapter.verify("irrelevant", malformed))
             verify.assert_not_called()
 
     def test_excessive_memory_parameter_is_rejected_before_argon_verify(self) -> None:
         encoded = self.adapter.hash("synthetic bounded-parameter test")
         forged = PasswordHash(encoded.value.replace("m=19456", "m=999999"))
-        with patch.object(self.adapter._hasher, "verify") as verify:
+        with patch.object(self.adapter, "_verify_encoded") as verify:
             self.assertFalse(self.adapter.verify("synthetic bounded-parameter test", forged))
             verify.assert_not_called()
 
