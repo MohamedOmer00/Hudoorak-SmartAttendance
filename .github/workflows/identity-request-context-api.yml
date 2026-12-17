@@ -6,11 +6,13 @@ on:
       - feature/hudoorak-membership-resolver-fastapi-boundary
       - feature/hudoorak-session-runtime-adapters
       - feature/hudoorak-auth-policy-resolution
+      - feature/hudoorak-argon2id-password-hasher
     paths:
       - "backend/modules/identity/**"
       - "tests/identity/**"
       - "tests/api/**"
       - ".github/workflows/identity-request-context-api.yml"
+      - "requirements-identity-hasher.txt"
   pull_request:
     branches:
       - feature/hudoorak-identity-sqlalchemy-uow
@@ -44,6 +46,7 @@ jobs:
           "fastapi>=0.115,<1"
           "httpx2>=2,<3"
           "SQLAlchemy>=2.0,<3"
+          -r requirements-identity-hasher.txt
       - name: Compile identity application and API adapters
         run: python -m compileall -q backend/modules/identity tests/identity tests/api
       - name: Run identity foundation and architecture tests
