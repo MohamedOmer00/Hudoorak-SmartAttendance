@@ -104,3 +104,6 @@ The Project Owner accepted the engineering recommendation to use a uniform 15-ch
 This acceptance records the Project Owner's decision to sponsor the proposal. It is **not** a substitute for the approval of the accountable SRS/Product owner or Security authority, and it does not amend the accepted SRS. The proposal remains pending until those authorities record an explicit decision and the approved SRS revision/requirement IDs are updated.
 
 Implementation gate remains unchanged: HUD-BE-04.48 must not begin until the policy change is formally approved and the pilot host/container resource envelope is identified for Argon2id benchmarking.
+
+
+Tracking: GitHub Issue [#33 — AUTH-OPEN-06 password-policy review](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/issues/33). The issue is open and awaits the accountable SRS/Product and Security review.
