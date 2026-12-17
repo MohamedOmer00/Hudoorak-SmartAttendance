@@ -172,6 +172,9 @@ class Argon2idPasswordHasher(PasswordHasherPort):
     def _encode(self, plain_password: str) -> str:
         return self._hasher.hash(plain_password)
 
+    def _verify_encoded(self, encoded_hash: str, plain_password: str) -> None:
+        self._hasher.verify(encoded_hash, plain_password)
+
     def hash(self, plain_password: str) -> PasswordHash:
         self._require_password(plain_password)
         try:
@@ -243,7 +246,7 @@ class Argon2idPasswordHasher(PasswordHasherPort):
             return False
         try:
             with self._operation_slot():
-                self._hasher.verify(password_hash.value, plain_password)
+                self._verify_encoded(password_hash.value, plain_password)
             return True
         except VerifyMismatchError:
             return False
