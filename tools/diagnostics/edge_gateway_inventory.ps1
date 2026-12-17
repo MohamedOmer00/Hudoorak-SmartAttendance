@@ -43,12 +43,28 @@ try {
     Write-Warning ("Could not read disk details: {0}" -f $_.Exception.Message)
 }
 
-Write-Host "--- Python launchers ---" -ForegroundColor Yellow
+Write-Host "--- Python interpreters ---" -ForegroundColor Yellow
+$pythonCandidates = @()
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($pythonCommand) {
-    Write-Host ("python executable: {0}" -f $pythonCommand.Source)
-    & $pythonCommand.Source --version
-    $pythonProbe = @"
+    $pythonCandidates += $pythonCommand.Source
+}
+
+# Include the project's known external virtual environment and a repository-local .venv.
+$knownVenvPython = "C:\SmartAttendance-venv\Scripts\python.exe"
+$repoVenvPython = Join-Path (Get-Location).Path ".venv\Scripts\python.exe"
+foreach ($candidate in @($knownVenvPython, $repoVenvPython)) {
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        $pythonCandidates += $candidate
+    }
+}
+
+$pythonCandidates = @($pythonCandidates | Select-Object -Unique)
+if ($pythonCandidates.Count -eq 0) {
+    Write-Warning "No Python interpreter was found on PATH or in the known project virtual-environment locations."
+}
+
+$pythonProbe = @"
 import sys, platform, importlib, importlib.metadata as metadata
 print("executable:", sys.executable)
 print("python:", sys.version.replace("\\n", " "))
@@ -80,14 +96,15 @@ try:
 except Exception:
     print("ONNX Runtime providers: unavailable")
 "@
+
+foreach ($pythonPath in $pythonCandidates) {
     Write-Host ""
-    Write-Host "--- Python package and import probe (no model download/load) ---" -ForegroundColor Yellow
-    # Feed the script through stdin. This avoids PowerShell 5.1 native-argument
-    # quote mangling when a multiline Python script is passed with python -c.
-    $pythonProbe | & $pythonCommand.Source -
+    Write-Host ("--- Python environment: {0} ---" -f $pythonPath) -ForegroundColor Yellow
+    & $pythonPath --version
+    Write-Host "Package and import probe (no model download/load):"
+    # Feed the script through stdin to avoid PowerShell 5.1 native-argument quote mangling.
+    $pythonProbe | & $pythonPath -
     Write-Host ("Python probe exit code: {0}" -f $LASTEXITCODE)
-} else {
-    Write-Warning "python.exe was not found on PATH."
 }
 
 $pyLauncher = Get-Command py -ErrorAction SilentlyContinue | Select-Object -First 1
