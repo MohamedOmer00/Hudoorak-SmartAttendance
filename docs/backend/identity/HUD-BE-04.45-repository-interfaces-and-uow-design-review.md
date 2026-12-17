@@ -265,9 +265,14 @@ The existing UoW PostgreSQL integration tests currently require a direct hudoora
 - Savepoint-based handling for known recoverable integrity conflicts.
 - Same-Session/same-backend PostgreSQL tests and multi-repository rollback tests.
 
-### Remaining verification
+### Verification completed
 
-The full candidate-head Backend Attendance and Identity Contract workflows must pass. The previous HUD-BE-04.44 run #179 predates the new assurance_context column and is not evidence for this amended schema. No persistent database or runtime grants are changed by this work.
+Candidate-head commit `18ae7393c5fa56059e9d6776794742827b517371` passed both required workflows:
+
+- Backend Attendance Tests run **#189** (`50107180921`): success. This includes Alembic offline SQL rendering, restricted-role migration upgrade, ORM metadata drift check, dedicated least-privilege repository test role, complete unit/PostgreSQL integration discovery, and empty-only downgrade/re-upgrade on disposable PostgreSQL.
+- Identity Contract and Foundation Tests run **#237** (`50107180806`): success. This includes contract invariants, OpenAPI 3.1 validation, module compilation, identity foundation tests, and tenant-context executable contract checks.
+
+The older HUD-BE-04.44 run #179 is superseded for this amended schema by candidate-head run #189. No persistent database, production migration, or runtime grants were changed.
 
 ## 10. Final recommendation
 
@@ -275,4 +280,4 @@ Adopt the four purpose-specific repositories composed by one IdentityPersistence
 
 This is the smallest design that preserves dependency inversion, atomic multi-repository operations, same-connection tenant-context binding, and clear security ownership.
 
-**Review status: DESIGN COMPLETE AND IMPLEMENTATION COMMITTED. Final candidate-head CI verification is the remaining closure gate. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows.**
+**Review status: HUD-BE-04.45 COMPLETE ON THE ISOLATED CANDIDATE BRANCH.** Design conflicts are resolved, repository interfaces and SQLAlchemy adapters are committed, all four repositories share one UnitOfWork Session/transaction, and both candidate-head CI workflows passed. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows, nor does it authorize merging or applying the identity migration to a persistent database.

@@ -75,7 +75,7 @@ Rejected because creation time is not the same thing as last accepted activity.
 
 ## 5. Verification gates
 
-The decision is implemented only when all of the following pass on disposable PostgreSQL:
+The decision is verified on disposable PostgreSQL. The following gates passed on candidate-head commit `18ae7393c5fa56059e9d6776794742827b517371` (Backend Attendance run #189 and Identity Contract run #237):
 
 - ORM metadata contains the required bounded assurance field and named CHECK.
 - Alembic SQL renders the column and constraint in the identity_sessions table creation.
@@ -85,4 +85,4 @@ The decision is implemented only when all of the following pass on disposable Po
 - New Session with last_seen_at NULL maps to a domain record with last_seen_at is None.
 - Full repository tests and metadata drift checks pass.
 
-**Decision status:** accepted and implemented on the isolated candidate; CI verification is required before HUD-BE-04.45 can close. No persistent database has been modified.
+**Decision status:** ACCEPTED, IMPLEMENTED, AND VERIFIED on the isolated candidate branch. The assurance-context column, constraints, repository round-trip, and nullable last_seen_at behavior passed candidate-head CI. No persistent database has been modified.
