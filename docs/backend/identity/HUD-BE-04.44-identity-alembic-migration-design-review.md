@@ -1,0 +1,468 @@
+# HUD-BE-04.44 — Identity Alembic Migration Design & Review
+
+| Field | Value |
+|---|---|
+| Project | Hudoorak — SmartAttendance |
+| Workstream | HUD-BE-04 / RG-04 — Identity persistence |
+| Status | DESIGN DRAFT — REVIEW REQUIRED — NOT EXECUTED |
+| Accepted logical contract | HUD-BE-04.42 v1.0 |
+| ORM foundation | HUD-BE-04.43 |
+| Target branch | feature/hudoorak-membership-resolver-fastapi-boundary |
+| Proposed revision | 20261217_idn01 |
+| Proposed down_revision | 20261214_perm01 |
+| Database target | PostgreSQL (CI currently uses PostgreSQL 18.7) |
+| Database mutation | None |
+
+## 1. Purpose and boundary
+
+This document designs the one Alembic revision that will introduce the four accepted identity tables. It reviews DDL order, generated SQL shape, extension prerequisites, verification, and rollback.
+
+This is a design artifact only. No Alembic revision file is created, no migration is run, no extension is installed, and no database privileges or data are changed.
+
+The design implements the ORM already registered by HUD-BE-04.43 and preserves HUD-BE-04.42. It does not activate identity API routes or grant application access to these tables.
+
+## 2. Existing Alembic chain
+
+The current branch contains one linear migration chain:
+
+```text
+195917a1974c
+  -> e24deb8c7079
+  -> 20261211_gate01
+  -> 20261212_dev01
+  -> 20261212_man01
+  -> 20261212_cor01
+  -> 20261212_ret01
+  -> 20261214_scope01
+  -> 20261214_perm01   [current Alembic head]
+```
+
+The proposed identity revision is a single child of `20261214_perm01`:
+
+```text
+20261214_perm01
+  -> 20261217_idn01   [proposed; not created]
+```
+
+The existing `20261211_gate01` migration adds `uq_branches_org_id_id` on `branches(organization_id, id)`. That is the referenced candidate key required by the Membership composite Branch foreign key. The existing reconciliation record confirms the later scope and permission revisions are part of this same chain.
+
+The migration must fail rather than attempt to repair or silently create a replacement key if the required Branch candidate key is absent from the target database.
+
+## 3. Proposed revision metadata and execution policy
+
+Proposed file:
+
+`migrations/versions/20261217_add_global_identity_tables.py`
+
+Proposed identifiers:
+
+```python
+revision = "20261217_idn01"
+down_revision = "20261214_perm01"
+```
+
+The revision is PostgreSQL-only. Its `upgrade()` must check the active dialect first and raise a clear error for SQLite before issuing any DDL. The existing local SQLite prototype remains at its current supported revision and is not advanced through PostgreSQL-only migrations.
+
+The revision is one atomic unit because the tables and their foreign keys are mutually dependent. The order is:
+
+1. Validate PostgreSQL, migration head assumptions, existing objects, Branch candidate key, extension availability, and migration-role capability.
+2. Ensure `btree_gist` is installed in `public` in the current target database.
+3. Create `users`.
+4. Create `memberships`, including its foreign keys, checks, unique key, and GiST Exclusion Constraint.
+5. Create `identity_sessions`, after the Membership composite FK target exists.
+6. Create `user_contacts`.
+7. Create the ordinary and partial indexes.
+8. Verify the expected tables, constraints, indexes, and extension catalog state before the revision completes.
+
+No table contains a foreign key back to a later-created identity table, so this order avoids deferred circular table creation.
+
+## 4. btree_gist prerequisite
+
+### Decision
+
+Install `btree_gist` inside this PostgreSQL migration, before creating `memberships`, using:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+```
+
+The migration environment in `migrations/env.py` runs PostgreSQL DDL after `SET LOCAL ROLE hudoorak_owner`. The existing design expects `hudoorak_migrator` to connect and assume the dedicated owner role for the migration transaction. PostgreSQL 18 classifies `btree_gist` as a trusted extension; a non-superuser with `CREATE` privilege on the current database can install it. The effective role must therefore have that database privilege. The migration must test this capability and stop with a clear error if it is absent; it must not grant itself privileges or ask for a superuser password.
+
+The prior migration-test baseline reported that `btree_gist` server files were available (version 1.8) but the extension was not installed in that database. This is a database-local extension registration, not a server-wide installation. The migration must still inspect the actual target database at execution time.
+
+### Required preflight
+
+Before issuing the extension command, the revision should verify:
+
+- `pg_available_extensions` contains `btree_gist`; otherwise the PostgreSQL server installation is missing the extension files and the migration must stop.
+- The effective migration role has `CREATE` privilege on the current database.
+- If `btree_gist` is already installed, its extension schema is `public`. If installed in a different schema, stop and require an explicit DBA decision; do not silently relocate a shared extension.
+- `public` is visible to the migration connection for default GiST operator-class resolution.
+- After installation or detection, `pg_extension` confirms the extension exists in the expected schema.
+
+Do not pin or automatically upgrade an extension version in this revision. Use the server's available default version and record the installed version in verification output.
+
+### Ownership and downgrade
+
+If this revision installs the trusted extension, the effective migration role becomes its extension owner under PostgreSQL's extension ownership rules. The downgrade must not drop `btree_gist`: it may have existed before this revision or be used by another database object. Leaving this small prerequisite installed is safer than an unsafe ownership guess.
+
+## 5. Membership Exclusion Constraint review
+
+The ORM definition expresses:
+
+```sql
+EXCLUDE USING gist (
+    user_id WITH =,
+    organization_id WITH =,
+    int8range(branch_id::bigint, branch_id::bigint + 1, '[)') WITH &&
+)
+WHERE (status IN ('active', 'suspended'))
+```
+
+The revision must create this as a table constraint on `memberships`. It must not create a second, separately named GiST index for the same purpose: PostgreSQL creates the backing GiST index for an Exclusion Constraint.
+
+The expression implements the approved scope semantics:
+
+- `branch_id IS NULL` gives an unbounded int8 range, representing Organization-wide scope.
+- Branch N maps to `[N, N+1)`.
+- Adjacent branch ranges do not overlap.
+- The unbounded Organization range overlaps every branch range in the same User/Organization pair.
+- `active` and `suspended` rows participate; `ended` rows are retained but excluded.
+
+The `bigint` cast prevents the `branch_id + 1` boundary calculation from overflowing the INTEGER range. Equality on UUID and INTEGER uses the GiST operator classes supplied by `btree_gist`; overlap uses the PostgreSQL range operator `&&`.
+
+The model uses `.ddl_if(dialect="postgresql")` to omit this PostgreSQL-only constraint from SQLite DDL. This is correct for the existing test split, but SQLite results must never be presented as proof of this guarantee.
+
+## 6. Proposed SQL shape
+
+The following is the reviewed DDL shape. Alembic will emit equivalent PostgreSQL SQL using `op.create_table`, named constraints, and `op.create_index`. It is not an executable migration file.
+
+### 6.1 Users
+
+```sql
+CREATE TABLE users (
+    id UUID NOT NULL,
+    status VARCHAR(20) DEFAULT 'pending' NOT NULL,
+    password_hash TEXT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    activated_at TIMESTAMP WITH TIME ZONE NULL,
+    closed_at TIMESTAMP WITH TIME ZONE NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_users_status
+        CHECK (status IN ('pending', 'active', 'suspended', 'closed')),
+    CONSTRAINT ck_users_active_requires_activation
+        CHECK (status != 'active' OR activated_at IS NOT NULL),
+    CONSTRAINT ck_users_closed_timestamp
+        CHECK (
+            (status = 'closed' AND closed_at IS NOT NULL)
+            OR (status != 'closed' AND closed_at IS NULL)
+        )
+);
+```
+
+UUIDv4 is generated by the application through the SQLAlchemy `default=uuid4`; the database column intentionally has no UUID server default. Direct SQL writers must supply an ID.
+
+### 6.2 Memberships
+
+```sql
+CREATE TABLE memberships (
+    id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    organization_id INTEGER NOT NULL,
+    branch_id INTEGER NULL,
+    status VARCHAR(20) DEFAULT 'active' NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    started_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    ended_at TIMESTAMP WITH TIME ZONE NULL,
+    suspended_at TIMESTAMP WITH TIME ZONE NULL,
+    ended_reason VARCHAR(500) NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_memberships_user_id_id UNIQUE (user_id, id),
+    CONSTRAINT fk_memberships_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_memberships_organization
+        FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_memberships_branch_same_organization
+        FOREIGN KEY (organization_id, branch_id)
+        REFERENCES branches(organization_id, id) ON DELETE RESTRICT,
+    CONSTRAINT ck_memberships_status
+        CHECK (status IN ('active', 'suspended', 'ended')),
+    CONSTRAINT ck_memberships_ended_timestamp
+        CHECK (
+            (status = 'ended' AND ended_at IS NOT NULL)
+            OR (status != 'ended' AND ended_at IS NULL)
+        ),
+    CONSTRAINT ck_memberships_suspended_timestamp
+        CHECK (
+            (status = 'suspended' AND suspended_at IS NOT NULL)
+            OR (status != 'suspended' AND suspended_at IS NULL)
+        ),
+    CONSTRAINT excl_memberships_user_org_scope
+        EXCLUDE USING gist (
+            user_id WITH =,
+            organization_id WITH =,
+            int8range(branch_id::bigint, branch_id::bigint + 1, '[)') WITH &&
+        )
+        WHERE (status IN ('active', 'suspended'))
+);
+```
+
+The single-column Organization FK remains necessary because the composite Branch FK uses default MATCH SIMPLE semantics and is not checked when `branch_id` is NULL.
+
+The unique `(user_id, id)` key is intentionally retained even though `id` alone is a primary key: it is the exact referenced key for the Session composite FK.
+
+### 6.3 Identity sessions
+
+```sql
+CREATE TABLE identity_sessions (
+    id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    credential_hash BYTEA NOT NULL,
+    active_membership_id UUID NULL,
+    context_version BIGINT DEFAULT 1 NOT NULL,
+    status VARCHAR(20) DEFAULT 'active' NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    last_seen_at TIMESTAMP WITH TIME ZONE NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    revoked_at TIMESTAMP WITH TIME ZONE NULL,
+    device_summary VARCHAR(255) NULL,
+    rotated_at TIMESTAMP WITH TIME ZONE NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_identity_sessions_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_identity_sessions_selected_membership_same_user
+        FOREIGN KEY (user_id, active_membership_id)
+        REFERENCES memberships(user_id, id) ON DELETE RESTRICT,
+    CONSTRAINT uq_identity_sessions_credential_hash UNIQUE (credential_hash),
+    CONSTRAINT ck_identity_sessions_context_version_positive
+        CHECK (context_version >= 1),
+    CONSTRAINT ck_identity_sessions_credential_hash_sha256_length
+        CHECK (length(credential_hash) = 32),
+    CONSTRAINT ck_identity_sessions_expiry_after_creation
+        CHECK (expires_at > created_at),
+    CONSTRAINT ck_identity_sessions_revocation_state
+        CHECK (
+            (status = 'active' AND revoked_at IS NULL)
+            OR (status = 'revoked' AND revoked_at IS NOT NULL)
+        ),
+    CONSTRAINT ck_identity_sessions_status
+        CHECK (status IN ('active', 'revoked'))
+);
+```
+
+The nullable `active_membership_id` is intentional. With default MATCH SIMPLE behavior, a NULL selected Membership bypasses the composite FK while the separate User FK still proves session ownership. When populated, the composite FK proves that the selected Membership belongs to the same User.
+
+SHA-256 digest storage is BYTEA; the length check enforces 32 bytes. The raw session secret is never a column.
+
+### 6.4 User contacts
+
+```sql
+CREATE TABLE user_contacts (
+    id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    channel VARCHAR(10) NOT NULL,
+    value_raw VARCHAR(320) NOT NULL,
+    value_normalized VARCHAR(320) NOT NULL,
+    verified_at TIMESTAMP WITH TIME ZONE NULL,
+    is_primary BOOLEAN DEFAULT false NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    retired_at TIMESTAMP WITH TIME ZONE NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_user_contacts_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT ck_user_contacts_channel
+        CHECK (channel IN ('email', 'phone')),
+    CONSTRAINT ck_user_contacts_primary_must_be_verified_current
+        CHECK (
+            is_primary = false
+            OR (verified_at IS NOT NULL AND retired_at IS NULL)
+        )
+);
+```
+
+Then create these indexes, after the table exists:
+
+```sql
+CREATE UNIQUE INDEX uq_user_contacts_verified_email
+    ON user_contacts(value_normalized)
+    WHERE channel = 'email'
+      AND verified_at IS NOT NULL
+      AND retired_at IS NULL;
+
+CREATE UNIQUE INDEX uq_user_contacts_verified_phone
+    ON user_contacts(value_normalized)
+    WHERE channel = 'phone'
+      AND verified_at IS NOT NULL
+      AND retired_at IS NULL;
+
+CREATE UNIQUE INDEX uq_user_contacts_primary_per_channel
+    ON user_contacts(user_id, channel)
+    WHERE is_primary = true
+      AND verified_at IS NOT NULL
+      AND retired_at IS NULL;
+
+CREATE INDEX ix_user_contacts_user_channel
+    ON user_contacts(user_id, channel);
+```
+
+### 6.5 Non-unique query indexes
+
+Create after the corresponding tables:
+
+```sql
+CREATE INDEX ix_memberships_user_status
+    ON memberships(user_id, status);
+
+CREATE INDEX ix_memberships_org_branch_status
+    ON memberships(organization_id, branch_id, status);
+
+CREATE INDEX ix_identity_sessions_user_status_expiry
+    ON identity_sessions(user_id, status, expires_at);
+```
+
+No extra `(user_id, active_membership_id)` Session index is included at this stage. It was not mandated by the accepted contract and should be added only if query plans or FK-maintenance measurements justify it.
+
+## 7. Constraint and relationship verification
+
+The migration review and subsequent PostgreSQL tests must verify:
+
+| Area | Required proof |
+|---|---|
+| Existing Branch target key | `uq_branches_org_id_id` exists on `branches(organization_id, id)` |
+| Membership → User | Invalid User reference is rejected |
+| Membership → Organization | Invalid Organization reference is rejected |
+| Membership → Branch | Cross-Organization Branch reference is rejected |
+| Session → User | Invalid User reference is rejected |
+| Session → selected Membership | A Session cannot select another User's Membership |
+| Membership Exclusion | Same-user/same-organization overlapping scopes are rejected |
+| Contact claim | Only one User can hold a verified, non-retired normalized value per channel |
+| Primary contact | Only one verified, current primary exists per User/channel |
+| Session credential | Digest is exactly 32 bytes |
+| Session context | Zero or negative context_version is rejected |
+| Session timestamps | expires_at must be after created_at; revocation fields must agree with status |
+
+### Required GiST behavioral matrix
+
+Run against PostgreSQL, not SQLite:
+
+1. Same User + same Organization + same Branch + active/suspended: reject overlap.
+2. Same User + same Organization + Organization-wide + any Branch scope: reject overlap in either insertion order.
+3. Same User + same Organization + two different Branch scopes: allow.
+4. Different Users in the same Organization/Branch: allow.
+5. Same User in different Organizations: allow.
+6. Ended scope plus new overlapping active scope: allow.
+7. Suspended scope still blocks an overlapping active scope.
+8. Reactivating an ended Membership whose scope has been claimed: reject.
+9. Concurrent overlapping inserts in independent transactions: at most one transaction may commit.
+10. Rollback after a failed or successful test insert leaves no fixture rows.
+
+The concurrent test must use separate PostgreSQL connections and assert the exclusion violation (SQLSTATE 23P01) for the losing transaction. Sequential SQLite tests cannot substitute for this test.
+
+## 8. Migration preflight and verification implementation
+
+Before `upgrade()` creates any table, it must fail closed when:
+
+- the connection is not PostgreSQL;
+- the current Alembic revision is not the expected parent;
+- any of the four identity tables already exists (do not adopt a partial or pre-created schema);
+- `uq_branches_org_id_id` is absent or differs from the expected target columns;
+- `btree_gist` is unavailable on the server;
+- the effective owner role lacks database CREATE privilege when the extension needs installation;
+- the installed extension is found in an unexpected schema;
+- the expected extension operator classes cannot support the UUID and integer equality elements in the exclusion constraint.
+
+After DDL, verify through PostgreSQL catalogs:
+
+- all four tables exist in `public`;
+- all named CHECK and FOREIGN KEY constraints exist;
+- `excl_memberships_user_org_scope` exists as `pg_constraint.contype = 'x'`;
+- its backing GiST index exists;
+- all partial and ordinary indexes have their intended columns and predicates;
+- `btree_gist` exists in `public`;
+- `alembic_version` advances to `20261217_idn01`.
+
+Do not rely on `alembic check` alone to prove the extension or Exclusion Constraint. Those require explicit catalog assertions and behavioral PostgreSQL tests. `alembic check` remains useful for supported ORM/table/index drift after all four tables have been migrated.
+
+## 9. Privilege, RLS, and runtime boundary
+
+This identity-table migration must not:
+
+- grant SELECT/INSERT/UPDATE/DELETE on the new tables to `hudoorak_app`;
+- grant schema usage or database privileges;
+- modify roles or membership grants;
+- enable or alter RLS;
+- create security-definer functions;
+- mount persistent identity adapters in FastAPI;
+- activate protected routes.
+
+The existing migration environment's owner-role execution is used for DDL only. A separate least-privilege review must define which identity operations each runtime role can perform, and how User/Session/Membership scope is protected. Until then, the new tables remain inaccessible to the runtime role according to existing grants.
+
+## 10. Rollback plan
+
+### Upgrade failure
+
+The revision runs inside Alembic's PostgreSQL transaction. PostgreSQL table, constraint, index, and extension DDL should roll back with the failed transaction. The migration must not commit internally or perform out-of-transaction side effects.
+
+### Downgrade before data is accepted
+
+The downgrade order is the reverse dependency order:
+
+1. Drop User Contact indexes, then `user_contacts`.
+2. Drop the Session query index, then `identity_sessions`.
+3. Drop Membership query indexes, then `memberships` (which removes its FK, checks, unique key, Exclusion Constraint, and backing GiST index).
+4. Drop `users`.
+
+The downgrade should first check that all four identity tables are empty. If any identity row exists, stop rather than silently destroy account, contact, membership, or session data. A controlled export/restore or a forward-fix migration is then required.
+
+### Extension handling
+
+Never drop `btree_gist` in this downgrade. It could predate this revision or be referenced by other objects. The rollback removes only the four identity tables and their dependent indexes/constraints.
+
+### Operational safeguards
+
+Before applying the migration to any persistent environment:
+
+- take and verify a PostgreSQL backup or snapshot;
+- record the current Alembic revision and extension catalog state;
+- test upgrade, behavioral tests, empty-schema downgrade, and re-upgrade on a disposable clone;
+- ensure only one migration runner is active;
+- keep runtime identity routes disabled until data permissions and persistent adapters are separately reviewed.
+
+Once real identity data has been accepted, restore/forward-fix is the default recovery path; destructive downgrade is not.
+
+## 11. Known limitations and implementation gates
+
+1. **Cross-table activation invariant:** the requirement that an active User has at least one verified, non-retired Contact cannot be enforced with a normal row CHECK. It remains a transactionally safe application-service invariant.
+2. **Contact normalization:** database indexes enforce uniqueness of `value_normalized`, not correctness of normalization. Email IDNA/case policy and E.164 phone normalization remain service responsibilities.
+3. **Timestamp mixin:** `TimestampMixin.updated_at` uses SQLAlchemy `onupdate=func.now()`, with a server default for inserts. It is not a database trigger. Direct SQL updates that bypass ORM-generated UPDATE values will not automatically refresh `updated_at`. Identity write paths must remain inside the approved SQLAlchemy persistence boundary unless a separately reviewed trigger design is adopted.
+4. **SQLite:** it can test the portable UUID/FK/CHECK/partial-index behavior, but does not enforce the Membership GiST Exclusion Constraint.
+5. **Extension owner:** production must confirm the effective migration owner has the required CREATE privilege on the target database. Do not assume the disposable CI role setup automatically describes production.
+6. **Authorization:** Membership persistence does not implement RBAC, permission grants, full tenant isolation, or trusted provenance for arbitrary custom PostgreSQL GUC values.
+7. **No runtime activation:** these tables alone do not provide persistent authentication or an authorization boundary.
+
+## 12. Approval gate
+
+The design is ready for review when the following are accepted:
+
+- [ ] Single revision after `20261214_perm01`.
+- [ ] PostgreSQL-only migration.
+- [ ] Install/detect `btree_gist` in `public` under the effective `hudoorak_owner` role, with fail-closed privilege and schema preflight.
+- [ ] One atomic revision creating all four identity tables in dependency order.
+- [ ] The Exclusion Constraint is included in Membership creation exactly as reviewed.
+- [ ] All explicit contact and query indexes are created after their tables.
+- [ ] No grants, RLS, role changes, or runtime activation are included.
+- [ ] Empty-only destructive downgrade; extension retained.
+- [ ] PostgreSQL 18.7 upgrade, catalog, foreign-key, overlap, concurrency, and rollback tests are required before execution.
+- [ ] ORM timestamp limitation and cross-table application invariants are understood.
+
+**Current status: DESIGN DRAFT ONLY. No Alembic revision has been created or executed. Approval of this document is required before creating the migration script.**
+
+## 13. References
+
+- PostgreSQL 18 — btree_gist, supported types, trusted extension status: https://www.postgresql.org/docs/18/btree-gist.html
+- PostgreSQL 18 — CREATE EXTENSION behavior, schema selection, and trusted-extension privileges: https://www.postgresql.org/docs/18/sql-createextension.html
+- SQLAlchemy 2.0 — PostgreSQL ExcludeConstraint: https://docs.sqlalchemy.org/en/20/dialects/postgresql.html
+- SQLAlchemy 2.0 — conditional DDL for constraints/indexes: https://docs.sqlalchemy.org/en/20/core/constraints.html
