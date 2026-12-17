@@ -18,7 +18,7 @@ File: backend/modules/identity/infrastructure/sqlalchemy_uow.py
 
 - Factory creates a fresh SQLAlchemy Session per unit of work.
 - __enter__ starts one Session transaction and checks out/pins its Connection.
-- bind_tenant_context revalidates the authenticated User, Session, selected Membership, active status, context version and explicit scope shape.
+- bind_tenant_context revalidates the authenticated User, Session, selected Membership, active status, positive integer context version (minimum 1) and explicit scope shape.
 - It writes seven PostgreSQL settings using parameterized set_config(name, value, true) calls on the pinned Connection:
   - app.user_id
   - app.session_id
@@ -46,16 +46,17 @@ Repositories for this transaction must use the UnitOfWork's Session. Creating an
 
 File: tests/integration/test_identity_sqlalchemy_uow_postgres.py
 
-Nine integration cases cover:
+Ten integration cases cover:
 1. Active selected Membership validation and proving that Session queries and the UoW Connection use the same PostgreSQL backend.
 2. PLATFORM, ORGANIZATION and BRANCH scope mapping.
-3. Invalid selected-Membership mismatch and inactive Membership rejection before GUC writes.
+3. Invalid selected-Membership mismatch, inactive Membership and zero context-version rejection before GUC writes.
 4. No context replacement within a transaction.
 5. Transaction commit clears context on the physical connection returned to the pool.
 6. Exception rollback clears context on the physical connection returned to the pool.
 7. Explicit rollback closes the transaction.
 8. Concurrent UoWs on a two-connection pool keep different User/Organization/Branch context.
 9. Reusing a pooled backend for a new UoW begins with clean context.
+10. A zero context version is rejected before any PostgreSQL GUC is written.
 
 All tests use a direct non-privileged hudoorak_app LOGIN and only SELECT / transaction-local set_config calls. No tables, rows, grants, policies or migrations are changed.
 

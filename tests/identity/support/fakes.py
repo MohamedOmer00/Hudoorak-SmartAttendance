@@ -40,6 +40,7 @@ from backend.modules.identity.domain.value_objects import (
     RegistrationDecision,
     RegistrationSubmission,
     ResourceScope,
+    SessionCredential,
     SessionDescriptor,
     SessionPrincipal,
     SessionSummary,
@@ -347,6 +348,10 @@ class FakeSessionStore:
             return None
         return record["descriptor"]  # type: ignore[return-value]
 
+    def authenticate(self, credential: SessionCredential) -> SessionDescriptor | None:
+        """Test-only lookup; production credentials require a verifier-backed adapter."""
+        return self.get_current(credential.value)
+
     def compare_and_set_membership_context(
         self,
         user_id: str,
@@ -620,6 +625,10 @@ class FakeUnitOfWork:
         if subject.membership.status != "active":
             raise Forbidden("Only an active selected Membership can bind tenant context.")
         self._tenant_subject = subject
+
+    @property
+    def bound_subject(self) -> AuthorizationSubject | None:
+        return self._tenant_subject
 
     @property
     def tenant_context(self) -> AuthorizationSubject | None:

@@ -134,8 +134,8 @@ class SqlAlchemyIdentityUnitOfWork(UnitOfWorkPort):
             raise ValidationFailed("Only an active Membership may establish tenant context.")
         if isinstance(context_version, bool) or not isinstance(context_version, int):
             raise ValidationFailed("Session context version must be an integer.")
-        if context_version < 0:
-            raise ValidationFailed("Session context version cannot be negative.")
+        if context_version < 1:
+            raise ValidationFailed("Session context version must be a positive integer.")
 
         if scope_kind is ScopeKind.PLATFORM:
             if organization_id is not None or branch_id is not None:

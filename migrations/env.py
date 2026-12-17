@@ -107,6 +107,11 @@ def run_migrations_online():
         )
 
         with context.begin_transaction():
+            if connection.dialect.name == "postgresql":
+                # The connection user is a restricted migrator. DDL runs as the
+                # dedicated NOLOGIN owner role only for this transaction; SET LOCAL
+                # automatically resets when the Alembic transaction ends.
+                connection.exec_driver_sql("SET LOCAL ROLE hudoorak_owner")
             context.run_migrations()
 
 

@@ -24,6 +24,8 @@ from backend.modules.identity.domain.value_objects import (
     RegistrationSubmission,
     ResourceScope,
     ScopeKind,
+    SessionCredential,
+    SessionDescriptor,
     SessionPrincipal,
     UserPrincipal,
 )
@@ -39,6 +41,7 @@ from backend.modules.identity.ports.contracts import (
     PasswordHasherPort,
     RateLimitPolicyPort,
     RegistrationReviewPort,
+    SessionAuthenticatorPort,
     SessionStorePort,
     UnitOfWorkPort,
 )
@@ -70,7 +73,7 @@ def authorization_subject(
 ) -> AuthorizationSubject:
     user = UserPrincipal(ref(user_id), "test-assurance")
     session = SessionPrincipal(
-        ref("session-001"), ref(user_id), ref(membership_id), context_version=0
+        ref("session-001"), ref(user_id), ref(membership_id)
     )
     membership = ActiveMembershipContext(
         ref(membership_id),
@@ -82,6 +85,14 @@ def authorization_subject(
 
 
 class OpaqueReferenceTests(unittest.TestCase):
+    def test_session_credential_is_hidden_from_repr(self) -> None:
+        credential = SessionCredential("high-entropy-test-secret")
+        self.assertNotIn("high-entropy-test-secret", repr(credential))
+
+    def test_empty_session_credential_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            SessionCredential("")
+
     def test_identifier_remains_opaque_and_does_not_assume_uuid_or_integer(self) -> None:
         self.assertEqual(ref("STU-00017").value, "STU-00017")
         self.assertEqual(ref("user_external/ref:7").value, "user_external/ref:7")
@@ -249,11 +260,32 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             AuthorizationSubject(user, session, membership)
 
-    def test_session_principal_rejects_negative_context_version(self) -> None:
+    def test_session_principal_defaults_to_context_version_one(self) -> None:
+        session = SessionPrincipal(
+            ref("session-001"), ref("user-001"), ref("membership-001")
+        )
+        self.assertEqual(session.context_version, 1)
+
+    def test_session_principal_rejects_zero_or_negative_context_version(self) -> None:
+        for version in (0, -1):
+            with self.subTest(version=version):
+                with self.assertRaises(ValueError):
+                    SessionPrincipal(
+                        ref("session-001"), ref("user-001"), ref("membership-001"),
+                        context_version=version
+                    )
+
+    def test_session_descriptor_defaults_to_context_version_one(self) -> None:
+        descriptor = SessionDescriptor(
+            ref("session-001"), ref("user-001"), "test-assurance"
+        )
+        self.assertEqual(descriptor.context_version, 1)
+
+    def test_session_descriptor_rejects_zero_context_version(self) -> None:
         with self.assertRaises(ValueError):
-            SessionPrincipal(
-                ref("session-001"), ref("user-001"), ref("membership-001"),
-                context_version=-1
+            SessionDescriptor(
+                ref("session-001"), ref("user-001"), "test-assurance",
+                context_version=0
             )
 
     def test_delegation_fails_closed_when_delegation_policy_is_not_configured(self) -> None:
@@ -350,26 +382,26 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
         fake = FakeSessionStore()
         session = fake.create("user-001", "test")
         selected = fake.compare_and_set_membership_context(
-            "user-001", session.session_id.value, "membership-001", 0
+            "user-001", session.session_id.value, "membership-001", 1
         )
         self.assertEqual(selected.active_membership_id, ref("membership-001"))
-        self.assertEqual(selected.context_version, 1)
+        self.assertEqual(selected.context_version, 2)
         with self.assertRaises(Conflict):
             fake.compare_and_set_membership_context(
-                "user-001", session.session_id.value, "membership-002", 0
+                "user-001", session.session_id.value, "membership-002", 1
             )
         unchanged = fake.get_current(session.session_id.value)
         self.assertEqual(unchanged.active_membership_id, ref("membership-001"))
-        self.assertEqual(unchanged.context_version, 1)
+        self.assertEqual(unchanged.context_version, 2)
 
     def test_session_membership_context_update_is_owner_scoped(self) -> None:
         fake = FakeSessionStore()
         session = fake.create("user-001", "test")
         with self.assertRaises(NotFoundOrOutOfScope):
             fake.compare_and_set_membership_context(
-                "user-002", session.session_id.value, "membership-002", 0
+                "user-002", session.session_id.value, "membership-002", 1
             )
-        self.assertEqual(fake.get_current(session.session_id.value).context_version, 0)
+        self.assertEqual(fake.get_current(session.session_id.value).context_version, 1)
 
     def test_session_revoke_all_can_preserve_explicit_current_session(self) -> None:
         fake = FakeSessionStore()
@@ -528,7 +560,7 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
 
 
 class PortShapeTests(unittest.TestCase):
-    def test_test_fakes_structurally_implement_all_thirteen_ports(self) -> None:
+    def test_test_fakes_structurally_implement_all_fourteen_ports(self) -> None:
         fixtures = [
             (FakeIdentityContext(), IdentityContextPort),
             (FakeMembershipContext(), MembershipContextPort),
@@ -537,6 +569,7 @@ class PortShapeTests(unittest.TestCase):
             (FakeContactVerification(), ContactVerificationPort),
             (FakeMfaVerifier(), MfaVerifierPort),
             (FakeSessionStore(), SessionStorePort),
+            (FakeSessionStore(), SessionAuthenticatorPort),
             (FakeInvitationTokens(), InvitationTokenPort),
             (FakeRegistrationReview(), RegistrationReviewPort),
             (FakeAuditWriter(), AuditWriterPort),

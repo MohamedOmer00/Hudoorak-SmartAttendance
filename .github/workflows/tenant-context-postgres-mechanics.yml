@@ -5,28 +5,36 @@ on:
     branches:
       - feature/hudoorak-tenant-context-integration-tests
       - feature/hudoorak-identity-sqlalchemy-uow
+      - feature/hudoorak-membership-resolver-fastapi-boundary
     paths:
       - "tests/integration/**"
       - "tests/identity/**"
       - "backend/modules/identity/domain/**"
       - "backend/modules/identity/ports/**"
       - "backend/modules/identity/infrastructure/**"
+      - "backend/modules/identity/application/**"
+      - "backend/modules/identity/api/**"
       - ".github/workflows/tenant-context-postgres-mechanics.yml"
       - "docs/backend/identity/HUD-BE-04.38-*.md"
       - "docs/backend/identity/HUD-BE-04.39-*.md"
+      - "docs/backend/identity/HUD-BE-04.40-*.md"
   pull_request:
     branches:
       - feature/hudoorak-tenant-context-contract-review
       - feature/hudoorak-tenant-context-integration-tests
+      - feature/hudoorak-identity-sqlalchemy-uow
     paths:
       - "tests/integration/**"
       - "tests/identity/**"
       - "backend/modules/identity/domain/**"
       - "backend/modules/identity/ports/**"
       - "backend/modules/identity/infrastructure/**"
+      - "backend/modules/identity/application/**"
+      - "backend/modules/identity/api/**"
       - ".github/workflows/tenant-context-postgres-mechanics.yml"
       - "docs/backend/identity/HUD-BE-04.38-*.md"
       - "docs/backend/identity/HUD-BE-04.39-*.md"
+      - "docs/backend/identity/HUD-BE-04.40-*.md"
 
 permissions:
   contents: read

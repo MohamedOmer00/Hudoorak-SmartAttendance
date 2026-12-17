@@ -1,0 +1,51 @@
+name: Identity Request Context API Tests
+
+on:
+  push:
+    branches:
+      - feature/hudoorak-membership-resolver-fastapi-boundary
+    paths:
+      - "backend/modules/identity/**"
+      - "tests/identity/**"
+      - "tests/api/**"
+      - ".github/workflows/identity-request-context-api.yml"
+  pull_request:
+    branches:
+      - feature/hudoorak-identity-sqlalchemy-uow
+    paths:
+      - "backend/modules/identity/**"
+      - "tests/identity/**"
+      - "tests/api/**"
+      - ".github/workflows/identity-request-context-api.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: identity-request-context-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  request-context-api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install FastAPI test dependencies
+        run: >-
+          python -m pip install
+          "fastapi>=0.115,<1"
+          "httpx2>=2,<3"
+          "SQLAlchemy>=2.0,<3"
+      - name: Compile identity application and API adapters
+        run: python -m compileall -q backend/modules/identity tests/identity tests/api
+      - name: Run identity foundation and architecture tests
+        run: python -m unittest discover -s tests/identity -p "test_*.py" -t . -v
+      - name: Run FastAPI identity request-context tests
+        run: python -m unittest discover -s tests/api -p "test_*.py" -t . -v
+      - name: Validate tenant-context executable contract catalog
+        run: python -m unittest discover -s tests -p "test_tenant_context_contract_catalog.py" -v

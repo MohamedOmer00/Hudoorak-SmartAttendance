@@ -250,6 +250,27 @@ class SqlAlchemyIdentityUnitOfWorkPostgreSQLTests(unittest.TestCase):
             for key in CONTEXT_KEYS:
                 self.assertIn(self.read_setting(uow.connection, key), (None, ""))
 
+    def test_zero_context_version_is_rejected_before_guc_write(self) -> None:
+        valid = make_subject("zero-context-version")
+        malformed_session = object.__new__(SessionPrincipal)
+        object.__setattr__(malformed_session, "session_id", valid.session.session_id)
+        object.__setattr__(malformed_session, "user_id", valid.session.user_id)
+        object.__setattr__(
+            malformed_session, "active_membership_id",
+            valid.session.active_membership_id,
+        )
+        object.__setattr__(malformed_session, "context_version", 0)
+        malformed_subject = object.__new__(AuthorizationSubject)
+        object.__setattr__(malformed_subject, "user", valid.user)
+        object.__setattr__(malformed_subject, "session", malformed_session)
+        object.__setattr__(malformed_subject, "membership", valid.membership)
+
+        with self.uow_factory() as uow:
+            with self.assertRaises(ValidationFailed):
+                uow.bind_tenant_context(malformed_subject)
+            for key in CONTEXT_KEYS:
+                self.assertIn(self.read_setting(uow.connection, key), (None, ""))
+
     def test_tenant_context_cannot_be_replaced_during_one_transaction(self) -> None:
         first = make_subject("immutable-a")
         second = make_subject("immutable-b")

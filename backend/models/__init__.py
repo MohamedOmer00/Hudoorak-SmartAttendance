@@ -11,6 +11,15 @@ from .gate_attendance_manual_event import GateAttendanceManualEvent
 from .gate_attendance_correction import GateAttendanceCorrection
 from .retention_hold import RetentionHold
 
+# Register identity persistence models on the shared Base.metadata before Alembic
+# evaluates target_metadata. Importing here does not create or alter database tables.
+from backend.modules.identity.infrastructure.sqlalchemy_models import (  # noqa: E402
+    IdentitySession,
+    Membership,
+    User,
+    UserContact,
+)
+
 __all__ = [
     "Organization",
     "Branch",
@@ -25,4 +34,8 @@ __all__ = [
     "GateAttendanceManualEvent",
     "GateAttendanceCorrection",
     "RetentionHold",
+    "User",
+    "Membership",
+    "IdentitySession",
+    "UserContact",
 ]
