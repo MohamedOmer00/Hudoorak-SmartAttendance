@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 — Identity persistence |
-| Status | DESIGN DRAFT — REVIEW REQUIRED — NOT EXECUTED |
+| Status | CANDIDATE CREATED — OFFLINE SQL GENERATED — PERSISTENT EXECUTION NOT AUTHORIZED |
 | Accepted logical contract | HUD-BE-04.42 v1.0 |
 | ORM foundation | HUD-BE-04.43 |
 | Target branch | feature/hudoorak-membership-resolver-fastapi-boundary |
@@ -17,7 +17,7 @@
 
 This document designs the one Alembic revision that will introduce the four accepted identity tables. It reviews DDL order, generated SQL shape, extension prerequisites, verification, and rollback.
 
-This is a design artifact only. No Alembic revision file is created, no migration is run, no extension is installed, and no database privileges or data are changed. The existing Backend Attendance CI workflow runs `alembic upgrade head` against a disposable PostgreSQL service on this branch. Therefore, adding a versioned revision before approval would cause automated CI to execute it, even though it would not touch a persistent environment. The versioned migration file is intentionally deferred until this design is accepted.
+The design has been converted into a candidate Alembic revision and rendered SQL. The candidate is exercised only by the repository's disposable PostgreSQL 18.7 CI service; no developer, staging, or production database has been targeted. No persistent database privileges or data have been changed. The candidate remains on a separate review branch and must not be merged or applied to a persistent database until the SQL, tests, and rollback behavior are approved.
 
 The design implements the ORM already registered by HUD-BE-04.43 and preserves HUD-BE-04.42. It does not activate identity API routes or grant application access to these tables.
 
@@ -135,7 +135,7 @@ The model uses `.ddl_if(dialect="postgresql")` to omit this PostgreSQL-only cons
 
 ## 6. Proposed SQL shape
 
-The following is the reviewed SQL shape derived from the registered ORM metadata. It is not yet Alembic's offline-rendered output because no versioned revision has been added. After design approval, the candidate revision must be rendered with `alembic upgrade head --sql`, and that exact output must be reviewed before any persistent-database execution. Alembic will use `op.create_table`, named constraints, and `op.create_index`; this document is not an executable migration file.
+The following SQL was first specified from the registered ORM metadata and then rendered from the candidate revision by Alembic in CI. Full-history `alembic upgrade head --sql` was attempted but the earlier `20261214_perm01` revision performs live role queries through `op.get_bind().execute(...).scalar_one_or_none()`, which is not supported by Alembic's offline MockConnection. The workflow therefore rendered the candidate range with `alembic upgrade 20261214_perm01:head --sql`. That output contains the exact candidate DDL, not a hand-written approximation. The generated artifact is retained by the CI run and was downloaded for review.
 
 ### 6.1 Users
 
@@ -458,7 +458,7 @@ The design is ready for review when the following are accepted:
 - [ ] PostgreSQL 18.7 upgrade, catalog, foreign-key, overlap, concurrency, and rollback tests are required before execution.
 - [ ] ORM timestamp limitation and cross-table application invariants are understood.
 
-**Current status: DESIGN DRAFT ONLY. No Alembic revision has been created or executed. Approval of this document is required before creating the migration script.**
+**Current status: CANDIDATE SCRIPT CREATED AND RENDERED.** The exact SQL was generated and reviewed from Alembic's offline range render. The disposable PostgreSQL 18.7 run successfully applied the candidate and passed `alembic check`. One existing integration-test setup guard still expected the former Alembic head; that test constant has been updated to the new candidate revision and its follow-up CI run is in progress. No persistent database has been modified. Approval remains required before merge or persistent execution.
 
 ## 13. References
 
@@ -466,3 +466,71 @@ The design is ready for review when the following are accepted:
 - PostgreSQL 18 — CREATE EXTENSION behavior, schema selection, and trusted-extension privileges: https://www.postgresql.org/docs/18/sql-createextension.html
 - SQLAlchemy 2.0 — PostgreSQL ExcludeConstraint: https://docs.sqlalchemy.org/en/20/dialects/postgresql.html
 - SQLAlchemy 2.0 — conditional DDL for constraints/indexes: https://docs.sqlalchemy.org/en/20/core/constraints.html
+
+
+## 14. Candidate implementation and generated SQL review
+
+### Candidate revision
+
+- File: `migrations/versions/20261217_add_global_identity_tables.py`
+- Revision: `20261217_idn01`
+- Parent: `20261214_perm01`
+- Candidate branch: `feature/hudoorak-identity-migration-candidate`
+- Revision creation commit: `cfd9a6e14eb034912b02a73808304f0ac435bdba`
+- Follow-up correction to DO block terminators: `7dbf3182d091f2877407a6838748ea261929cdb2`
+
+### Offline render result
+
+The full command `alembic upgrade head --sql` was attempted first. It stops in the pre-existing `20261214_perm01` migration because that revision checks database roles using a live result set, which offline SQL mode cannot provide. The workflow then successfully ran:
+
+```powershell
+alembic upgrade 20261214_perm01:head --sql
+```
+
+This is the correct offline range for rendering only the new revision while preserving its parent revision boundary.
+
+Generated artifact:
+- Workflow: Backend Attendance Tests, run #170
+- Artifact: `hudoorak-identity-migration-sql`
+- Artifact ID: `17134924281`
+- Rendered SQL: 325 lines
+- SHA-256: `1a5aa1f00c11fbb2fcf800049ff47de08966bf7ac14096428fbd478508f8f3d6`
+
+### Rendered SQL review findings
+
+The generated SQL confirms this order:
+
+1. Transaction begins.
+2. Fail-closed preflight checks the Alembic parent, existing Organizations/Branches tables, identity-table absence, Branch composite candidate key, active schema, effective role privileges, and extension availability.
+3. `btree_gist` is installed/detected in `public`; UUID and INTEGER GiST default operator classes are verified.
+4. `users` is created.
+5. `memberships` is created with both Organization/Branch composite FKs, `(user_id, id)` unique key, lifecycle checks, and the GiST Exclusion Constraint.
+6. Membership query indexes are created.
+7. `identity_sessions` is created with the same-user composite selected-Membership FK, SHA-256 length check, positive context version, and lifecycle checks.
+8. Session query index is created.
+9. `user_contacts` and its three partial unique indexes plus lookup index are created.
+10. Catalog verification checks all four tables, required named constraints, the GiST exclusion backing index, and expected regular/partial indexes.
+11. Alembic version advances to `20261217_idn01`; the transaction commits.
+
+No identity-table grants, RLS policies, role changes, or FastAPI runtime activation are emitted.
+
+### Disposable PostgreSQL verification
+
+Workflow run #170 on commit `7dbf3182d091f2877407a6838748ea261929cdb2` reported:
+- SQL offline render: success.
+- SQL artifact upload: success.
+- `alembic upgrade head` against disposable PostgreSQL 18.7: success.
+- `alembic check` after migration: success.
+- Full test discovery: one setup error because `tests/test_tenant_isolation_postgres.py` pinned the old revision `20261214_perm01`. This was a test harness revision assertion, not a migration or tenant-isolation assertion.
+
+The pinned expected revision was updated to `20261217_idn01` in commit `2ed92adb934e6b3c1c06d395f14bb0a90237c74e`. Follow-up CI run #171 is the current validation of that correction.
+
+### Remaining gates
+
+- Confirm run #171 test discovery outcome.
+- Add/execute dedicated PostgreSQL behavior tests for overlapping membership scopes and independent-transaction concurrency.
+- Exercise the empty-only downgrade and re-upgrade on disposable PostgreSQL.
+- Review the downloaded SQL artifact before approving the candidate.
+- Keep persistent environments untouched until explicit approval.
+
+The candidate remains a review artifact. Successful execution on a disposable CI database is not authorization to run it on `hudoorak_dev`, staging, or production.
