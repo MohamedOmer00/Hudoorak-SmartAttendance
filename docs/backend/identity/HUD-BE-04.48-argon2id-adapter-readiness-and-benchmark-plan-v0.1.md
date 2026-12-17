@@ -5,17 +5,17 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Authentication |
 | Version | 0.1 |
-| Status | BENCHMARK HARNESS IMPLEMENTED — RUNTIME ADAPTER HELD |
-| Branch | feature/hudoorak-auth-policy-resolution |
+| Status | ARGON2ID INFRASTRUCTURE ADAPTER IMPLEMENTED — RUNTIME WIRING HELD |
+| Branch | feature/hudoorak-argon2id-password-hasher |
 | Date | 2026-12-17 |
 | Depends on | AUTH-OPEN-06 / Issue #33; pilot deployment resource profile |
 | Existing contract | PasswordHasherPort in backend/modules/identity/ports/contracts.py |
 
 ## 1. Purpose and current boundary
 
-This document starts the technical preparation for HUD-BE-04.48. It records the implementation design and evidence required so that code can be built without duplicating the existing identity contract or selecting unmeasured production parameters.
+This document records the design, executable benchmark utility, and first infrastructure adapter implementation for HUD-BE-04.48. It preserves the existing identity contract and deliberately separates code implementation from production parameter selection and application activation.
 
-**No Argon2 runtime adapter, dependency, password-login route, password policy enforcement or production setting is added by this preparation document.** The implementation gate remains closed until the password-policy change is formally approved by the accountable SRS/Product and Security authorities, and the pilot host/container resource envelope is documented.
+**The Argon2id infrastructure adapter, component dependency declaration and focused tests are now present. The adapter is not instantiated by the FastAPI runtime, and no production configuration, login route, password-policy validation or production setting is active.** Application wiring and parameter selection remain gated on formal SRS/Product + Security approval and the actual pilot host/container resource envelope.
 
 Project Owner acceptance of the recommendation is recorded in HUD-BE-04.47-CR-01 and tracked by GitHub Issue #33. That is sponsorship of a proposed change, not formal approval of the SRS.
 
@@ -30,7 +30,7 @@ The following were verified on branch `feature/hudoorak-auth-policy-resolution`:
 | `UserAuthenticationRecord` | Authentication-only projection; password hash hidden from repr and nullable | Keep password hashes out of ordinary User/profile serialization. |
 | `UserRepositoryPort.get_for_authentication` | Lookup is by User ID | A verified email/phone login identifier resolver remains separate and is not implied by this adapter. |
 | SQLAlchemy User mapping | Nullable password-hash field and mapper exist | Persistence can hold a hash, but does not supply a credential creation, login or recovery flow. |
-| Unit tests | Identity foundation, repository-contract and SQLAlchemy model test suites exist | Add adapter tests in a dedicated identity infrastructure test module when implementation is authorized. |
+| Unit tests | Identity foundation, repository-contract and SQLAlchemy model test suites exist; 21 focused Argon2id adapter tests now exist in `tests/identity/test_argon2id_password_hasher.py`. | The adapter-specific tests execute in the identity CI workflow; they do not constitute login/MFA/production coverage. |
 | Dependency configuration | No application-level root `requirements.txt`, `pyproject.toml`, Pipfile or lockfile was found. A separate `requirements-argon2-benchmark.txt` now pins `argon2-cffi` for the standalone benchmark tool only. | The benchmark utility is isolated from application runtime dependencies; full application dependency management remains open. |
 
 ## 3. Proposed adapter design
@@ -75,7 +75,7 @@ A per-process semaphore does not create a global limit across multiple worker pr
 
 ## 4. Dependency and packaging decision
 
-The current repository does not have an application-level root runtime dependency manifest or lockfile. The benchmark harness has its own isolated developer/operations dependency file; that file must not be mistaken for the FastAPI runtime dependency manifest. Before the adapter is implemented:
+The current repository does not have an application-level root runtime dependency manifest or lockfile. The benchmark harness has its own isolated developer/operations dependency file, and `requirements-identity-hasher.txt` pins the new adapter's dependency for component CI. Neither file is a complete FastAPI runtime dependency manifest. Before application wiring:
 
 1. Confirm the intended packaging/deployment mechanism for backend runtime dependencies.
 2. Add the selected Argon2 implementation through that mechanism, with a deliberate version range or pin and a reproducible CI installation.
@@ -220,7 +220,7 @@ These are distinct facts: **the deployment target is known; its procured/allocat
 
 ## 13. Updated verdict
 
-**BENCHMARK HARNESS IMPLEMENTED AND LOCALLY FUNCTIONAL. ARGON2ID RUNTIME ADAPTER NOT STARTED.** The isolated benchmark tool is not a production dependency and its local smoke test is not pilot performance evidence. Runtime adapter implementation and production parameter selection remain blocked by formal AUTH-OPEN-06/SRS/Security approval, actual campus host/container resource limits, and the still-open application dependency-management strategy.
+**BENCHMARK HARNESS AND ARGON2ID INFRASTRUCTURE ADAPTER IMPLEMENTED; APPLICATION RUNTIME WIRING AND PRODUCTION PARAMETER SELECTION REMAIN BLOCKED.** The adapter uses explicit injected configuration, bounded verification parsing and per-process concurrency control. Its implementation does not set any production cost profile or enforce the pending password-length policy. The component dependency is pinned for CI only; deployment packaging remains open. Formal AUTH-OPEN-06/SRS/Security approval and actual campus host/container resource limits are still required before runtime activation.
 
 
 ## 14. CI verification — 2026-12-17
@@ -234,3 +234,47 @@ The benchmark tooling commit `e90e6675e1ae7f1c68ce2134fb1d62bcfb36beba` passed a
 | Backend Attendance Tests | [50120721325](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721325) | SUCCESS | Existing backend/PostgreSQL suite, migrations, schema parity and disposable downgrade/re-upgrade |
 
 This CI result proves that the new benchmark harness and the existing regression suites pass in GitHub's CI environment. It does not constitute a performance benchmark on the Al-Arda pilot host, and it does not select production Argon2 parameters.
+
+
+## 15. Infrastructure adapter implementation and CI verification — 2026-12-17
+
+The first infrastructure implementation now exists at `backend/modules/identity/infrastructure/argon2_password_hasher.py` as `Argon2idPasswordHasher`, implementing the existing `PasswordHasherPort`. It is intentionally not wired into the FastAPI runtime or any login/password route.
+
+### 15.1 Implemented controls
+
+- Uses `argon2-cffi==25.1.0`, Argon2id type and the library's standard encoded PHC representation.
+- The frozen `Argon2idPasswordHasherConfig` requires explicit hash costs, salt/hash sizes, encoded-hash verification ceilings, per-process operation limit, aggregate memory budget, and bounded capacity wait. No production configuration loader or fallback defaults exist.
+- New hash creation rejects configured costs below the OWASP minimum candidate (19 MiB / 2 passes). That is a construction floor, not a chosen production profile.
+- Verification first checks the encoded PHC structure and Argon2id/version marker, then bounds memory, time, parallelism, salt/hash sizes and encoded length before invoking the Argon2 library. Verification memory budget accounts for the maximum accepted stored-hash cost multiplied by concurrent operations.
+- The adapter uses a per-instance bounded semaphore for hash and verify, fails closed on exhausted capacity, and must be instantiated once per worker process when runtime wiring is eventually approved.
+- `needs_rehash` uses the configured hasher's parameter comparison after the encoded hash has passed the bounded inspection.
+- Password input is not trimmed, normalized, case-folded or truncated inside the hasher. NFC, minimum length, maximum request size, blocklist and other product policy remain separate application-boundary concerns.
+- It contains no database calls and must be invoked outside a database Unit of Work. No pepper or external secret is introduced.
+
+### 15.2 Test coverage
+
+The dedicated suite `tests/identity/test_argon2id_password_hasher.py` contains 21 tests covering:
+- immutable/validated configuration and explicit resource bounds;
+- port compatibility, Argon2id PHC output, random salts and exact-input verification;
+- wrong-password behavior, malformed hash rejection and oversized stored-hash parameter rejection before expensive verification;
+- legacy lower-cost Argon2id rehash behavior and rejection of non-Argon2id encodings;
+- hash secrecy in repr, Unicode non-normalization, bounded concurrency and safe exception wrapping.
+
+CI on commit `e28fdecdd084b90ec83bb32d3c28905a13ed6df0`:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Identity Contract and Foundation Tests | [50123162133](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162133) | SUCCESS — 109 tests, 7 skipped; includes all 21 adapter tests |
+| Identity Request Context API Tests | [50123162158](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162158) | SUCCESS |
+| Backend Attendance Tests | [50123162180](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162180) | SUCCESS — existing PostgreSQL/migration regression job |
+
+### 15.3 Deliberately not implemented
+
+- No FastAPI runtime factory imports or instantiates the adapter.
+- No environment-variable-to-production-config mapping is created.
+- No password enrollment/change/login route or credential lifecycle is exposed.
+- No 15-character policy validator or NFC normalization layer is activated; formal SRS/Product + Security approval is still pending in Issue #33.
+- No Al-Arda pilot benchmark has been run. CI tests prove correctness of the adapter contracts, not performance suitability of the physical campus host.
+- No persistent DB, migration, user credential, role, production image or production secret was changed.
+
+**Current work item state:** infrastructure adapter implemented and CI-verified; deployment wiring and production parameter selection remain BLOCKED.
