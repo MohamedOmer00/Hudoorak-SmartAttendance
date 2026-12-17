@@ -317,3 +317,23 @@ The two workflows above tested the exact policy-document head and completed thei
 - HUD-BE-04.48: **NOT STARTED / BLOCKED** until the accepted SRS password-length conflict is resolved through change control and the pilot host/container resource envelope is identified for Argon2id benchmarking.
 - No production login, password, MFA, cookie, provider or protected business route was activated; no persistent database or migration was changed; no role grant was introduced.
 - This feature branch remains unmerged. Green CI does not constitute a security certification, institutional approval or production release authorization.
+
+
+## 21. Project-owner acceptance and formal password-policy review request — 2026-12-17
+
+The Project Owner accepted the engineering recommendation to propose a **uniform 15 Unicode-code-point minimum** for all password-enabled accounts and authorized formal SRS/Product and Security review.
+
+The controlled change request is `HUD-BE-04.47-CR-01`. Review is being tracked in [GitHub Issue #33](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/issues/33).
+
+**This is not formal SRS or Security approval.** The accepted SRS remains unchanged until the accountable SRS/Product owner records a decision and issues the controlled revision/requirement-ID update. Security review and any institution-specific approval remain pending.
+
+| Item | Current status |
+|---|---|
+| Project Owner acceptance of the recommendation | RECORDED |
+| SRS/Product approval to replace 12 with 15 | PENDING — Issue #33 |
+| Security approval of proposed password requirements | PENDING — Issue #33 |
+| Updated approved SRS revision and requirement IDs | NOT ISSUED |
+| AUTH-OPEN-06 | PARTIAL — SRS conflict remains open |
+| HUD-BE-04.48 Argon2id implementation | BLOCKED — policy approval and pilot host/container resource envelope required |
+
+No login route, password runtime, MFA flow or production authentication activation is authorized by this acceptance or issue. No production database, migration or role configuration was changed.
