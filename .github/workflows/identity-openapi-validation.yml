@@ -52,7 +52,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install OpenAPI validator
-        run: python -m pip install "openapi-spec-validator>=0.7,<1"
+        run: python -m pip install "openapi-spec-validator>=0.7,<1" "SQLAlchemy>=2.0,<3"
       - name: Validate Hudoorak identity contract invariants
         run: python .github/scripts/validate_identity_openapi_contract.py
       - name: Validate OpenAPI 3.1 document
