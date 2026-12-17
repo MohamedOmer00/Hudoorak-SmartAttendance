@@ -98,6 +98,11 @@ class Argon2idPasswordHasherConfig:
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be a positive integer.")
 
+        if self.parallelism != 1:
+            raise ValueError(
+                "New Argon2id hashes must use parallelism=1 to meet the documented OWASP baseline."
+            )
+
         primary_minimum = (
             self.memory_cost_kib >= _MIN_MEMORY_COST_KIB
             and self.time_cost >= _MIN_TIME_COST
