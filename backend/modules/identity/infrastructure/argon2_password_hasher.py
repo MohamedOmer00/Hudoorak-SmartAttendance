@@ -72,6 +72,8 @@ class Argon2idPasswordHasherConfig:
     max_concurrent_operations: int
     concurrent_memory_budget_kib: int
     capacity_wait_seconds: float
+    profile_id: str
+    config_version: int
 
     def __post_init__(self) -> None:
         integer_fields = {
@@ -88,6 +90,7 @@ class Argon2idPasswordHasherConfig:
             "max_encoded_hash_length": self.max_encoded_hash_length,
             "max_concurrent_operations": self.max_concurrent_operations,
             "concurrent_memory_budget_kib": self.concurrent_memory_budget_kib,
+            "config_version": self.config_version,
         }
         for name, value in integer_fields.items():
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -104,6 +107,15 @@ class Argon2idPasswordHasherConfig:
             raise ValueError("salt_len must be between 16 and 64 bytes.")
         if not _MIN_SALT_OR_HASH_LENGTH <= self.hash_len <= _MAX_SALT_OR_HASH_LENGTH:
             raise ValueError("hash_len must be between 16 and 64 bytes.")
+
+        if (
+            not isinstance(self.profile_id, str)
+            or not self.profile_id
+            or self.profile_id != self.profile_id.strip()
+            or len(self.profile_id) > 64
+            or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}", self.profile_id) is None
+        ):
+            raise ValueError("profile_id must be a non-empty, trimmed token of at most 64 characters.")
 
         if not self.memory_cost_kib <= self.max_verify_memory_cost_kib <= _MAX_VERIFY_MEMORY_COST_KIB:
             raise ValueError("Verification memory ceiling is invalid or exceeds 1 GiB.")
