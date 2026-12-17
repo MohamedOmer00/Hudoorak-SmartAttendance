@@ -30,7 +30,8 @@ ALLOWED_DATABASES = {
     ).split(",")
     if name.strip()
 }
-EXPECTED_ALEMBIC_REVISION = "20261214_perm01"
+# The disposable CI database now applies the identity persistence candidate as head.
+EXPECTED_ALEMBIC_REVISION = "20261217_idn01"
 TENANT_TABLES = ("organizations", "branches", "students")
 
 
