@@ -332,7 +332,6 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
         self.transaction = self.connection.begin()
         user_id = self._create_user()
         self.transaction.commit()
-        self.transaction = self.connection.begin()
 
         first_connection = self.engine.connect()
         first_transaction = first_connection.begin()
@@ -383,7 +382,6 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             name="hudoorak-membership-overlap-race",
             daemon=True,
         )
-        first_was_committed = False
         try:
             first_connection.execute(first_insert, first_params)
             worker.start()
@@ -421,7 +419,6 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             )
 
             first_transaction.commit()
-            first_was_committed = True
             worker.join(timeout=10)
             self.assertFalse(worker.is_alive(), "Second insert did not finish after first commit.")
             self.assertEqual(
@@ -441,11 +438,11 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             # across sessions. Remove all committed rows, even on assertion failure.
             with self.connection.begin():
                 self.connection.execute(
-                    text("DELETE FROM public.memberships WHERE user_id = :user_id"),
+                    text("DELETE FROM public.identity_sessions WHERE user_id = :user_id"),
                     {"user_id": str(user_id)},
                 )
                 self.connection.execute(
-                    text("DELETE FROM public.identity_sessions WHERE user_id = :user_id"),
+                    text("DELETE FROM public.memberships WHERE user_id = :user_id"),
                     {"user_id": str(user_id)},
                 )
                 self.connection.execute(
