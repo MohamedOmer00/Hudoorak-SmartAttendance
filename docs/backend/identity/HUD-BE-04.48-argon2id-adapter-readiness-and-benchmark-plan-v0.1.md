@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Authentication |
 | Version | 0.1 |
-| Status | PREPARATION STARTED — RUNTIME IMPLEMENTATION HELD |
+| Status | BENCHMARK HARNESS IMPLEMENTED — RUNTIME ADAPTER HELD |
 | Branch | feature/hudoorak-auth-policy-resolution |
 | Date | 2026-12-17 |
 | Depends on | AUTH-OPEN-06 / Issue #33; pilot deployment resource profile |
@@ -31,11 +31,11 @@ The following were verified on branch `feature/hudoorak-auth-policy-resolution`:
 | `UserRepositoryPort.get_for_authentication` | Lookup is by User ID | A verified email/phone login identifier resolver remains separate and is not implied by this adapter. |
 | SQLAlchemy User mapping | Nullable password-hash field and mapper exist | Persistence can hold a hash, but does not supply a credential creation, login or recovery flow. |
 | Unit tests | Identity foundation, repository-contract and SQLAlchemy model test suites exist | Add adapter tests in a dedicated identity infrastructure test module when implementation is authorized. |
-| Dependency configuration | No root `requirements.txt`, `pyproject.toml`, Pipfile or lockfile was found in the inspected repository tree; CI installs packages directly in workflow files. | Decide and document the runtime/test dependency-management approach before adding the Argon2 library. |
+| Dependency configuration | No application-level root `requirements.txt`, `pyproject.toml`, Pipfile or lockfile was found. A separate `requirements-argon2-benchmark.txt` now pins `argon2-cffi` for the standalone benchmark tool only. | The benchmark utility is isolated from application runtime dependencies; full application dependency management remains open. |
 
 ## 3. Proposed adapter design
 
-Implement a synchronous infrastructure adapter named `Argon2idPasswordHasher` (final module path to be confirmed against existing infrastructure conventions) that implements the existing `PasswordHasherPort`.
+Implement a synchronous infrastructure adapter named `Argon2idPasswordHasher` (final module path to be confirmed against existing infrastructure conventions) that implements the existing `PasswordHasherPort`. Runtime implementation remains held; the benchmark tool created in this work is not that adapter.
 
 The adapter must:
 
@@ -75,18 +75,18 @@ A per-process semaphore does not create a global limit across multiple worker pr
 
 ## 4. Dependency and packaging decision
 
-The current repository does not have a root runtime dependency manifest or lockfile. Before the adapter is implemented:
+The current repository does not have an application-level root runtime dependency manifest or lockfile. The benchmark harness has its own isolated developer/operations dependency file; that file must not be mistaken for the FastAPI runtime dependency manifest. Before the adapter is implemented:
 
 1. Confirm the intended packaging/deployment mechanism for backend runtime dependencies.
 2. Add the selected Argon2 implementation through that mechanism, with a deliberate version range or pin and a reproducible CI installation.
 3. Ensure production images and CI install the same supported library family.
 4. Do not add a one-off install command to a single workflow while leaving deployed runtime dependency installation undefined.
 
-`argon2-cffi` is the candidate library to evaluate for the Python adapter; its exact version is intentionally not pinned here because dependency-management strategy and compatibility verification have not yet been completed.
+`argon2-cffi==25.1.0` is now pinned only for the standalone benchmark harness. The upstream release documents support for Python 3.13 and 3.14. This does not approve that version for production runtime use: runtime dependency strategy, compatibility review and deployment packaging remain open. The benchmark report records the resolved `argon2-cffi-bindings` and `cffi` versions so measured results can be reproduced and compared.
 
 ## 5. Benchmark plan — pilot host only
 
-The benchmark target must be the actual pilot host/container profile, not the developer laptop by assumption.
+The accepted deployment target is already defined by ADR-HUD-002-003: on-premises Al-Arda campus, Ubuntu Server 26.04.1 LTS amd64, Docker Engine/Compose v2, one FastAPI process and one separate private AI-inference process on the same host, CPU-first. Exact physical CPU/RAM, container memory/CPU limits and co-located workload reservations were deliberately deferred to procurement and representative load testing. The benchmark must therefore run on the selected campus server and inside the planned API container limits—not on the developer laptop by assumption.
 
 Record before benchmark:
 
@@ -133,8 +133,8 @@ Password length, NFC, blocklist, login identifier resolution, rate limiting, ant
 | Gate | Required evidence | Current status |
 |---|---|---|
 | G1 — Password policy | Product/SRS owner and Security record formal decision; updated approved SRS version and requirement IDs | BLOCKED — Issue #33 open; no approval comment recorded |
-| G2 — Pilot resource profile | Actual host/container CPU, memory, worker and AI co-location envelope documented | BLOCKED — not identified |
-| G3 — Dependency strategy | Runtime/test dependency installation mechanism decided and reproducible | OPEN — no root manifest/lockfile found |
+| G2 — Pilot resource profile | Accepted target is Al-Arda on-premises Ubuntu 26.04.1 / Docker Compose; exact host CPU/RAM, API container limits, worker count and workload reservations still required | PARTIAL — deployment architecture known; hardware/resource envelope pending |
+| G3 — Runtime dependency strategy | Application runtime/test dependency installation mechanism decided and reproducible | OPEN — no application-level manifest/lockfile; benchmark-only requirements file is not a runtime package strategy |
 | G4 — Implementation review | Adapter configuration, transaction boundary and concurrency plan reviewed against G1-G3 | PREPARED — this document only |
 | G5 — Benchmark | Candidate matrix, repeatable measurements, selected profile accepted by Security/Operations | NOT STARTED |
 
@@ -158,3 +158,66 @@ No production login route may be enabled by completion of this adapter alone. Lo
 ## 10. Verdict
 
 **PREPARATION STARTED. RUNTIME IMPLEMENTATION NOT STARTED.** The existing port and persistence projection are understood, the implementation shape and test plan are documented, and the hard gates are explicit. The password-policy approval, pilot host profile and dependency strategy remain prerequisites. No production behavior or persisted data has been changed.
+
+
+## 11. Executable benchmark harness — implemented, not yet run on the pilot host
+
+A standalone tool now exists at `tools/argon2id_benchmark.py`, with six focused tests under `tools/tests/` and a dedicated GitHub Actions workflow.
+
+Harness controls:
+- It uses synthetic random secrets only; it accepts no real user password and never prints or persists a hash or plaintext secret.
+- The operator must supply an environment label, Argon2 parameters, concurrency, sample count and an explicit memory budget, and must pass `--acknowledge-resource-use`.
+- It rejects profiles below the two minimum candidates documented in HUD-BE-04.24: 19 MiB / 2 passes / 1 lane, or 46 MiB / 1 pass / 1 lane. A lower-memory profile requires a separately reviewed exception.
+- It checks the estimate `memory_cost × concurrency` against the operator-supplied budget before starting expensive work.
+- It records p50/p95/p99 hash and verify latency, throughput, Python/platform/CPU information, cgroup-v2 CPU/memory observations, process peak RSS, and resolved Argon2/CFFI package versions.
+- JSON output is created with exclusive file creation; an existing report file is never overwritten.
+- The report states that the environment label is operator-supplied and does not constitute hardware attestation.
+
+The only dependency added is in `requirements-argon2-benchmark.txt`; it is a developer/operations tool dependency and is **not** installed by the FastAPI runtime or added to a production image.
+
+### 11.1 Local functional verification
+
+The harness was exercised in a non-pilot engineering container with `argon2-cffi 25.1.0`:
+- 6/6 helper tests passed.
+- One synthetic Argon2id hash and verification smoke test passed using 19,456 KiB / 2 passes / 1 lane.
+- The smoke test is only functional evidence; its latency and resources are not used to select pilot parameters.
+
+### 11.2 How to run after pilot resource approval
+
+Install the standalone tool dependency in the approved benchmark environment:
+
+```bash
+python -m pip install -r requirements-argon2-benchmark.txt
+```
+
+Then run the harness with resource values explicitly approved for the selected API container:
+
+```bash
+python tools/argon2id_benchmark.py \
+  --environment-label "Al-Arda pilot API container" \
+  --memory-cost-kib 19456 --time-cost 2 --parallelism 1 \
+  --concurrency <approved-concurrency> \
+  --samples 20 --warmups 2 \
+  --memory-budget-mib <approved-memory-budget> \
+  --acknowledge-resource-use \
+  --output argon2id-pilot-benchmark.json
+```
+
+The angle-bracket values are placeholders, not approved settings. Do not run the benchmark on the live production service or against real credentials. Run it in a controlled pilot/staging deployment with representative non-production application and AI load.
+ 
+## 12. Newly verified pilot deployment boundary
+
+The earlier implementation-readiness inventory had described the pilot host as unidentified. Reviewing the accepted runtime ADR corrects that wording: the hosting architecture and host OS are accepted; only the physical server/resource profile remains deferred.
+
+- Site and model: Al-Arda on-premises, single active campus host with a cold spare.
+- OS/architecture: Ubuntu Server 26.04.1 LTS, amd64.
+- Orchestration: Docker Engine and Docker Compose v2; no Kubernetes for the first pilot.
+- API/AI: one FastAPI process and one separate private AI-inference process/container, on the same host.
+- Initial inference mode: CPU-first.
+- Still required for this work: actual server CPU model, physical RAM, Docker CPU/memory limits, baseline RAM reservations, camera/AI concurrent workload, and approved peak password-operation workload.
+
+These are distinct facts: **the deployment target is known; its procured/allocated hardware capacity is not yet established.**
+
+## 13. Updated verdict
+
+**BENCHMARK HARNESS IMPLEMENTED AND LOCALLY FUNCTIONAL. ARGON2ID RUNTIME ADAPTER NOT STARTED.** The isolated benchmark tool is not a production dependency and its local smoke test is not pilot performance evidence. Runtime adapter implementation and production parameter selection remain blocked by formal AUTH-OPEN-06/SRS/Security approval, actual campus host/container resource limits, and the still-open application dependency-management strategy.

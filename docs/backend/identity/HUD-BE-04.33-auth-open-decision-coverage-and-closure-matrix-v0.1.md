@@ -351,3 +351,17 @@ The preparation verifies the existing `PasswordHasherPort`, `PasswordHash`, auth
 3. the runtime dependency-management approach is settled.
 
 No runtime dependency, login route, database migration, persistent data or production security setting has been changed.
+
+
+## 23. HUD-BE-04.48 executable benchmark harness preparation — 2026-12-17
+
+The non-runtime benchmark preparation has advanced from design-only documentation to an executable, isolated tool:
+- `tools/argon2id_benchmark.py` uses synthetic random secrets only and reports hash/verify p50/p95/p99, throughput, host/container observations and resolved package versions.
+- It requires explicit cost parameters, concurrency, memory budget and operator acknowledgement. It refuses candidates below the two documented OWASP minimum benchmark options (19 MiB/2 passes or 46 MiB/1 pass).
+- Six helper tests and one local functional smoke test passed in a non-pilot engineering container. The smoke test is not pilot performance evidence.
+- `requirements-argon2-benchmark.txt` pins `argon2-cffi==25.1.0` for this standalone tool only. No FastAPI runtime dependency, Docker production image or password adapter dependency was added.
+- Dedicated workflow `argon2id-benchmark-harness.yml` runs the tool tests in CI.
+
+The accepted runtime ADR already defines the pilot target: Al-Arda on-premises, Ubuntu Server 26.04.1 LTS amd64, Docker Compose v2, one FastAPI process and one separate private AI-inference process on the same host, CPU-first. Exact physical CPU/RAM and container resource allocations remain deferred and are required before any representative pilot benchmark.
+
+**Status:** AUTH-OPEN-06 remains PARTIAL; Issue #33 is open with no Product/SRS or Security approval recorded. HUD-BE-04.48 runtime Argon2id adapter remains NOT STARTED / BLOCKED. The benchmark tool is an engineering utility only, not a password adapter or production setting.

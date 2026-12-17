@@ -1,0 +1,3 @@
+# Standalone benchmark harness only; NOT an application/runtime dependency manifest.
+# Pin the high-level interface; the harness records resolved binding versions per report.
+argon2-cffi==25.1.0
