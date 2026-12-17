@@ -94,11 +94,15 @@ class SessionPrincipal:
     session_id: OpaqueReference
     user_id: OpaqueReference
     active_membership_id: OpaqueReference | None = None
-    context_version: int = 0
+    context_version: int = 1
 
     def __post_init__(self) -> None:
-        if self.context_version < 0:
-            raise ValueError("Session principal context version cannot be negative.")
+        if (
+            isinstance(self.context_version, bool)
+            or not isinstance(self.context_version, int)
+            or self.context_version < 1
+        ):
+            raise ValueError("Session principal context version must be a positive integer.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,11 +195,15 @@ class SessionDescriptor:
     user_id: OpaqueReference
     assurance_context: str
     active_membership_id: OpaqueReference | None = None
-    context_version: int = 0
+    context_version: int = 1
 
     def __post_init__(self) -> None:
-        if self.context_version < 0:
-            raise ValueError("Session context version cannot be negative.")
+        if (
+            isinstance(self.context_version, bool)
+            or not isinstance(self.context_version, int)
+            or self.context_version < 1
+        ):
+            raise ValueError("Session context version must be a positive integer.")
 
 
 @dataclass(frozen=True, slots=True)
