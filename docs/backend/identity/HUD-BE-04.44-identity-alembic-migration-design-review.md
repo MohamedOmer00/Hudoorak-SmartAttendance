@@ -7,7 +7,8 @@
 | Status | CANDIDATE CREATED — OFFLINE SQL GENERATED — PERSISTENT EXECUTION NOT AUTHORIZED |
 | Accepted logical contract | HUD-BE-04.42 v1.0 |
 | ORM foundation | HUD-BE-04.43 |
-| Target branch | feature/hudoorak-membership-resolver-fastapi-boundary |
+| Candidate branch | feature/hudoorak-identity-migration-candidate |
+| Base branch | feature/hudoorak-membership-resolver-fastapi-boundary |
 | Proposed revision | 20261217_idn01 |
 | Proposed down_revision | 20261214_perm01 |
 | Database target | PostgreSQL (CI currently uses PostgreSQL 18.7) |
@@ -523,11 +524,11 @@ Workflow run #170 on commit `7dbf3182d091f2877407a6838748ea261929cdb2` reported:
 - `alembic check` after migration: success.
 - Full test discovery: one setup error because `tests/test_tenant_isolation_postgres.py` pinned the old revision `20261214_perm01`. This was a test harness revision assertion, not a migration or tenant-isolation assertion.
 
-The pinned expected revision was updated to `20261217_idn01` in commit `2ed92adb934e6b3c1c06d395f14bb0a90237c74e`. Follow-up CI run #171 is the current validation of that correction.
+The pinned expected revision was updated to `20261217_idn01` in commit `2ed92adb934e6b3c1c06d395f14bb0a90237c74e`. Follow-up CI run #171 completed successfully, including full unit and PostgreSQL integration test discovery.
 
 ### Remaining gates
 
-- Confirm run #171 test discovery outcome.
+- CI run #171: passed (render, disposable PostgreSQL upgrade, Alembic metadata check, and test discovery).
 - Add/execute dedicated PostgreSQL behavior tests for overlapping membership scopes and independent-transaction concurrency.
 - Exercise the empty-only downgrade and re-upgrade on disposable PostgreSQL.
 - Review the downloaded SQL artifact before approving the candidate.
