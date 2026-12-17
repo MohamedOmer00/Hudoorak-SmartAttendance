@@ -40,6 +40,7 @@ jobs:
           python -m pip install
           "fastapi>=0.115,<1"
           "httpx2>=2,<3"
+          "SQLAlchemy>=2.0,<3"
       - name: Compile identity application and API adapters
         run: python -m compileall -q backend/modules/identity tests/identity tests/api
       - name: Run identity foundation and architecture tests
