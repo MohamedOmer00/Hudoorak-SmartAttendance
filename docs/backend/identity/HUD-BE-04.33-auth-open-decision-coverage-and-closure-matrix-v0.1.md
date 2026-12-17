@@ -389,17 +389,17 @@ A first infrastructure adapter has been implemented on branch `feature/hudoorak-
 - A bounded per-instance semaphore limits expensive hash and verify calls. Runtime wiring must construct one shared adapter instance per worker process.
 - No password normalization, trimming or truncation is performed inside the hasher; validation/NFC/blocklist policy stays at the application boundary.
 - `requirements-identity-hasher.txt` pins `argon2-cffi==25.1.0` for component CI. It is not a complete application requirements manifest or evidence that the production image is packaged.
-- 21 focused tests cover configuration, exact-input behavior, random salts, malformed/oversized hash rejection, non-Argon2id rejection, legacy lower-cost rehash, repr secrecy, bounded concurrency and safe exception handling.
+- 23 focused tests cover configuration, profile/version traceability, exact-input behavior, random salts, malformed/oversized hash rejection, non-Argon2id rejection, legacy lower-cost rehash, repr secrecy, bounded concurrency, permit release after exceptions and safe exception handling.
 
 ### 25.1 CI evidence on implementation head
 
-Commit `e28fdecdd084b90ec83bb32d3c28905a13ed6df0` passed:
+Adapter source/tests on commit `1212e7ebacfd1b9a0126265af3a89fb0c8b4fb4f` and the final benchmark-tool changes on `d3eb91f06d9348a963eb692418540ec9a43380ef` passed:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Identity Contract and Foundation Tests | [50123162133](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162133) | SUCCESS — 109 tests, 7 skipped, including all 21 Argon2id adapter tests |
-| Identity Request Context API Tests | [50123162158](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162158) | SUCCESS |
-| Backend Attendance Tests | [50123162180](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162180) | SUCCESS |
+| Identity Contract and Foundation Tests | [50123945763](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945763) | SUCCESS — 111 tests, 7 skipped, including all 23 Argon2id adapter tests |
+| Identity Request Context API Tests | [50123945818](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945818) | SUCCESS |
+| Backend Attendance Tests | [50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) | SUCCESS |
 
 ### 25.2 Current authority and activation boundary
 
@@ -417,3 +417,16 @@ Commit `e28fdecdd084b90ec83bb32d3c28905a13ed6df0` passed:
 | Password login, enrollment, change or recovery routes | NOT IMPLEMENTED |
 
 This implementation does not close AUTH-OPEN-06 and does not approve production activation. The previous statement that HUD-BE-04.48 had no adapter implementation is now historical; the correct state is **adapter implemented, application runtime wiring and production profile still blocked**. No persistent database, migration, user credential, role grant, production secret or production image was changed.
+
+
+## 26. Benchmark harness hardening and final CI results — 2026-12-17
+
+The standalone benchmark harness now rejects parallelism above 16, memory cost above 1 GiB per operation, and memory cost below 8 KiB per lane. It also compares the estimated Argon2 working set with a detected cgroup-v2 memory limit before starting the benchmark. The harness still requires an explicit operator memory budget and resource-use acknowledgement.
+
+Final related verification:
+- Argon2id Benchmark Harness Tests [#50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) — SUCCESS, 8 tests.
+- Backend Attendance Tests [#50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) — SUCCESS.
+- Identity Contract and Foundation Tests [#50123945763](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945763) — SUCCESS, 111 tests / 7 skipped; all 23 new adapter tests passed.
+- Identity Request Context API Tests [#50123945818](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945818) — SUCCESS.
+
+No pilot-host benchmark was executed. AUTH-OPEN-06 remains PARTIAL; formal SRS/Product and Security approval and physical campus host resource evidence remain pending. The Argon2id adapter remains implemented but not wired into FastAPI runtime.
