@@ -130,6 +130,23 @@ class Argon2idPasswordHasherConfig:
         if not 64 <= self.max_encoded_hash_length <= _MAX_ENCODED_HASH_LENGTH:
             raise ValueError("Encoded hash limit must be between 64 and 1024 characters.")
 
+        # Ensure this verifier can accept hashes produced by this exact profile.
+        # PHC base64 fields are unpadded; ceil(8*n/6) gives their encoded length.
+        phc_prefix = (
+            f"$argon2id$v={ARGON2_VERSION}$"
+            f"m={self.memory_cost_kib},t={self.time_cost},p={self.parallelism}$"
+        )
+        expected_phc_length = (
+            len(phc_prefix)
+            + ((self.salt_len * 8 + 5) // 6)
+            + 1
+            + ((self.hash_len * 8 + 5) // 6)
+        )
+        if self.max_encoded_hash_length < expected_phc_length:
+            raise ValueError(
+                "Encoded hash limit is too small for the configured Argon2id profile."
+            )
+
         if self.max_concurrent_operations > _MAX_CONCURRENT_OPERATIONS:
             raise ValueError("Per-process operation concurrency exceeds the hard ceiling.")
         # Verification accepts stored hashes up to max_verify_memory_cost_kib,

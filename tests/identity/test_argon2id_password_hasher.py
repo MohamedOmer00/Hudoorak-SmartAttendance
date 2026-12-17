@@ -78,6 +78,10 @@ class Argon2idConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             config(profile_id=" profile with spaces ")
 
+    def test_rejects_encoded_hash_limit_shorter_than_its_own_profile(self) -> None:
+        with self.assertRaises(ValueError):
+            config(max_encoded_hash_length=64)
+
 
 class Argon2idPasswordHasherTests(unittest.TestCase):
     def setUp(self) -> None:
