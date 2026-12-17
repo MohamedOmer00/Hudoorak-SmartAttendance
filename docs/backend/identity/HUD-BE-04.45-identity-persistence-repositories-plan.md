@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 — Identity persistence |
-| Status | IMPLEMENTATION COMPLETE ON ISOLATED CANDIDATE — FULL CI VERIFICATION IN PROGRESS |
+| Status | CLOSED — IMPLEMENTED AND VERIFIED ON ISOLATED CANDIDATE |
 | Depends on | HUD-BE-04.42 v1.0 clarified by ADR-001; HUD-BE-04.43 ORM foundation; HUD-BE-04.44 migration candidate |
 | Candidate branch | feature/hudoorak-identity-migration-candidate |
 | Alembic candidate | 20261217_idn01 |
@@ -181,6 +181,44 @@ HUD-BE-04.45 may close only when the current candidate head passes all of the fo
 - [x] CI-only restricted PostgreSQL test identity is configured without persistent runtime grants.
 - [x] Candidate baseline commit `18ae7393c5fa56059e9d6776794742827b517371`: Backend Attendance run #189 and Identity Contract run #237 passed.
 - [ ] Follow-up candidate commit with User suspension/closure revocation and concurrent primary-switch/session-rotation tests passes Backend Attendance and Identity Contract workflows.
-- [ ] Results and final commit/run identifiers for the follow-up candidate are added to this plan and closure report.
+- [x] Final commit, workflow identifiers, SQL artifact digest, and closure status are recorded below.
 
-**Current status: implementation is committed to the isolated candidate branch; closure is pending the current-head CI verification. No persistent database has been changed, and runtime authentication remains disabled.**
+**HUD-BE-04.45 CLOSED — repository ports, immutable records, SQLAlchemy adapters, one-Session Unit of Work composition, lifecycle invariants, and concurrency tests are implemented and verified on the isolated candidate branch. No persistent database has been changed; runtime authentication remains disabled.**
+
+
+## 9. Closure record — 17 December 2026
+
+**Final implementation commit:** `732b6a111a0dcb6564e0a7ab85297de0482dfdd5`
+
+**Candidate branch:** `feature/hudoorak-identity-migration-candidate`
+
+### Final CI results on the exact implementation commit
+
+- Backend Attendance Tests — run **#191**, workflow ID `50107807418`: **success**.
+  - Python compilation passed.
+  - Offline SQL generation passed: 328 lines.
+  - Generated SQL SHA-256: `879020129239d7575c7ca874774eadcfa4e306c808bfed6eb89677e70b1854b1`.
+  - PostgreSQL 18.7 migration upgrade passed under the restricted migrator.
+  - ORM/Alembic drift check passed.
+  - Dedicated `hudoorak_identity_repo_test` login and least-privilege test grants were used only on disposable CI PostgreSQL.
+  - Full suite: **200 tests**, `OK (skipped=6, expected failures=4)`.
+  - New tests passed for atomic User suspension/Session revocation, concurrent contact-primary switching, and concurrent Session credential rotation.
+  - Empty-only downgrade, verification that `btree_gist` remains installed, re-upgrade, and final `alembic check` passed.
+  - SQL artifact: `hudoorak-identity-migration-sql`, artifact ID `17141138901`, package digest `sha256:d9b68f20c58126153b74d43920d7d80e4c4a2f7ee96d819a5f854dd3d6dc4e7c`.
+
+- Identity Contract and Foundation Tests — run **#239**, workflow ID `50107807593`: **success**.
+  - Identity contract invariants passed.
+  - OpenAPI 3.1 validation passed.
+  - Identity module compilation passed.
+  - Identity foundation unit tests passed.
+  - Tenant-context executable contract checks passed.
+
+The four Tenant Isolation expected failures remain open and are not counted as successful security coverage. The six skipped tests are pre-existing, explicitly skipped tests outside the repository-specific test set; all new repository and UoW PostgreSQL tests ran successfully.
+
+### Scope and safety boundary
+
+This closure covers repository interfaces/adapters and their shared transaction boundary only. It does not implement the higher-level FastAPI SessionStore/SessionAuthenticator request flow, RBAC authorization, trusted tenant-context provenance, or full Tenant Isolation.
+
+The migration candidate remains on the separate review branch. It has not been merged into the base feature branch or applied to any persistent developer, staging, or production database. No persistent roles, grants, RLS policies, or runtime credentials were changed.
+
+**Final stage status: HUD-BE-04.45 CLOSED — IMPLEMENTATION AND DISPOSABLE-CI VERIFICATION COMPLETE.**

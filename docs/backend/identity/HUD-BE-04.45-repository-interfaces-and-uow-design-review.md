@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04.45 — Identity Persistence Repositories |
-| Status | DESIGN REVIEW COMPLETE — IMPLEMENTATION COMMITTED — FOLLOW-UP CI VERIFICATION PENDING |
+| Status | CLOSED — DESIGN, IMPLEMENTATION, AND FINAL CI VERIFICATION COMPLETE |
 | Review date | 2026-12-17 |
 | Depends on | HUD-BE-04.42 v1.0; HUD-BE-04.43; HUD-BE-04.44 |
 | Branch | feature/hudoorak-identity-migration-candidate |
@@ -280,4 +280,4 @@ Adopt the four purpose-specific repositories composed by one IdentityPersistence
 
 This is the smallest design that preserves dependency inversion, atomic multi-repository operations, same-connection tenant-context binding, and clear security ownership.
 
-**Design review status: COMPLETE. Implementation is committed on the isolated candidate branch; follow-up CI verification remains open.** The completed baseline passed run #189/#237. Additional lifecycle atomicity and concurrency tests were then added and must pass on the follow-up candidate head before HUD-BE-04.45 is closed. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows, nor does it authorize merging or applying the identity migration to a persistent database.
+**HUD-BE-04.45 DESIGN REVIEW AND IMPLEMENTATION: CLOSED.** Final candidate commit `732b6a111a0dcb6564e0a7ab85297de0482dfdd5` passed Backend Attendance run #191 and Identity Contract run #239. All four repositories share one UnitOfWork Session and transaction; the approved lifecycle and concurrency behaviors are covered by the passing PostgreSQL tests. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows, nor does it authorize merging or applying the identity migration to a persistent database.
