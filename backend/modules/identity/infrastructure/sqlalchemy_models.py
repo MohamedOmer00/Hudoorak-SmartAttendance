@@ -32,6 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
 from backend.database import Base
+from backend.models.branch import Branch
 from backend.models.base import TimestampMixin
 
 if TYPE_CHECKING:
@@ -158,12 +159,12 @@ class Membership(TimestampMixin, Base):
     user: Mapped[User] = relationship(
         "User", back_populates="memberships", foreign_keys=[user_id]
     )
-    organization: Mapped[datetime] = relationship(
+    organization: Mapped[Organization] = relationship(
         "Organization", foreign_keys=[organization_id]
     )
     # Read-only: organization_id participates in both the Organization FK and the
     # composite Branch FK. Services assign organization_id/branch_id explicitly.
-    branch: Mapped[datetime | None] = relationship(
+    branch: Mapped[Branch | None] = relationship(
         "Branch",
         primaryjoin=lambda: and_(
             Membership.organization_id == Branch.organization_id,
