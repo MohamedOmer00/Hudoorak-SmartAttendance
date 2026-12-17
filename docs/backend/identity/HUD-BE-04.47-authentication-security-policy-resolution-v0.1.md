@@ -100,3 +100,35 @@ Technical references reviewed:
 ## 9. Verdict
 
 **HUD-BE-04.47 ESTABLISHES AN ENGINEERING RESOLUTION BASELINE. AUTH-OPEN-01..16 ARE NOT FORMALLY CLOSED BY THIS DOCUMENT.** Technical boundaries are selected where engineering authority is sufficient; Security, institutional, Legal/Privacy and Deployment approvals remain explicit blockers. No runtime code, database, migration, role grant, provider integration, production configuration or protected route is changed.
+
+
+## 10. Existing implementation inventory — verified on the policy branch
+
+A source review of the current branch confirms that several password-authentication foundations already exist. Avoid duplicating these contracts:
+
+| Existing component | Verified state | Consequence for next implementation |
+|---|---|---|
+| `PasswordHasherPort` in `backend/modules/identity/ports/contracts.py` | Already defines `hash`, `verify` and `needs_rehash`. | HUD-BE-04.48 should implement an infrastructure adapter; do not add a second port. |
+| `PasswordHash` value object | Exists and excludes its value from repr. | Preserve this typed boundary; strengthen construction/validation only if a reviewed requirement demands it. |
+| `UserAuthenticationRecord` | Exists; password hash is hidden from repr and nullable. | Authentication use cases should consume this restricted projection, not general User/profile responses. |
+| `UserRepositoryPort.get_for_authentication` | Exists and retrieves an authentication projection by User ID. | Login identifier resolution (verified email/phone to one User) is a separate prerequisite and must not be guessed or implemented as name matching. |
+| SQLAlchemy User model | Has nullable `password_hash` column. | Persistence storage exists, but no password creation/verification policy or credential lifecycle is implied by the column. |
+| Identity repositories | Map stored hash to `PasswordHash` and expose the authentication lookup. | Confirm exact status/credential-state behavior in the login use-case review before wiring authentication. |
+| Runtime session adapters | Session creation accepts explicit expiry and assurance context. | Login must supply policy-derived expiry and assurance; it must not invent defaults. |
+
+The repository tree on this branch has no root `requirements.txt`, `pyproject.toml` or lockfile. Existing GitHub workflows install selected dependencies directly. When the Argon2id adapter is authorized, its pinned/ranged dependency must be added to the controlled CI installation and runtime dependency management strategy; do not assume the library is installed because the interface exists.
+
+### 10.1 Implementation readiness findings
+
+1. The next password work is an Argon2id infrastructure adapter behind the existing port, not a new application contract.
+2. The adapter must accept a validated immutable configuration object. Missing, malformed, below-floor or unbounded parameters must fail startup/construction; there must be no silent production fallback.
+3. Hashing and verification must be bounded by a concurrency control outside the database transaction. Never hold a SQL transaction open while Argon2id consumes CPU/memory.
+4. Verification must safely reject malformed or unsupported encoded hashes without exposing parsing details to callers.
+5. `needs_rehash` must compare encoded algorithm/version/cost parameters against the currently configured policy, not simply compare string formats.
+6. Do not add peppering in this first implementation unless a separately governed secret-storage and rotation design is approved. A hard-coded pepper is worse than omitting one.
+7. Password length/normalization/blocklist policy is a separate input-validation concern and remains blocked by the accepted SRS conflict. The hasher must not silently normalize, trim, truncate or otherwise mutate the supplied password.
+8. The current authentication repository lookup by User ID is not yet a login-by-email/phone flow. Contact normalization, verified-contact selection and anti-enumeration behavior must be resolved before a public login use case is connected.
+
+### 10.2 Current gate decision
+
+**HUD-BE-04.48 implementation remains NOT STARTED / BLOCKED.** The engineering boundary is clear, but the accepted password-length requirement conflict must be resolved through SRS/Product/Security change control, and the actual pilot host/container resource envelope must be identified for the benchmark. This work item does not authorize a development laptop benchmark to be treated as production evidence.
