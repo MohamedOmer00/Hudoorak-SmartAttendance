@@ -6,6 +6,7 @@ from argon2 import PasswordHasher, Type
 
 from tools.argon2id_benchmark import (
     percentile,
+    validate_cgroup_memory_headroom,
     validate_memory_budget,
     validate_profile,
 )
@@ -33,6 +34,48 @@ class Argon2idBenchmarkToolTests(unittest.TestCase):
     def test_rejects_excessive_memory_budget(self) -> None:
         with self.assertRaises(ValueError):
             validate_memory_budget(19_456, 4, 64)
+
+    def test_cgroup_guard_accounts_for_existing_memory_usage(self) -> None:
+        with self.assertRaisesRegex(ValueError, "current cgroup headroom"):
+            validate_cgroup_memory_headroom(
+                19_456,
+                1,
+                {
+                    "memory_current_bytes": 90 * 1024 * 1024,
+                    "memory_max_bytes": 100 * 1024 * 1024,
+                },
+            )
+
+    def test_cgroup_guard_accepts_workload_within_remaining_headroom(self) -> None:
+        validate_cgroup_memory_headroom(
+            19_456,
+            1,
+            {
+                "memory_current_bytes": 10 * 1024 * 1024,
+                "memory_max_bytes": 100 * 1024 * 1024,
+            },
+        )
+
+    def test_cgroup_guard_fails_closed_when_current_usage_is_unknown(self) -> None:
+        with self.assertRaisesRegex(ValueError, "current usage is unavailable"):
+            validate_cgroup_memory_headroom(
+                19_456,
+                1,
+                {
+                    "memory_current_bytes": None,
+                    "memory_max_bytes": 100 * 1024 * 1024,
+                },
+            )
+
+    def test_cgroup_guard_allows_unlimited_cgroup_memory(self) -> None:
+        validate_cgroup_memory_headroom(
+            19_456,
+            1,
+            {
+                "memory_current_bytes": 10 * 1024 * 1024,
+                "memory_max_bytes": None,
+            },
+        )
 
     def test_percentile_uses_nearest_rank(self) -> None:
         self.assertEqual(percentile([4, 1, 3, 2], 50), 2.0)
