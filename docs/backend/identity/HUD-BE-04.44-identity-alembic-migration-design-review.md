@@ -517,12 +517,12 @@ alembic upgrade 20261214_perm01:head --sql
 
 This produces the actual DDL for the new revision with its required parent boundary; it is not hand-written SQL.
 
-Latest reviewed artifact:
-- Workflow: Backend Attendance Tests, run #175
+Latest generated artifact:
+- Workflow: Backend Attendance Tests, run #179
 - Artifact name: `hudoorak-identity-migration-sql`
-- Artifact ID: `17136726933`
-- Rendered output: 325 lines
-- SHA-256: `1a5aa1f00c11fbb2fcf800049ff47de08966bf7ac14096428fbd478508f8f3d6`
+- Artifact ID: `17136928794`
+- GitHub artifact-package digest: `sha256:8c1242558d6df9d34092ee9367c66cf2c40a3111e55a4bc362bf9d8373352e08`
+- The previously downloaded raw SQL from run #175 was 325 lines with SHA-256 `1a5aa1f00c11fbb2fcf800049ff47de08966bf7ac14096428fbd478508f8f3d6`. The migration revision itself was unchanged after that render; run #179 re-rendered and re-uploaded the candidate SQL.
 
 ### Rendered SQL review findings
 
@@ -550,6 +550,7 @@ Subsequent checks:
 - Run #171: successful full existing test discovery after updating the pinned Alembic head.
 - Run #174: successful candidate SQL render, PostgreSQL 18.7 upgrade, `alembic check`, and PostgreSQL identity behavior test suite.
 - Run #175: successful candidate SQL render, PostgreSQL 18.7 upgrade, `alembic check`, full test discovery, empty-only downgrade, verification that the four tables were removed while `btree_gist` remained in `public`, re-upgrade to head, and final `alembic check`.
+- Run #179: final Backend Attendance workflow success after the independent-connection concurrency test was added; 178 tests ran, with 16 skipped and four known Tenant Isolation expected failures. The offline SQL artifact was regenerated and uploaded in this run. The downgrade, extension-retention check, re-upgrade, and final `alembic check` all passed.
 
 The new PostgreSQL behavior suite is `tests/identity/test_identity_migration_postgres.py`. It currently verifies:
 - duplicate branch-scope and Organization-wide overlap rejection (`23P01`);
@@ -557,15 +558,19 @@ The new PostgreSQL behavior suite is `tests/identity/test_identity_migration_pos
 - ended scopes release overlap while suspended scopes continue to block it;
 - cross-Organization Branch references and cross-User selected Membership references are rejected;
 - invalid digest length and non-positive context version are rejected;
-- verified-contact uniqueness and pending duplicate behavior.
+- verified-contact uniqueness and pending duplicate behavior;
+- uniqueness of a verified, current primary contact per User/channel;
+- concurrent overlapping Membership inserts using independent PostgreSQL transactions, including the expected `23P01` failure for the losing transaction.
 
-Commit `27ad12276600209da665cbbff5fc3a86e4032322` added the PostgreSQL behavior tests. Commit `f11b9430455c739ec13913bf7658a5cbc614030a` added the disposable downgrade/re-upgrade verification step. A follow-up assertion for unique current primary contacts was added in commit `831c844eef131db2e09790cad9cf1d7a9e7adf00`; its CI run #176 was queued at the time this section was last updated.
+Commit `27ad12276600209da665cbbff5fc3a86e4032322` added the PostgreSQL behavior tests. Commit `f11b9430455c739ec13913bf7658a5cbc614030a` added the disposable downgrade/re-upgrade verification step. Commit `831c844eef131db2e09790cad9cf1d7a9e7adf00` added primary-contact uniqueness coverage. Commit `5cbebbc721ad5b80126d24f686c497e24ba81291` added the concurrency test, and `e98fcee2b711f1975961b7414671bfb8d9e9563c` corrected its transaction cleanup. Backend run #179 confirmed the complete test set passes.
 
 ### Remaining gates
 
-- Confirm CI run #176 for the added primary-contact uniqueness assertion.
-- Add a separate-connection concurrency test for simultaneous overlapping Membership inserts; sequential Exclusion Constraint tests do not prove the concurrency case.
-- Review/approve the candidate before merging or applying it to any persistent database.
+- Review and explicitly approve the isolated candidate before merge.
+- Separately approve and plan any migration against a persistent database.
+- Complete the independent authorization and Tenant Isolation workstream before enabling identity runtime access.
+
+No unresolved migration-design or disposable-CI test gate remains for HUD-BE-04.44.
 
 The candidate remains on its own review branch. Disposable CI success is not authorization to apply it to `hudoorak_dev`, staging, or production. Tenant isolation remains a separate unfinished security workstream.
 
