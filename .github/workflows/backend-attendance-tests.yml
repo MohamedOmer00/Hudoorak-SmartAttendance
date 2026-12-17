@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - feature/hudoorak-identity-sqlalchemy-uow
+      - feature/hudoorak-membership-resolver-fastapi-boundary
 
 permissions:
   contents: read
