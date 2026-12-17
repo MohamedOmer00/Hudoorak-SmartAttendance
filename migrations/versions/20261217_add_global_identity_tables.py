@@ -123,8 +123,8 @@ def _preflight() -> None:
                     'Effective migration role % requires CREATE on database % to install trusted extension btree_gist',
                     current_user, current_database();
             END IF;
-        END
-        $hudoorak_identity_preflight$;
+        END;
+        $hudoorak_identity_preflight$
         """
     )
 
@@ -172,8 +172,8 @@ def _ensure_btree_gist() -> None:
 
             RAISE NOTICE 'btree_gist version % is installed in public',
                 (SELECT extversion FROM pg_extension WHERE extname = 'btree_gist');
-        END
-        $hudoorak_btree_gist_verify$;
+        END;
+        $hudoorak_btree_gist_verify$
         """
     )
 
@@ -265,8 +265,8 @@ def _verify_created_schema() -> None:
                 RAISE EXCEPTION
                     'One or more expected identity query or partial unique indexes are missing';
             END IF;
-        END
-        $hudoorak_identity_verify$;
+        END;
+        $hudoorak_identity_verify$
         """
     )
 
@@ -586,8 +586,8 @@ def downgrade() -> None:
                 RAISE EXCEPTION
                     'Refusing destructive identity downgrade: one or more identity tables contain data';
             END IF;
-        END
-        $hudoorak_identity_downgrade_guard$;
+        END;
+        $hudoorak_identity_downgrade_guard$
         """
     )
 
