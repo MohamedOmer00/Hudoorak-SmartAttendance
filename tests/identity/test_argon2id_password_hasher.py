@@ -63,6 +63,10 @@ class Argon2idConfigurationTests(unittest.TestCase):
         self.assertEqual(settings.memory_cost_kib, 47_104)
         self.assertEqual(settings.time_cost, 1)
 
+    def test_rejects_new_hash_profile_parallelism_above_one(self) -> None:
+        with self.assertRaisesRegex(ValueError, "parallelism=1"):
+            config(parallelism=2)
+
     def test_rejects_bool_instead_of_integer(self) -> None:
         with self.assertRaises(ValueError):
             config(parallelism=True)
@@ -162,6 +166,19 @@ class Argon2idPasswordHasherTests(unittest.TestCase):
         ).hash("synthetic legacy low-cost hash")
         wrapped = PasswordHash(legacy_low)
         self.assertTrue(self.adapter.verify("synthetic legacy low-cost hash", wrapped))
+        self.assertTrue(self.adapter.needs_rehash(wrapped))
+
+    def test_legacy_parallelism_two_hash_verifies_but_needs_rehash(self) -> None:
+        legacy_parallel = PasswordHasher(
+            time_cost=2,
+            memory_cost=19_456,
+            parallelism=2,
+            hash_len=32,
+            salt_len=16,
+            type=Type.ID,
+        ).hash("synthetic legacy parallelism test")
+        wrapped = PasswordHash(legacy_parallel)
+        self.assertTrue(self.adapter.verify("synthetic legacy parallelism test", wrapped))
         self.assertTrue(self.adapter.needs_rehash(wrapped))
 
     def test_current_profile_does_not_need_rehash(self) -> None:
