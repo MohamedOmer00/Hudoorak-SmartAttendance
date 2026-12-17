@@ -82,7 +82,9 @@ except Exception:
 "@
     Write-Host ""
     Write-Host "--- Python package and import probe (no model download/load) ---" -ForegroundColor Yellow
-    & $pythonCommand.Source -c $pythonProbe
+    # Feed the script through stdin. This avoids PowerShell 5.1 native-argument
+    # quote mangling when a multiline Python script is passed with python -c.
+    $pythonProbe | & $pythonCommand.Source -
     Write-Host ("Python probe exit code: {0}" -f $LASTEXITCODE)
 } else {
     Write-Warning "python.exe was not found on PATH."
