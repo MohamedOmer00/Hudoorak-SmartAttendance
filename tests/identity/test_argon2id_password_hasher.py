@@ -31,7 +31,7 @@ def config(**overrides) -> Argon2idPasswordHasherConfig:
         "max_verify_hash_len": 64,
         "max_encoded_hash_length": 512,
         "max_concurrent_operations": 2,
-        "concurrent_memory_budget_kib": 65_536,
+        "concurrent_memory_budget_kib": 131_072,
         "capacity_wait_seconds": 0.05,
     }
     values.update(overrides)
@@ -62,7 +62,7 @@ class Argon2idConfigurationTests(unittest.TestCase):
 
     def test_rejects_concurrency_memory_budget_underallocation(self) -> None:
         with self.assertRaises(ValueError):
-            config(concurrent_memory_budget_kib=38_911)
+            config(concurrent_memory_budget_kib=131_071)
 
     def test_rejects_invalid_capacity_wait(self) -> None:
         with self.assertRaises(ValueError):
@@ -154,6 +154,7 @@ class Argon2idPasswordHasherTests(unittest.TestCase):
         single_slot = Argon2idPasswordHasher(
             config(
                 max_concurrent_operations=1,
+                max_verify_memory_cost_kib=19_456,
                 concurrent_memory_budget_kib=19_456,
                 capacity_wait_seconds=0.01,
             )
