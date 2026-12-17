@@ -243,30 +243,31 @@ The first infrastructure implementation now exists at `backend/modules/identity/
 ### 15.1 Implemented controls
 
 - Uses `argon2-cffi==25.1.0`, Argon2id type and the library's standard encoded PHC representation.
-- The frozen `Argon2idPasswordHasherConfig` requires explicit hash costs, salt/hash sizes, encoded-hash verification ceilings, per-process operation limit, aggregate memory budget, and bounded capacity wait. No production configuration loader or fallback defaults exist.
+- The frozen `Argon2idPasswordHasherConfig` requires explicit hash costs, salt/hash sizes, encoded-hash verification ceilings, per-process operation limit, aggregate memory budget, bounded capacity wait, a profile identifier and a configuration version. No production configuration loader or fallback defaults exist. The adapter uses the library's supported Argon2 version 19 and Argon2id type; variant/version are not caller-selectable.
 - New hash creation rejects configured costs below the OWASP minimum candidate (19 MiB / 2 passes). That is a construction floor, not a chosen production profile.
 - Verification first checks the encoded PHC structure and Argon2id/version marker, then bounds memory, time, parallelism, salt/hash sizes and encoded length before invoking the Argon2 library. Verification memory budget accounts for the maximum accepted stored-hash cost multiplied by concurrent operations.
-- The adapter uses a per-instance bounded semaphore for hash and verify, fails closed on exhausted capacity, and must be instantiated once per worker process when runtime wiring is eventually approved.
+- The adapter uses a per-instance bounded semaphore for hash and verify, fails closed on exhausted capacity, releases permits on exceptions, and must be instantiated once per worker process when runtime wiring is eventually approved.
 - `needs_rehash` uses the configured hasher's parameter comparison after the encoded hash has passed the bounded inspection.
 - Password input is not trimmed, normalized, case-folded or truncated inside the hasher. NFC, minimum length, maximum request size, blocklist and other product policy remain separate application-boundary concerns.
 - It contains no database calls and must be invoked outside a database Unit of Work. No pepper or external secret is introduced.
 
 ### 15.2 Test coverage
 
-The dedicated suite `tests/identity/test_argon2id_password_hasher.py` contains 21 tests covering:
+The dedicated suite `tests/identity/test_argon2id_password_hasher.py` contains 23 tests covering:
 - immutable/validated configuration and explicit resource bounds;
 - port compatibility, Argon2id PHC output, random salts and exact-input verification;
 - wrong-password behavior, malformed hash rejection and oversized stored-hash parameter rejection before expensive verification;
 - legacy lower-cost Argon2id rehash behavior and rejection of non-Argon2id encodings;
 - hash secrecy in repr, Unicode non-normalization, bounded concurrency and safe exception wrapping.
 
-CI on commit `e28fdecdd084b90ec83bb32d3c28905a13ed6df0`:
+CI evidence for the adapter source/tests on commit `1212e7ebacfd1b9a0126265af3a89fb0c8b4fb4f`, with later benchmark-tool hardening on `d3eb91f06d9348a963eb692418540ec9a43380ef`:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Identity Contract and Foundation Tests | [50123162133](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162133) | SUCCESS — 109 tests, 7 skipped; includes all 21 adapter tests |
-| Identity Request Context API Tests | [50123162158](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162158) | SUCCESS |
-| Backend Attendance Tests | [50123162180](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162180) | SUCCESS — existing PostgreSQL/migration regression job |
+| Identity Contract and Foundation Tests | [50123945763](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945763) | SUCCESS — 111 tests, 7 skipped; includes all 23 adapter tests |
+| Identity Request Context API Tests | [50123945818](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945818) | SUCCESS |
+| Backend Attendance Tests | [50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) | SUCCESS — existing PostgreSQL/migration regression job |
+| Argon2id Benchmark Harness Tests | [50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) | SUCCESS — 8 benchmark harness tests |
 
 ### 15.3 Deliberately not implemented
 
@@ -278,3 +279,17 @@ CI on commit `e28fdecdd084b90ec83bb32d3c28905a13ed6df0`:
 - No persistent DB, migration, user credential, role, production image or production secret was changed.
 
 **Current work item state:** infrastructure adapter implemented and CI-verified; deployment wiring and production parameter selection remain BLOCKED.
+
+
+## 16. Benchmark-harness resource-bound hardening — 2026-12-17
+
+The standalone benchmark tool was hardened after review:
+- Maximum accepted parallelism is bounded at 16.
+- Memory cost is bounded at 1 GiB per operation.
+- Memory must be at least 8 KiB per lane.
+- The harness rejects an estimated Argon2 working-set larger than a detected cgroup-v2 memory limit before starting operations.
+- Tests now cover the parallelism and per-operation memory hard ceilings.
+
+The benchmark harness workflow was enabled on the dedicated adapter branch. Its final run [#50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) passed all 8 tests. The backend regression run [#50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) also passed on the corresponding branch head.
+
+The benchmark still requires an operator-supplied explicit memory budget and acknowledgement. It has not been run on the Al-Arda pilot host, and does not select production parameters.
