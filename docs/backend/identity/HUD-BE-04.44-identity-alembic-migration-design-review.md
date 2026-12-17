@@ -9,8 +9,8 @@
 | ORM foundation | HUD-BE-04.43 |
 | Candidate branch | feature/hudoorak-identity-migration-candidate |
 | Base branch | feature/hudoorak-membership-resolver-fastapi-boundary |
-| Proposed revision | 20261217_idn01 |
-| Proposed down_revision | 20261214_perm01 |
+| Candidate revision | 20261217_idn01 |
+| Parent revision | 20261214_perm01 |
 | Database target | PostgreSQL (CI currently uses PostgreSQL 18.7) |
 | Database mutation | Disposable PostgreSQL 18.7 CI only; no persistent database changed |
 
@@ -579,7 +579,7 @@ The candidate remains on its own review branch. Disposable CI success is not aut
 
 **Closure record — 17 December 2026**
 
-HUD-BE-04.44 is complete. The candidate is committed on `feature/hudoorak-identity-migration-candidate` at `e98fcee2b711f1975961b7414671bfb8d9e9563c`. Backend run #179 and Identity Contract run #227 both passed. The PostgreSQL concurrency race test passed, and the disposable-database downgrade/re-upgrade cycle passed.
+HUD-BE-04.44 is complete. The migration and test code passed CI on `feature/hudoorak-identity-migration-candidate` at `e98fcee2b711f1975961b7414671bfb8d9e9563c`. The closure documentation was then committed in `f32fe3ffa861cc515413aba4a5457c658d50b7d6` and `b7eee50e5579927e4043d1db1c35fcb8b5e01070`. Backend run #179 and Identity Contract run #227 both passed. The PostgreSQL concurrency race test passed, and the disposable-database downgrade/re-upgrade cycle passed.
 
 The CI suite reports four expected Tenant Isolation failures and sixteen skips. This stage has not resolved tenant isolation; the existing status remains `PASSED WITH 4 EXPECTED SECURITY GAPS`.
 
