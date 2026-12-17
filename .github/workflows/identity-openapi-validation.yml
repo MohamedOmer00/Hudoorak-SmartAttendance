@@ -8,6 +8,7 @@ on:
       - feature/hudoorak-membership-resolver-fastapi-boundary
       - feature/hudoorak-session-runtime-adapters
       - feature/hudoorak-auth-policy-resolution
+      - feature/hudoorak-argon2id-password-hasher
     paths:
       - "docs/backend/identity/**/*.yaml"
       - "docs/backend/identity/**/*.md"
@@ -18,6 +19,7 @@ on:
       - "backend/modules/identity/**"
       - "tests/identity/**"
       - "tests/__init__.py"
+      - "requirements-identity-hasher.txt"
   pull_request:
     branches:
       - main
@@ -55,7 +57,11 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install OpenAPI validator
-        run: python -m pip install "openapi-spec-validator>=0.7,<1" "SQLAlchemy>=2.0,<3"
+        run: >-
+          python -m pip install
+          "openapi-spec-validator>=0.7,<1"
+          "SQLAlchemy>=2.0,<3"
+          -r requirements-identity-hasher.txt
       - name: Validate Hudoorak identity contract invariants
         run: python .github/scripts/validate_identity_openapi_contract.py
       - name: Validate OpenAPI 3.1 document
