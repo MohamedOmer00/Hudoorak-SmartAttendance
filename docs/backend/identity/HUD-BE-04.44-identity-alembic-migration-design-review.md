@@ -585,6 +585,8 @@ The CI suite reports four expected Tenant Isolation failures and sixteen skips. 
 
 **Next workstream: HUD-BE-04.45 — Identity persistence repositories and transaction boundary.**
 
+Opening plan: `docs/backend/identity/HUD-BE-04.45-identity-persistence-repositories-plan.md`. The next workstream is open at its design gate; repository implementation has not yet started.
+
 Scope for the next workstream:
 1. Define repository interfaces and SQLAlchemy implementations for User, Membership, IdentitySession, and UserContact.
 2. Define the application-service transaction boundary, uniqueness-conflict mapping, and safe session lookup/rotation/revocation semantics.
