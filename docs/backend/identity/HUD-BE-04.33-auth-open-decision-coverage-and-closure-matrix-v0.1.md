@@ -268,3 +268,20 @@ HUD-BE-04.35 identified material gaps to resolve before implementation:
 10. OpenAPI membership selector and Gate Attendance branch principal must preserve the revised scope/context version contract.
 
 HUD-BE-04.36 defines TCTX-001..044. The catalog-integrity validator only validates that test definitions are complete and correctly categorized; it is not evidence that the actual functional controls pass. All functional cases remain unexecuted. AUTH-OPEN-01/12/14/16 and institutional Membership lifecycle decisions remain open. RG-04/RG-07 remain BLOCKED.
+
+
+## 18. HUD-BE-04.47 Authentication Security Policy Resolution — 2026-12-17
+
+HUD-BE-04.47 establishes an engineering resolution baseline for AUTH-OPEN-01..16 on branch `feature/hudoorak-auth-policy-resolution`. It explicitly separates engineering-selected boundaries from approvals that require Security, Product, institution, Legal/Privacy or Deployment authority.
+
+Key engineering boundaries recorded:
+- Opaque revocable server-side sessions remain the session model; expiry and renewal values are not guessed.
+- MFA is evaluated against effective server-side privilege and operation risk, not UI role labels; attendance biometrics and contact verification are not MFA.
+- Contact challenges remain provider-neutral and purpose-bound until a real provider and data-processing authority are approved.
+- Abuse controls are layered and shared across instances; numeric thresholds require pilot measurements and Operations approval.
+- Argon2id is selected; OWASP's 19 MiB / 2 iterations / 1 lane is a benchmark floor only. Production parameters require benchmarking on the actual pilot host.
+- Password policy has an explicit unresolved conflict: accepted SRS minimum 12 versus NIST SP 800-63B-4's 15 for single-factor and 8 when used only as part of MFA. No SRS requirement is silently changed.
+- Browser security direction is host-only Secure/HttpOnly/SameSite=Lax cookie, synchronizer CSRF, exact Origin and configured proxy trust; deployment values remain unapproved.
+- RBAC remains Membership-bound and deny-by-default; no protected business routes may be activated before RBAC and tenant-isolation gates pass.
+
+**Status:** the work item is an engineering baseline, not formal security or institutional approval. AUTH-OPEN-01..16 remain OPEN or PARTIAL; none is marked RESOLVED by this section. No production route, database, migration, role grant, provider, or runtime behavior is authorized. The full register and release gates are in HUD-BE-04.47.
