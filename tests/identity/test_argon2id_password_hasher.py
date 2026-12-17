@@ -33,6 +33,8 @@ def config(**overrides) -> Argon2idPasswordHasherConfig:
         "max_concurrent_operations": 2,
         "concurrent_memory_budget_kib": 131_072,
         "capacity_wait_seconds": 0.05,
+        "profile_id": "test-argon2id-minimum-candidate",
+        "config_version": 1,
     }
     values.update(overrides)
     return Argon2idPasswordHasherConfig(**values)
@@ -69,6 +71,12 @@ class Argon2idConfigurationTests(unittest.TestCase):
             config(capacity_wait_seconds=0)
         with self.assertRaises(ValueError):
             config(capacity_wait_seconds=31)
+
+    def test_requires_valid_profile_identifier(self) -> None:
+        with self.assertRaises(ValueError):
+            config(profile_id="")
+        with self.assertRaises(ValueError):
+            config(profile_id=" profile with spaces ")
 
 
 class Argon2idPasswordHasherTests(unittest.TestCase):
@@ -182,6 +190,26 @@ class Argon2idPasswordHasherTests(unittest.TestCase):
             with self.assertRaises(PasswordHashingUnavailable) as caught:
                 self.adapter.hash("sensitive synthetic password")
         self.assertNotIn("secret diagnostic", str(caught.exception))
+
+    def test_capacity_permit_is_released_after_backend_exception(self) -> None:
+        single_slot = Argon2idPasswordHasher(
+            config(
+                max_concurrent_operations=1,
+                max_verify_memory_cost_kib=19_456,
+                concurrent_memory_budget_kib=19_456,
+            )
+        )
+        with patch.object(
+            single_slot,
+            "_encode",
+            side_effect=[RuntimeError("synthetic failure"), "$argon2id$synthetic-result"],
+        ):
+            with self.assertRaises(PasswordHashingUnavailable):
+                single_slot.hash("first synthetic password")
+            self.assertEqual(
+                single_slot.hash("second synthetic password").value,
+                "$argon2id$synthetic-result",
+            )
 
 
 if __name__ == "__main__":
