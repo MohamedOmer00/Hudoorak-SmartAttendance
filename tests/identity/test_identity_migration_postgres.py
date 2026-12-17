@@ -7,6 +7,8 @@ back; they never target an arbitrary remote database.
 from __future__ import annotations
 
 import os
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -322,6 +324,151 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             {**base, "id": str(uuid4()), "credential_hash": b"x" * 31},
             "23514",
         )
+
+    def test_concurrent_overlapping_membership_inserts_allow_at_most_one_commit(self) -> None:
+        # Make the common parent fixtures visible to both independent transactions.
+        # The method explicitly removes the committed fixtures in its finally block.
+        self.transaction.commit()
+        self.transaction = self.connection.begin()
+        user_id = self._create_user()
+        self.transaction.commit()
+        self.transaction = self.connection.begin()
+
+        first_connection = self.engine.connect()
+        first_transaction = first_connection.begin()
+        second_started = threading.Event()
+        second_result: dict[str, object] = {}
+        second_membership_id = str(uuid4())
+        first_membership_id = str(uuid4())
+
+        first_insert = text(
+            """
+            INSERT INTO public.memberships (id, user_id, organization_id, branch_id)
+            VALUES (:id, :user_id, :organization_id, :branch_id)
+            """
+        )
+        first_params = {
+            "id": first_membership_id,
+            "user_id": str(user_id),
+            "organization_id": self.org_a,
+            "branch_id": self.branch_a1,
+        }
+        second_params = {
+            "id": second_membership_id,
+            "user_id": str(user_id),
+            "organization_id": self.org_a,
+            "branch_id": self.branch_a1,
+        }
+
+        def insert_from_second_connection() -> None:
+            with self.engine.connect() as second_connection:
+                second_transaction = second_connection.begin()
+                try:
+                    second_result["pid"] = second_connection.scalar(
+                        text("SELECT pg_backend_pid()")
+                    )
+                    second_started.set()
+                    second_connection.execute(first_insert, second_params)
+                    second_transaction.commit()
+                    second_result["outcome"] = "committed"
+                except DBAPIError as exc:
+                    second_transaction.rollback()
+                    second_result["sqlstate"] = getattr(exc.orig, "sqlstate", None)
+                except BaseException as exc:
+                    second_transaction.rollback()
+                    second_result["error"] = repr(exc)
+
+        worker = threading.Thread(
+            target=insert_from_second_connection,
+            name="hudoorak-membership-overlap-race",
+            daemon=True,
+        )
+        first_was_committed = False
+        try:
+            first_connection.execute(first_insert, first_params)
+            worker.start()
+            self.assertTrue(
+                second_started.wait(timeout=5),
+                "Second PostgreSQL transaction did not start.",
+            )
+
+            # Observe PostgreSQL waiting on the uncommitted conflicting row.
+            # This proves the two inserts overlapped in time rather than merely
+            # executing one after the other.
+            backend_pid = second_result["pid"]
+            deadline = time.monotonic() + 10
+            observed_lock_wait = False
+            while time.monotonic() < deadline:
+                with self.engine.connect() as monitor:
+                    wait_type = monitor.scalar(
+                        text(
+                            "SELECT wait_event_type FROM pg_stat_activity "
+                            "WHERE pid = :pid"
+                        ),
+                        {"pid": backend_pid},
+                    )
+                if wait_type == "Lock":
+                    observed_lock_wait = True
+                    break
+                if not worker.is_alive():
+                    break
+                time.sleep(0.05)
+
+            self.assertTrue(
+                observed_lock_wait,
+                "The second insert never waited on the first transaction; "
+                "the test did not establish a real concurrent exclusion check.",
+            )
+
+            first_transaction.commit()
+            first_was_committed = True
+            worker.join(timeout=10)
+            self.assertFalse(worker.is_alive(), "Second insert did not finish after first commit.")
+            self.assertEqual(
+                second_result.get("sqlstate"),
+                "23P01",
+                f"Expected exclusion violation 23P01, got {second_result!r}.",
+            )
+            self.assertNotIn("error", second_result)
+        finally:
+            if first_transaction.is_active:
+                first_transaction.rollback()
+            if worker.is_alive():
+                worker.join(timeout=10)
+            first_connection.close()
+
+            # The shared fixture parent rows were committed to make them visible
+            # across sessions. Remove all committed rows, even on assertion failure.
+            with self.connection.begin():
+                self.connection.execute(
+                    text("DELETE FROM public.memberships WHERE user_id = :user_id"),
+                    {"user_id": str(user_id)},
+                )
+                self.connection.execute(
+                    text("DELETE FROM public.identity_sessions WHERE user_id = :user_id"),
+                    {"user_id": str(user_id)},
+                )
+                self.connection.execute(
+                    text("DELETE FROM public.user_contacts WHERE user_id = :user_id"),
+                    {"user_id": str(user_id)},
+                )
+                self.connection.execute(
+                    text("DELETE FROM public.users WHERE id = :user_id"),
+                    {"user_id": str(user_id)},
+                )
+                self.connection.execute(
+                    text("DELETE FROM public.branches WHERE id IN (:a1, :a2, :b1)"),
+                    {
+                        "a1": self.branch_a1,
+                        "a2": self.branch_a2,
+                        "b1": self.branch_b1,
+                    },
+                )
+                self.connection.execute(
+                    text("DELETE FROM public.organizations WHERE id IN (:a, :b)"),
+                    {"a": self.org_a, "b": self.org_b},
+                )
+            self.transaction = self.connection.begin()
 
     def test_verified_contact_uniqueness_and_pending_duplicates(self) -> None:
         user_a = self._create_user()
