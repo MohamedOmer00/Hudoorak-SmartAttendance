@@ -477,61 +477,68 @@ The design is ready for review when the following are accepted:
 - Revision: `20261217_idn01`
 - Parent: `20261214_perm01`
 - Candidate branch: `feature/hudoorak-identity-migration-candidate`
+- Base branch: `feature/hudoorak-membership-resolver-fastapi-boundary`
 - Revision creation commit: `cfd9a6e14eb034912b02a73808304f0ac435bdba`
-- Follow-up correction to DO block terminators: `7dbf3182d091f2877407a6838748ea261929cdb2`
+- DO block terminator correction: `7dbf3182d091f2877407a6838748ea261929cdb2`
 
 ### Offline render result
 
-The full command `alembic upgrade head --sql` was attempted first. It stops in the pre-existing `20261214_perm01` migration because that revision checks database roles using a live result set, which offline SQL mode cannot provide. The workflow then successfully ran:
+The exact full-history command `alembic upgrade head --sql` was attempted first. It stops in the pre-existing `20261214_perm01` migration because that revision queries PostgreSQL roles through `op.get_bind().execute(...).scalar_one_or_none()`; an offline Alembic MockConnection cannot return a live query result. The CI render step records this limitation and successfully falls back to the candidate-only range:
 
 ```powershell
 alembic upgrade 20261214_perm01:head --sql
 ```
 
-This is the correct offline range for rendering only the new revision while preserving its parent revision boundary.
+This produces the actual DDL for the new revision with its required parent boundary; it is not hand-written SQL.
 
-Generated artifact:
-- Workflow: Backend Attendance Tests, run #170
-- Artifact: `hudoorak-identity-migration-sql`
-- Artifact ID: `17134924281`
-- Rendered SQL: 325 lines
+Latest reviewed artifact:
+- Workflow: Backend Attendance Tests, run #175
+- Artifact name: `hudoorak-identity-migration-sql`
+- Artifact ID: `17136726933`
+- Rendered output: 325 lines
 - SHA-256: `1a5aa1f00c11fbb2fcf800049ff47de08966bf7ac14096428fbd478508f8f3d6`
 
 ### Rendered SQL review findings
 
-The generated SQL confirms this order:
+The generated output confirms the intended order:
 
 1. Transaction begins.
-2. Fail-closed preflight checks the Alembic parent, existing Organizations/Branches tables, identity-table absence, Branch composite candidate key, active schema, effective role privileges, and extension availability.
-3. `btree_gist` is installed/detected in `public`; UUID and INTEGER GiST default operator classes are verified.
+2. Fail-closed preflight verifies parent revision, Organization/Branch prerequisites, absence of pre-existing identity tables, Branch composite candidate key, active/visible schema, effective role privileges, and extension availability.
+3. `btree_gist` is installed/detected in `public`; GiST default operator classes for UUID and INTEGER are verified.
 4. `users` is created.
-5. `memberships` is created with both Organization/Branch composite FKs, `(user_id, id)` unique key, lifecycle checks, and the GiST Exclusion Constraint.
+5. `memberships` is created with Organization and composite Branch FKs, `(user_id, id)` unique key, lifecycle checks, and the GiST Exclusion Constraint.
 6. Membership query indexes are created.
-7. `identity_sessions` is created with the same-user composite selected-Membership FK, SHA-256 length check, positive context version, and lifecycle checks.
+7. `identity_sessions` is created with the same-User selected-Membership composite FK, SHA-256 digest length check, positive context version, and lifecycle checks.
 8. Session query index is created.
-9. `user_contacts` and its three partial unique indexes plus lookup index are created.
-10. Catalog verification checks all four tables, required named constraints, the GiST exclusion backing index, and expected regular/partial indexes.
-11. Alembic version advances to `20261217_idn01`; the transaction commits.
+9. `user_contacts` and three partial unique indexes plus the lookup index are created.
+10. Catalog verification checks the four tables, named constraints, Exclusion Constraint backing GiST index, and expected regular/partial indexes.
+11. Alembic version advances to `20261217_idn01`; transaction commits.
 
 No identity-table grants, RLS policies, role changes, or FastAPI runtime activation are emitted.
 
 ### Disposable PostgreSQL verification
 
-Workflow run #170 on commit `7dbf3182d091f2877407a6838748ea261929cdb2` reported:
-- SQL offline render: success.
-- SQL artifact upload: success.
-- `alembic upgrade head` against disposable PostgreSQL 18.7: success.
-- `alembic check` after migration: success.
-- Full test discovery: one setup error because `tests/test_tenant_isolation_postgres.py` pinned the old revision `20261214_perm01`. This was a test harness revision assertion, not a migration or tenant-isolation assertion.
+The first run exposed a stale test-harness assertion that pinned the old Alembic head `20261214_perm01`. That expected revision was updated to `20261217_idn01` in commit `2ed92adb934e6b3c1c06d395f14bb0a90237c74e`.
 
-The pinned expected revision was updated to `20261217_idn01` in commit `2ed92adb934e6b3c1c06d395f14bb0a90237c74e`. Follow-up CI run #171 completed successfully, including full unit and PostgreSQL integration test discovery.
+Subsequent checks:
+- Run #171: successful full existing test discovery after updating the pinned Alembic head.
+- Run #174: successful candidate SQL render, PostgreSQL 18.7 upgrade, `alembic check`, and PostgreSQL identity behavior test suite.
+- Run #175: successful candidate SQL render, PostgreSQL 18.7 upgrade, `alembic check`, full test discovery, empty-only downgrade, verification that the four tables were removed while `btree_gist` remained in `public`, re-upgrade to head, and final `alembic check`.
+
+The new PostgreSQL behavior suite is `tests/identity/test_identity_migration_postgres.py`. It currently verifies:
+- duplicate branch-scope and Organization-wide overlap rejection (`23P01`);
+- non-overlapping branch scopes, different Users, and different Organizations are allowed;
+- ended scopes release overlap while suspended scopes continue to block it;
+- cross-Organization Branch references and cross-User selected Membership references are rejected;
+- invalid digest length and non-positive context version are rejected;
+- verified-contact uniqueness and pending duplicate behavior.
+
+Commit `27ad12276600209da665cbbff5fc3a86e4032322` added the PostgreSQL behavior tests. Commit `f11b9430455c739ec13913bf7658a5cbc614030a` added the disposable downgrade/re-upgrade verification step. A follow-up assertion for unique current primary contacts was added in commit `831c844eef131db2e09790cad9cf1d7a9e7adf00`; its CI run #176 was queued at the time this section was last updated.
 
 ### Remaining gates
 
-- CI run #171: passed (render, disposable PostgreSQL upgrade, Alembic metadata check, and test discovery).
-- Add/execute dedicated PostgreSQL behavior tests for overlapping membership scopes and independent-transaction concurrency.
-- Exercise the empty-only downgrade and re-upgrade on disposable PostgreSQL.
-- Review the downloaded SQL artifact before approving the candidate.
-- Keep persistent environments untouched until explicit approval.
+- Confirm CI run #176 for the added primary-contact uniqueness assertion.
+- Add a separate-connection concurrency test for simultaneous overlapping Membership inserts; sequential Exclusion Constraint tests do not prove the concurrency case.
+- Review/approve the candidate before merging or applying it to any persistent database.
 
-The candidate remains a review artifact. Successful execution on a disposable CI database is not authorization to run it on `hudoorak_dev`, staging, or production.
+The candidate remains on its own review branch. Disposable CI success is not authorization to apply it to `hudoorak_dev`, staging, or production. Tenant isolation remains a separate unfinished security workstream.
