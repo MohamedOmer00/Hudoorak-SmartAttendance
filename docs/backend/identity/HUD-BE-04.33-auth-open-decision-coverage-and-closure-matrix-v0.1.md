@@ -294,3 +294,26 @@ The HUD-BE-04.47 source inventory confirms that the current branch already conta
 The authentication repository lookup is currently by User ID; this does not establish a verified email/phone login-identifier resolver. The root repository also has no `requirements.txt`, `pyproject.toml` or lockfile; CI currently installs selected dependencies directly. The Argon2id library dependency and dependency-management strategy must be addressed explicitly when implementation is authorized.
 
 **Gate:** HUD-BE-04.48 remains NOT STARTED / BLOCKED pending formal resolution of the accepted SRS 12-character password rule versus the NIST SP 800-63B-4 single-factor/MFA minimum distinction, and identification of the actual pilot host/container resource envelope for benchmarking. No production password hasher, login route or authentication activation is claimed.
+
+
+## 20. HUD-BE-04.47 engineering-baseline closure and CI verification — 2026-12-17
+
+HUD-BE-04.47 is now **CLOSED as an engineering policy-resolution baseline** on branch `feature/hudoorak-auth-policy-resolution`. This closes the bounded documentation, implementation-readiness inventory, authority separation, and CI-verification work item only. It does **not** close any AUTH-OPEN decision.
+
+### 20.1 Verified CI evidence
+
+| Workflow | Run | Exact tested commit | Result |
+|---|---:|---|---|
+| Identity Contract and Foundation Tests | [50116611455](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50116611455) | `950959156a607ac6299f50d2b7622e4226c6325d` | SUCCESS |
+| Backend Attendance Tests | [50116611209](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50116611209) | `950959156a607ac6299f50d2b7622e4226c6325d` | SUCCESS |
+| Identity Request Context API Tests | [50116541900](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50116541900) | `0375a73adede15e14bd592e000f60d394ebd979b` | SUCCESS |
+
+The two workflows above tested the exact policy-document head and completed their validation/test jobs successfully. The Request Context API workflow is path-filtered and did not rerun for the final documentation-only commit; its successful evidence is from the preceding implementation commit on this branch. No claim is made that it ran on `9509591`.
+
+### 20.2 Closure boundaries
+
+- HUD-BE-04.47: **CLOSED — engineering baseline only**.
+- AUTH-OPEN-01..16: retain their previous OPEN / PARTIAL / EXTERNAL states. No decision is marked RESOLVED by this CI evidence or by the policy document.
+- HUD-BE-04.48: **NOT STARTED / BLOCKED** until the accepted SRS password-length conflict is resolved through change control and the pilot host/container resource envelope is identified for Argon2id benchmarking.
+- No production login, password, MFA, cookie, provider or protected business route was activated; no persistent database or migration was changed; no role grant was introduced.
+- This feature branch remains unmerged. Green CI does not constitute a security certification, institutional approval or production release authorization.
