@@ -6,13 +6,13 @@ from typing import Callable
 
 from backend.modules.identity.api.dependencies import IdentityRequestRuntime, SessionCredentialExtractor
 from backend.modules.identity.infrastructure.sqlalchemy_session_adapters import SqlAlchemyIdentityRequestPortsFactory
-from backend.modules.identity.ports.contracts import UnitOfWorkPort
+from backend.modules.identity.ports.repositories import IdentityPersistenceUnitOfWorkPort
 
 
 def create_sqlalchemy_identity_request_runtime(
     *,
     credential_extractor: SessionCredentialExtractor,
-    unit_of_work_factory: Callable[[], UnitOfWorkPort],
+    unit_of_work_factory: Callable[[], IdentityPersistenceUnitOfWorkPort],
     clock: Callable[[], datetime] | None = None,
 ) -> IdentityRequestRuntime:
     """Compose real same-UoW adapters without selecting HTTP credential policy."""
