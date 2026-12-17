@@ -378,6 +378,41 @@ class IdentityMigrationPostgreSQLTests(unittest.TestCase):
             "23505",
         )
 
+        # A User can have only one current verified primary per channel.
+        self.connection.execute(
+            text(
+                """
+                INSERT INTO public.user_contacts (
+                    id, user_id, channel, value_raw, value_normalized,
+                    verified_at, is_primary
+                ) VALUES (:id, :user_id, 'phone', :value, :normalized, :verified_at, true)
+                """
+            ),
+            {
+                "id": str(uuid4()),
+                "user_id": str(user_a),
+                "value": "+12025550101",
+                "normalized": "+12025550101",
+                "verified_at": now,
+            },
+        )
+        self._assert_sqlstate(
+            """
+            INSERT INTO public.user_contacts (
+                id, user_id, channel, value_raw, value_normalized,
+                verified_at, is_primary
+            ) VALUES (:id, :user_id, 'phone', :value, :normalized, :verified_at, true)
+            """,
+            {
+                "id": str(uuid4()),
+                "user_id": str(user_a),
+                "value": "+12025550102",
+                "normalized": "+12025550102",
+                "verified_at": now,
+            },
+            "23505",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
