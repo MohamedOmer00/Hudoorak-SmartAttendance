@@ -14,6 +14,7 @@ from typing import Callable, Generator, Protocol
 from fastapi import Depends, HTTPException, Request, status
 
 from backend.modules.identity.application.request_context import (
+    resolve_authenticated_session_context,
     resolve_request_authorization_subject,
 )
 from backend.modules.identity.domain.errors import (
@@ -27,14 +28,15 @@ from backend.modules.identity.domain.errors import (
     ValidationFailed,
 )
 from backend.modules.identity.domain.value_objects import (
+    AuthenticatedSessionContext,
     AuthorizationSubject,
     SessionCredential,
 )
 from backend.modules.identity.ports.contracts import (
     MembershipContextPort,
     SessionAuthenticatorPort,
-    UnitOfWorkPort,
 )
+from backend.modules.identity.ports.repositories import IdentityPersistenceUnitOfWorkPort
 
 
 class SessionCredentialExtractor(Protocol):
@@ -56,15 +58,23 @@ class IdentityRequestPortsFactory(Protocol):
     """
 
     def for_unit_of_work(
-        self, unit_of_work: UnitOfWorkPort
+        self, unit_of_work: IdentityPersistenceUnitOfWorkPort
     ) -> tuple[SessionAuthenticatorPort, MembershipContextPort]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticatedSessionRequest:
+    """Self-scoped authenticated request; no tenant context has been bound."""
+
+    unit_of_work: IdentityPersistenceUnitOfWorkPort
+    context: AuthenticatedSessionContext
 
 
 @dataclass(frozen=True, slots=True)
 class IdentityRequestRuntime:
     credential_extractor: SessionCredentialExtractor
     request_ports_factory: IdentityRequestPortsFactory
-    unit_of_work_factory: Callable[[], UnitOfWorkPort]
+    unit_of_work_factory: Callable[[], IdentityPersistenceUnitOfWorkPort]
 
 
 def _runtime_from_request(request: Request) -> IdentityRequestRuntime:
@@ -93,9 +103,60 @@ def _http_error(error: IdentityError) -> HTTPException:
     return HTTPException(status_code=http_status, detail={"code": code})
 
 
+def get_authenticated_session_request(
+    request: Request,
+) -> Generator[AuthenticatedSessionRequest, None, None]:
+    """Authenticate User + Session for self-scoped operations before Membership selection.
+
+    The yielded UnitOfWork remains active for the endpoint. This dependency does not
+    bind tenant GUCs: callers must restrict work to owner-scoped identity repositories
+    and must not use it for institution/branch resource queries.
+    """
+    runtime = _runtime_from_request(request)
+    try:
+        credential = runtime.credential_extractor.extract(request)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTHENTICATION_REQUIRED"},
+        ) from exc
+    if not isinstance(credential, SessionCredential):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTHENTICATION_REQUIRED"},
+        )
+
+    unit_of_work = runtime.unit_of_work_factory()
+    with unit_of_work:
+        try:
+            session_authenticator, _ = (
+                runtime.request_ports_factory.for_unit_of_work(unit_of_work)
+            )
+            context = resolve_authenticated_session_context(
+                credential,
+                session_authenticator=session_authenticator,
+            )
+        except IdentityError as exc:
+            raise _http_error(exc) from exc
+
+        yield AuthenticatedSessionRequest(
+            unit_of_work=unit_of_work,
+            context=context,
+        )
+
+
+def get_authenticated_session_context(
+    authenticated_request: AuthenticatedSessionRequest = Depends(
+        get_authenticated_session_request
+    ),
+) -> AuthenticatedSessionContext:
+    """Return User + Session identity for owner-scoped, non-tenant operations."""
+    return authenticated_request.context
+
+
 def get_identity_unit_of_work(
     request: Request,
-) -> Generator[UnitOfWorkPort, None, None]:
+) -> Generator[IdentityPersistenceUnitOfWorkPort, None, None]:
     """Authenticate, revalidate Membership and bind context inside one UnitOfWork."""
     runtime = _runtime_from_request(request)
     try:
@@ -131,7 +192,7 @@ def get_identity_unit_of_work(
 
 
 def get_authorization_subject(
-    unit_of_work: UnitOfWorkPort = Depends(get_identity_unit_of_work),
+    unit_of_work: IdentityPersistenceUnitOfWorkPort = Depends(get_identity_unit_of_work),
 ) -> AuthorizationSubject:
     """Expose the subject already resolved and bound by the request UnitOfWork."""
     subject = getattr(unit_of_work, "bound_subject", None)

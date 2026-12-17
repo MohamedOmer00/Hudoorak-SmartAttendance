@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from backend.modules.identity.domain.errors import (
     ChallengeExpired,
@@ -369,18 +369,45 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
 
     def test_session_listing_and_revocation_are_owner_scoped(self) -> None:
         fake = FakeSessionStore()
-        own = fake.create("user-001", "test")
-        other = fake.create("user-002", "test")
-        self.assertEqual(len(fake.list_active("user-001")), 1)
-        with self.assertRaises(Forbidden):
-            fake.revoke("user-001", other.session_id.value)
-        self.assertIsNotNone(fake.get_current(own.session_id.value))
-        self.assertTrue(fake.revoke("user-001", own.session_id.value).consumed)
-        self.assertIsNone(fake.get_current(own.session_id.value))
+        expires_at = fake.clock.now() + timedelta(hours=1)
+        own = fake.create("user-001", "test", expires_at)
+        other = fake.create("user-002", "test", expires_at)
+        self.assertEqual(
+            len(fake.list_active("user-001", own.descriptor.session_id.value)), 1
+        )
+        self.assertFalse(
+            fake.revoke("user-001", other.descriptor.session_id.value).consumed
+        )
+        self.assertIsNotNone(
+            fake.get_current("user-001", own.descriptor.session_id.value)
+        )
+        self.assertTrue(
+            fake.revoke("user-001", own.descriptor.session_id.value).consumed
+        )
+        self.assertIsNone(
+            fake.get_current("user-001", own.descriptor.session_id.value)
+        )
+
+    def test_session_issue_returns_secret_once_and_authentication_uses_it(self) -> None:
+        fake = FakeSessionStore()
+        issued = fake.create(
+            "user-001", "test",
+            fake.clock.now() + timedelta(hours=1),
+        )
+        self.assertNotIn(issued.credential.value, repr(issued))
+        self.assertEqual(
+            fake.authenticate(issued.credential),
+            issued.descriptor,
+        )
+        self.assertIsNone(fake.authenticate(SessionCredential("not-issued")))
 
     def test_session_membership_context_uses_compare_and_set_version(self) -> None:
         fake = FakeSessionStore()
-        session = fake.create("user-001", "test")
+        issued = fake.create(
+            "user-001", "test",
+            fake.clock.now() + timedelta(hours=1),
+        )
+        session = issued.descriptor
         selected = fake.compare_and_set_membership_context(
             "user-001", session.session_id.value, "membership-001", 1
         )
@@ -390,26 +417,35 @@ class SecurityBoundaryFakeTests(unittest.TestCase):
             fake.compare_and_set_membership_context(
                 "user-001", session.session_id.value, "membership-002", 1
             )
-        unchanged = fake.get_current(session.session_id.value)
+        unchanged = fake.get_current("user-001", session.session_id.value)
         self.assertEqual(unchanged.active_membership_id, ref("membership-001"))
         self.assertEqual(unchanged.context_version, 2)
 
     def test_session_membership_context_update_is_owner_scoped(self) -> None:
         fake = FakeSessionStore()
-        session = fake.create("user-001", "test")
+        issued = fake.create(
+            "user-001", "test",
+            fake.clock.now() + timedelta(hours=1),
+        )
+        session = issued.descriptor
         with self.assertRaises(NotFoundOrOutOfScope):
             fake.compare_and_set_membership_context(
                 "user-002", session.session_id.value, "membership-002", 1
             )
-        self.assertEqual(fake.get_current(session.session_id.value).context_version, 1)
+        self.assertEqual(
+            fake.get_current("user-001", session.session_id.value).context_version, 1
+        )
 
     def test_session_revoke_all_can_preserve_explicit_current_session(self) -> None:
         fake = FakeSessionStore()
-        first = fake.create("user-001", "test")
-        second = fake.create("user-001", "test")
-        fake.revoke_all("user-001", except_session_id=second.session_id.value)
-        self.assertIsNone(fake.get_current(first.session_id.value))
-        self.assertIsNotNone(fake.get_current(second.session_id.value))
+        expires_at = fake.clock.now() + timedelta(hours=1)
+        first = fake.create("user-001", "test", expires_at).descriptor
+        second = fake.create("user-001", "test", expires_at).descriptor
+        self.assertEqual(
+            fake.revoke_all("user-001", except_session_id=second.session_id.value), 1
+        )
+        self.assertIsNone(fake.get_current("user-001", first.session_id.value))
+        self.assertIsNotNone(fake.get_current("user-001", second.session_id.value))
 
     def test_invitation_is_single_use_and_bound_to_invitee(self) -> None:
         fake = FakeInvitationTokens()

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from backend.modules.identity.api.dependencies import (
     IdentityRequestRuntime,
+    get_authenticated_session_request,
     get_authorization_subject,
     get_identity_unit_of_work,
 )
@@ -190,6 +191,20 @@ class IdentityRequestContextApiTests(unittest.TestCase):
                 "context_version": subject.session.context_version,
             }
 
+        @self.app.get("/test/self-scoped")
+        def self_scoped(authenticated=Depends(get_authenticated_session_request)):
+            return {
+                "user_id": authenticated.context.user.user_id.value,
+                "session_id": authenticated.context.session.session_id.value,
+                "membership_id": (
+                    authenticated.context.session.active_membership_id.value
+                    if authenticated.context.session.active_membership_id is not None
+                    else None
+                ),
+                "tenant_bound": authenticated.unit_of_work.bound_subject is not None,
+                "uow_exited": authenticated.unit_of_work.exited,
+            }
+
         @self.app.get("/test/uow")
         def protected_uow(unit_of_work=Depends(get_identity_unit_of_work)):
             subject = unit_of_work.bound_subject
@@ -315,6 +330,46 @@ class IdentityRequestContextApiTests(unittest.TestCase):
         unit = self.uow_factory.created[0]
         self.assertIsNotNone(unit.bound_subject)
         self.assertTrue(unit.exited)
+
+    def test_authenticated_session_without_membership_can_use_self_scoped_dependency(self):
+        self.authenticator.sessions["pre-membership"] = make_session(
+            user_id="user-pre", session_id="session-pre", membership_id=None
+        )
+        response = self.client.get(
+            "/test/self-scoped", headers={"x-test-session": "pre-membership"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "user_id": "user-pre",
+            "session_id": "session-pre",
+            "membership_id": None,
+            "tenant_bound": False,
+            "uow_exited": False,
+        })
+        self.assertEqual(len(self.uow_factory.created), 1)
+        self.assertTrue(self.uow_factory.created[0].exited)
+
+    def test_self_scoped_dependency_does_not_trust_client_identity_headers(self):
+        response = self.client.get(
+            "/test/self-scoped",
+            headers={
+                "x-test-session": "valid-secret",
+                "x-user-id": "attacker-user",
+                "x-membership-id": "attacker-membership",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user_id"], "user-1")
+        self.assertEqual(response.json()["membership_id"], "membership-1")
+        self.assertFalse(response.json()["tenant_bound"])
+
+    def test_self_scoped_dependency_rejects_invalid_session(self):
+        response = self.client.get(
+            "/test/self-scoped", headers={"x-test-session": "not-valid"}
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"]["code"], "AUTHENTICATION_REQUIRED")
+        self.assertTrue(self.uow_factory.created[0].exited)
 
     def test_missing_runtime_fails_closed(self):
         self.app.state.identity_request_runtime = None

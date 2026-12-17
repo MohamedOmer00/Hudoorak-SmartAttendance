@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/hudoorak-membership-resolver-fastapi-boundary
+      - feature/hudoorak-session-runtime-adapters
     paths:
       - "backend/modules/identity/**"
       - "tests/identity/**"
@@ -12,6 +13,7 @@ on:
   pull_request:
     branches:
       - feature/hudoorak-identity-sqlalchemy-uow
+      - feature/hudoorak-session-runtime-adapters
     paths:
       - "backend/modules/identity/**"
       - "tests/identity/**"

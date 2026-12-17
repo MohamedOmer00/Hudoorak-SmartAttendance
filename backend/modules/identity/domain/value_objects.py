@@ -142,6 +142,18 @@ class AuthorizationSubject:
 
 
 @dataclass(frozen=True, slots=True)
+class AuthenticatedSessionContext:
+    """Authenticated global User + server-side Session before a Membership is selected."""
+
+    user: UserPrincipal
+    session: SessionPrincipal
+
+    def __post_init__(self) -> None:
+        if self.user.user_id != self.session.user_id:
+            raise ValueError("Authenticated User and Session must refer to the same User.")
+
+
+@dataclass(frozen=True, slots=True)
 class AuthorizationDecision:
     allowed: bool
     reason_code: str

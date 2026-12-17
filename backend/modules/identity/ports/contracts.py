@@ -1,12 +1,10 @@
-"""Typed service ports for the accepted HUD-BE-03.4 identity boundaries.
-
-These protocols define seams only. Concrete security, provider and persistence
-behavior remains blocked by the corresponding AUTH-OPEN decision and RG gate.
-"""
+"""Typed service ports for the accepted HUD-BE-03.4 identity boundaries."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Mapping, Protocol, Sequence, runtime_checkable
 
+from backend.modules.identity.domain.records import IssuedSession
 from backend.modules.identity.domain.value_objects import (
     ActiveMembershipContext,
     AuthorizationSubject,
@@ -45,11 +43,8 @@ class IdentityContextPort(Protocol):
 class MembershipContextPort(Protocol):
     """Authoritative Membership read boundary.
 
-    resolve_active must reload current persistence state on every protected request;
-    enforce Membership ownership by the supplied authenticated User; reject suspended
-    or ended memberships; verify the parent Organization is usable; and for Branch
-    scope verify that the persisted Branch belongs to the same Organization. It must
-    return the exact selected Membership only, never aggregate other memberships.
+    resolve_active reloads the exact User-owned Membership and its live parent
+    Organization/Branch state. It never unions Memberships or permission grants.
     """
 
     def list_for_user(self, user_id: str) -> Sequence[MembershipSummary]: ...
@@ -113,14 +108,11 @@ class MfaVerifierPort(Protocol):
 
 @runtime_checkable
 class SessionAuthenticatorPort(Protocol):
-    """Authenticate an opaque HTTP credential against authoritative server-side state.
+    """Authenticate an opaque credential against authoritative server-side state.
 
-    Implementations must validate the credential verifier, active/revoked/expired
-    Session state, account eligibility and the current selected Membership reference.
-    They must return a fresh SessionDescriptor loaded from trusted persistence,
-    including its current context_version, or None for an invalid credential. They
-    must not derive User, Session or Membership identity from client claims.
-    The FastAPI composition layer creates this adapter inside the request UnitOfWork.
+    An implementation verifies only a digest, rejects revoked/expired sessions and
+    inactive Users, then revalidates the selected Membership if one is present.
+    It returns a fresh descriptor or None. The raw credential is never persisted.
     """
 
     def authenticate(
@@ -130,14 +122,24 @@ class SessionAuthenticatorPort(Protocol):
 
 @runtime_checkable
 class SessionStorePort(Protocol):
+    """Owner-scoped lifecycle operations over a server-side Session.
+
+    The caller supplies an absolute expires_at chosen by an approved policy. This
+    port does not invent idle/absolute lifetimes or cookie/CSRF settings.
+    """
+
     def create(
         self,
         user_id: str,
         assurance_context: str,
+        expires_at: datetime,
         membership_context: str | None = None,
-    ) -> SessionDescriptor: ...
+        device_summary: str | None = None,
+    ) -> IssuedSession: ...
 
-    def get_current(self, session_reference: str) -> SessionDescriptor | None: ...
+    def get_current(
+        self, user_id: str, session_id: str
+    ) -> SessionDescriptor | None: ...
 
     def compare_and_set_membership_context(
         self,
@@ -147,13 +149,15 @@ class SessionStorePort(Protocol):
         expected_context_version: int,
     ) -> SessionDescriptor: ...
 
-    def list_active(self, user_id: str) -> Sequence[SessionSummary]: ...
+    def list_active(
+        self, user_id: str, current_session_id: str | None = None
+    ) -> Sequence[SessionSummary]: ...
 
     def revoke(self, user_id: str, session_id: str) -> ConsumeOutcome: ...
 
     def revoke_all(
         self, user_id: str, except_session_id: str | None = None
-    ) -> ConsumeOutcome: ...
+    ) -> int: ...
 
 
 @runtime_checkable
@@ -178,11 +182,7 @@ class RegistrationReviewPort(Protocol):
     ) -> StudentRegistrationRequest: ...
 
     def decide(
-        self,
-        request_id: str,
-        reviewer: UserPrincipal,
-        decision: str,
-        reason: str,
+        self, request_id: str, reviewer: UserPrincipal, decision: str, reason: str
     ) -> RegistrationDecision: ...
 
 
@@ -204,13 +204,7 @@ class RateLimitPolicyPort(Protocol):
 
 @runtime_checkable
 class UnitOfWorkPort(Protocol):
-    """Transaction boundary; tenant binding must use the repository Session connection.
-
-    Implementations bind one validated AuthorizationSubject for the active transaction.
-    All repositories participating in that operation must share this UnitOfWork's
-    Session/Connection. Binding is immutable until commit or rollback, and transaction-
-    local context must not survive connection return to the pool.
-    """
+    """Transaction boundary shared by all repositories in one request/use case."""
 
     def __enter__(self) -> UnitOfWorkPort: ...
 

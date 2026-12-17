@@ -7,11 +7,13 @@ on:
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-membership-resolver-fastapi-boundary
       - feature/hudoorak-identity-migration-candidate
+      - feature/hudoorak-session-runtime-adapters
   pull_request:
     branches:
       - main
       - feature/hudoorak-identity-sqlalchemy-uow
       - feature/hudoorak-membership-resolver-fastapi-boundary
+      - feature/hudoorak-session-runtime-adapters
 
 permissions:
   contents: read

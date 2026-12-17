@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Mapping
 
 from backend.modules.identity.domain.errors import (
@@ -22,6 +22,7 @@ from backend.modules.identity.domain.errors import (
     Unauthenticated,
     ValidationFailed,
 )
+from backend.modules.identity.domain.records import IssuedSession
 from backend.modules.identity.domain.value_objects import (
     OpaqueReference,
     ActiveMembershipContext,
@@ -311,22 +312,28 @@ class FakeMfaVerifier:
 
 
 class FakeSessionStore:
-    """In-memory owner-scoped session records; no cookies or bearer tokens are emitted."""
+    """Explicit in-memory test fake; never emits production credentials or cookies."""
 
     def __init__(self, clock: FakeClock | None = None) -> None:
         self.clock = clock or FakeClock()
         self._sequence = 0
         self._sessions: dict[str, dict[str, object]] = {}
-        self._current_by_user: dict[str, str] = {}
+        self._credential_to_session: dict[str, str] = {}
 
     def create(
         self,
         user_id: str,
         assurance_context: str,
+        expires_at: datetime,
         membership_context: str | None = None,
-    ) -> SessionDescriptor:
+        device_summary: str | None = None,
+    ) -> IssuedSession:
+        now = self.clock.now()
+        if expires_at <= now:
+            raise ValidationFailed("Test session expiry must be in the future.")
         self._sequence += 1
         session_id = f"test-session-{self._sequence:04d}"
+        credential = SessionCredential(f"TEST_ONLY_SESSION_SECRET_{self._sequence:04d}")
         descriptor = SessionDescriptor(
             session_id=_make_ref(session_id),
             user_id=_make_ref(user_id),
@@ -335,22 +342,31 @@ class FakeSessionStore:
         )
         self._sessions[session_id] = {
             "descriptor": descriptor,
-            "created_at": self.clock.now(),
-            "last_seen_at": self.clock.now(),
+            "created_at": now,
+            "last_seen_at": None,
+            "expires_at": expires_at,
+            "device_summary": device_summary,
             "active": True,
         }
-        self._current_by_user[user_id] = session_id
-        return descriptor
+        self._credential_to_session[credential.value] = session_id
+        return IssuedSession(credential=credential, descriptor=descriptor)
 
-    def get_current(self, session_reference: str) -> SessionDescriptor | None:
-        record = self._sessions.get(session_reference)
-        if record is None or not record["active"]:
+    def get_current(self, user_id: str, session_id: str) -> SessionDescriptor | None:
+        record = self._sessions.get(session_id)
+        if record is None or not record["active"] or record["expires_at"] <= self.clock.now():
             return None
-        return record["descriptor"]  # type: ignore[return-value]
+        descriptor = record["descriptor"]
+        if descriptor.user_id.value != user_id:
+            return None
+        return descriptor  # type: ignore[return-value]
 
     def authenticate(self, credential: SessionCredential) -> SessionDescriptor | None:
-        """Test-only lookup; production credentials require a verifier-backed adapter."""
-        return self.get_current(credential.value)
+        """Test-only credential map; production uses a SHA-256 verifier in PostgreSQL."""
+        session_id = self._credential_to_session.get(credential.value)
+        if session_id is None:
+            return None
+        descriptor = self._sessions[session_id]["descriptor"]
+        return self.get_current(descriptor.user_id.value, session_id)
 
     def compare_and_set_membership_context(
         self,
@@ -365,10 +381,14 @@ class FakeSessionStore:
         descriptor = record["descriptor"]
         if descriptor.user_id.value != user_id:
             raise NotFoundOrOutOfScope("Session is not visible.")
-        if not record["active"]:
+        if not record["active"] or record["expires_at"] <= self.clock.now():
             raise Unauthenticated("Session is no longer active.")
         if descriptor.context_version != expected_context_version:
             raise Conflict("Session membership context version is stale.")
+        if descriptor.active_membership_id == (
+            _make_ref(membership_id) if membership_id is not None else None
+        ):
+            raise Conflict("Session Membership context is already selected.")
         updated = replace(
             descriptor,
             active_membership_id=_make_ref(membership_id) if membership_id else None,
@@ -377,19 +397,26 @@ class FakeSessionStore:
         record["descriptor"] = updated
         return updated
 
-    def list_active(self, user_id: str) -> tuple[SessionSummary, ...]:
+    def list_active(
+        self, user_id: str, current_session_id: str | None = None
+    ) -> tuple[SessionSummary, ...]:
         rows: list[SessionSummary] = []
         for session_id, record in self._sessions.items():
             descriptor = record["descriptor"]
-            if descriptor.user_id.value != user_id or not record["active"]:
+            if (
+                descriptor.user_id.value != user_id
+                or not record["active"]
+                or record["expires_at"] <= self.clock.now()
+            ):
                 continue
             rows.append(
                 SessionSummary(
                     session_id=descriptor.session_id,
                     user_id=descriptor.user_id,
-                    is_current=self._current_by_user.get(user_id) == session_id,
+                    is_current=current_session_id == session_id,
                     created_at=record["created_at"],  # type: ignore[arg-type]
                     last_seen_at=record["last_seen_at"],  # type: ignore[arg-type]
+                    device_summary=record["device_summary"],  # type: ignore[arg-type]
                 )
             )
         return tuple(rows)
@@ -397,19 +424,15 @@ class FakeSessionStore:
     def revoke(self, user_id: str, session_id: str) -> ConsumeOutcome:
         record = self._sessions.get(session_id)
         if record is None:
-            raise NotFoundOrOutOfScope("Session is not visible.")
+            return ConsumeOutcome(consumed=False)
         descriptor = record["descriptor"]
-        if descriptor.user_id.value != user_id:
-            raise Forbidden("A User cannot revoke another User's session.")
-        if not record["active"]:
+        if descriptor.user_id.value != user_id or not record["active"]:
             return ConsumeOutcome(consumed=False)
         record["active"] = False
-        if self._current_by_user.get(user_id) == session_id:
-            del self._current_by_user[user_id]
         return ConsumeOutcome(consumed=True)
 
-    def revoke_all(self, user_id: str, except_session_id: str | None = None) -> ConsumeOutcome:
-        changed = False
+    def revoke_all(self, user_id: str, except_session_id: str | None = None) -> int:
+        changed = 0
         for session_id, record in self._sessions.items():
             descriptor = record["descriptor"]
             if (
@@ -418,11 +441,8 @@ class FakeSessionStore:
                 and session_id != except_session_id
             ):
                 record["active"] = False
-                changed = True
-        current = self._current_by_user.get(user_id)
-        if current is not None and current != except_session_id:
-            self._current_by_user.pop(user_id, None)
-        return ConsumeOutcome(consumed=changed)
+                changed += 1
+        return changed
 
 
 class FakeInvitationTokens:

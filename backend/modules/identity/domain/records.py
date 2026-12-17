@@ -7,7 +7,9 @@ from datetime import datetime
 from backend.modules.identity.domain.value_objects import (
     OpaqueReference,
     PasswordHash,
+    SessionCredential,
     SessionCredentialDigest,
+    SessionDescriptor,
 )
 
 
@@ -98,6 +100,20 @@ class NewIdentitySession:
             raise ValueError("device_summary must be at most 255 characters.")
         if self.expires_at.tzinfo is None or self.expires_at.utcoffset() is None:
             raise ValueError("expires_at must be timezone-aware.")
+
+
+@dataclass(frozen=True, slots=True)
+class IssuedSession:
+    """One-time issuance result; credential is never included in repr/log output."""
+
+    credential: SessionCredential = field(repr=False)
+    descriptor: SessionDescriptor
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.credential, SessionCredential):
+            raise ValueError("Issued session requires a typed opaque credential.")
+        if not isinstance(self.descriptor, SessionDescriptor):
+            raise ValueError("Issued session requires a trusted SessionDescriptor.")
 
 
 @dataclass(frozen=True, slots=True)

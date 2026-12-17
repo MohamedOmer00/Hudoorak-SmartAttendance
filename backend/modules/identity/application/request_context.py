@@ -9,6 +9,7 @@ from __future__ import annotations
 from backend.modules.identity.domain.errors import Forbidden, Unauthenticated
 from backend.modules.identity.domain.value_objects import (
     ActiveMembershipContext,
+    AuthenticatedSessionContext,
     AuthorizationSubject,
     SessionCredential,
     SessionDescriptor,
@@ -20,6 +21,40 @@ from backend.modules.identity.ports.contracts import (
     MembershipContextPort,
     SessionAuthenticatorPort,
 )
+
+
+def resolve_authenticated_session_context(
+    credential: SessionCredential,
+    *,
+    session_authenticator: SessionAuthenticatorPort,
+) -> AuthenticatedSessionContext:
+    """Authenticate a User/Session without requiring tenant Membership selection.
+
+    This boundary is intended only for self-scoped identity operations such as
+    membership selection and the user's own session inventory. It does not bind
+    tenant context and does not authorize access to institution-scoped resources.
+    """
+    if not isinstance(credential, SessionCredential):
+        raise Unauthenticated("A valid session credential is required.")
+
+    descriptor = session_authenticator.authenticate(credential)
+    if descriptor is None or not isinstance(descriptor, SessionDescriptor):
+        raise Unauthenticated("The session is invalid, expired or revoked.")
+    try:
+        return AuthenticatedSessionContext(
+            user=UserPrincipal(
+                user_id=descriptor.user_id,
+                assurance_context=descriptor.assurance_context,
+            ),
+            session=SessionPrincipal(
+                session_id=descriptor.session_id,
+                user_id=descriptor.user_id,
+                active_membership_id=descriptor.active_membership_id,
+                context_version=descriptor.context_version,
+            ),
+        )
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise Unauthenticated("The session is invalid, expired or revoked.") from exc
 
 
 def resolve_request_authorization_subject(
