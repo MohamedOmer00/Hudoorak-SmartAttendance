@@ -97,7 +97,7 @@ Before issuing the extension command, the revision should verify:
 - `pg_available_extensions` contains `btree_gist`; otherwise the PostgreSQL server installation is missing the extension files and the migration must stop.
 - The effective migration role has `CREATE` privilege on the current database.
 - If `btree_gist` is already installed, its extension schema is `public`. If installed in a different schema, stop and require an explicit DBA decision; do not silently relocate a shared extension.
-- `public` is visible to the migration connection for default GiST operator-class resolution.
+- `public` is both the current creation schema (`current_schema() = 'public'`) and visible in `current_schemas(true)`, so unqualified ORM tables and default GiST operator-class resolution target the intended schema.
 - After installation or detection, `pg_extension` confirms the extension exists in the expected schema.
 
 Do not pin or automatically upgrade an extension version in this revision. Use the server's available default version and record the installed version in verification output.
