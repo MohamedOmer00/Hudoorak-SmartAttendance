@@ -1,6 +1,6 @@
 # HUD-DB-IRR-003 — Alembic Reconciliation
 
-**Status:** Selective restoration committed; CI verification pending.  
+**Status:** CLOSED — selective restoration and CI verification passed.  
 **Target branch:** `feature/hudoorak-membership-resolver-fastapi-boundary`  
 **Source reference:** `feature/hudoorak-tenant-isolation-probes` (files only; no branch merge or cherry-pick).
 
@@ -52,3 +52,18 @@ The BRANCH-only RLS policies on audit and retention rows are scope guards, not c
 ## Non-actions
 
 No merge, cherry-pick, force-push, local branch switch, database migration, role/grant change, RLS mutation, password change, ORM identity implementation, or identity persistence migration was performed by this reconciliation commit.
+
+
+## Final verification evidence
+
+The reconciled branch head `df073bb2f4fed0aa785e8904b77d8b0b5e4f1389` passed the following GitHub Actions checks:
+
+- Backend Attendance Tests push run #139 — passed.
+- Backend Attendance Tests pull-request run #140 — passed.
+- Tenant Context PostgreSQL Mechanics pull-request run #44 — passed.
+- Identity Contract and Foundation Tests pull-request run #198 — passed.
+- Identity Request Context API Tests pull-request run #17 — passed.
+
+The Backend Attendance workflow applied the reconciled Alembic chain using the restricted migrator, then passed `alembic check` and its PostgreSQL integration test suite. The role switch to `hudoorak_owner` was exercised by the workflow. No production or local migration-test database was modified by this reconciliation action.
+
+**Closure boundary:** Alembic reconciliation is closed for the reviewed branch and CI configuration. The four accepted tenant-isolation security gaps remain open; these passing workflows do not establish complete tenant isolation.
