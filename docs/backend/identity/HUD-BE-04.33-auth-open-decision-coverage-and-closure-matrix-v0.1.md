@@ -375,3 +375,75 @@ The benchmark tooling commit `e90e6675e1ae7f1c68ce2134fb1d62bcfb36beba` passed:
 - Backend Attendance Tests run [#50120721325](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721325) — SUCCESS, including the existing disposable PostgreSQL migration and integration suite.
 
 The benchmark harness is therefore CI-verified as a developer/operations tool. No benchmark was run on the Al-Arda host; CI timings are not pilot performance evidence. The runtime Argon2id adapter remains NOT STARTED / BLOCKED.
+
+
+## 25. HUD-BE-04.48 Argon2id infrastructure adapter implementation — 2026-12-17
+
+The preparation-only state recorded in Section 22 is superseded by this implementation update.
+
+A first infrastructure adapter has been implemented on branch `feature/hudoorak-argon2id-password-hasher`:
+- `backend/modules/identity/infrastructure/argon2_password_hasher.py` implements the existing `PasswordHasherPort`; no duplicate port was introduced.
+- `Argon2idPasswordHasherConfig` is immutable and requires explicit cost values, verification ceilings, salt/hash sizes, concurrency, aggregate memory budget and bounded capacity wait. It has no environment defaults or production fallback.
+- Hashing uses Argon2id and the standard PHC encoding. Verification bounds the encoded hash and its algorithm/version/memory/time/parallelism/length parameters before calling the library.
+- Verification resource accounting uses the highest accepted encoded-hash memory cost multiplied by maximum per-process concurrency, not merely the cost of newly created hashes.
+- A bounded per-instance semaphore limits expensive hash and verify calls. Runtime wiring must construct one shared adapter instance per worker process.
+- No password normalization, trimming or truncation is performed inside the hasher; validation/NFC/blocklist policy stays at the application boundary.
+- `requirements-identity-hasher.txt` pins `argon2-cffi==25.1.0` for component CI. It is not a complete application requirements manifest or evidence that the production image is packaged.
+- 23 focused tests cover configuration, profile/version traceability, exact-input behavior, random salts, malformed/oversized hash rejection, non-Argon2id rejection, legacy lower-cost rehash, repr secrecy, bounded concurrency, permit release after exceptions and safe exception handling.
+
+### 25.1 CI evidence on implementation head
+
+Adapter source/tests on commit `1212e7ebacfd1b9a0126265af3a89fb0c8b4fb4f` and the final benchmark-tool changes on `d3eb91f06d9348a963eb692418540ec9a43380ef` passed:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Identity Contract and Foundation Tests | [50123945763](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945763) | SUCCESS — 111 tests, 7 skipped, including all 23 Argon2id adapter tests |
+| Identity Request Context API Tests | [50123945818](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945818) | SUCCESS |
+| Backend Attendance Tests | [50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) | SUCCESS |
+
+### 25.2 Current authority and activation boundary
+
+| Item | Status |
+|---|---|
+| Argon2id infrastructure adapter | IMPLEMENTED / CI VERIFIED |
+| Component dependency for CI | PINNED |
+| Adapter instantiated by FastAPI runtime | NOT IMPLEMENTED |
+| Production cost/concurrency config | NOT SELECTED |
+| Product/SRS approval for uniform 15-character policy | PENDING — Issue #33 remains open |
+| Security approval for password policy | PENDING — Issue #33 remains open |
+| Al-Arda physical CPU/RAM/container resource envelope | PENDING |
+| Pilot-host benchmark | NOT RUN |
+| Application-level dependency packaging strategy | OPEN |
+| Password login, enrollment, change or recovery routes | NOT IMPLEMENTED |
+
+This implementation does not close AUTH-OPEN-06 and does not approve production activation. The previous statement that HUD-BE-04.48 had no adapter implementation is now historical; the correct state is **adapter implemented, application runtime wiring and production profile still blocked**. No persistent database, migration, user credential, role grant, production secret or production image was changed.
+
+
+## 26. Benchmark harness hardening and final CI results — 2026-12-17
+
+The standalone benchmark harness now rejects parallelism above 16, memory cost above 1 GiB per operation, and memory cost below 8 KiB per lane. It also compares the estimated Argon2 working set with a detected cgroup-v2 memory limit before starting the benchmark. The harness still requires an explicit operator memory budget and resource-use acknowledgement.
+
+Final related verification:
+- Argon2id Benchmark Harness Tests [#50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) — SUCCESS, 8 tests.
+- Backend Attendance Tests [#50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) — SUCCESS.
+- Identity Contract and Foundation Tests [#50123945763](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945763) — SUCCESS, 111 tests / 7 skipped; all 23 new adapter tests passed.
+- Identity Request Context API Tests [#50123945818](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945818) — SUCCESS.
+
+No pilot-host benchmark was executed. AUTH-OPEN-06 remains PARTIAL; formal SRS/Product and Security approval and physical campus host resource evidence remain pending. The Argon2id adapter remains implemented but not wired into FastAPI runtime.
+
+
+## 27. Argon2id adapter review corrections and final CI verification — 2026-12-17
+
+A focused configuration review of Draft PR #34 identified and fixed two edge cases:
+- The configuration now calculates the minimum PHC encoded string length required by its active Argon2id profile, salt and output lengths, and rejects a configured encoded-hash ceiling too small to accept hashes it creates.
+- New-hash configuration now accepts either documented OWASP minimum benchmark candidate (19 MiB / 2 passes / 1 lane, or 46 MiB / 1 pass / 1 lane), while rejecting profiles below both candidates.
+
+Two regression tests were added. The dedicated adapter suite now contains **25 tests**.
+
+Final CI on PR head `347ae3a6598b87c5789115bd44d1db886972ac81`:
+- Identity Contract and Foundation run [#50125621726](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621726) — SUCCESS; 113 tests, 7 skipped, including all 25 adapter tests.
+- Identity Request Context API run [#50125621719](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621719) — SUCCESS.
+- Backend Attendance run [#50125621735](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621735) — SUCCESS, including disposable PostgreSQL migrations and regression tests.
+- Benchmark Harness run [#50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) — SUCCESS; 8 tests on the unchanged benchmark-tool code.
+
+**Current status:** Argon2id infrastructure adapter implemented / CI verified in Draft PR #34; AUTH-OPEN-06 remains PARTIAL; Issue #33 remains OPEN without Product/SRS or Security approval; actual Al-Arda hardware resource envelope and pilot benchmark remain pending. Runtime wiring, production parameters and password login remain disabled.

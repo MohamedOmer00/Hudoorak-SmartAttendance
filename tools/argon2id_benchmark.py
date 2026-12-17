@@ -29,6 +29,7 @@ from argon2 import PasswordHasher, Type
 _PRIMARY_FLOOR = (19_456, 2)  # KiB, passes
 _HIGHER_MEMORY_FLOOR = (47_104, 1)  # KiB, passes
 _MAX_CONCURRENCY = 32
+_MAX_MEMORY_COST_KIB = 1_048_576  # 1 GiB per operation hard ceiling
 _MAX_SAMPLES_PER_WORKER = 2_000
 
 
@@ -52,6 +53,12 @@ def validate_profile(memory_cost_kib: int, time_cost: int, parallelism: int) -> 
     ):
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise ValueError(f"{name} must be a positive integer.")
+    if memory_cost_kib > _MAX_MEMORY_COST_KIB:
+        raise ValueError("memory_cost_kib exceeds the 1 GiB per-operation hard ceiling.")
+    if parallelism != 1:
+        raise ValueError("The documented OWASP benchmark candidates require parallelism=1.")
+    if memory_cost_kib < 8 * parallelism:
+        raise ValueError("memory_cost_kib must be at least 8 KiB per lane.")
     primary = memory_cost_kib >= _PRIMARY_FLOOR[0] and time_cost >= _PRIMARY_FLOOR[1]
     higher_memory = (
         memory_cost_kib >= _HIGHER_MEMORY_FLOOR[0]
@@ -75,12 +82,55 @@ def validate_memory_budget(
         raise ValueError("memory_budget_mib must be an integer.")
     if memory_budget_mib < 1:
         raise ValueError("memory_budget_mib must be positive.")
+    if isinstance(memory_cost_kib, bool) or not isinstance(memory_cost_kib, int) or memory_cost_kib < 1:
+        raise ValueError("memory_cost_kib must be a positive integer.")
+    if memory_cost_kib > _MAX_MEMORY_COST_KIB:
+        raise ValueError("memory_cost_kib exceeds the 1 GiB per-operation hard ceiling.")
     estimated_kib = memory_cost_kib * concurrency
     budget_kib = memory_budget_mib * 1024
     if estimated_kib > budget_kib:
         raise ValueError(
             "Requested Argon2 memory estimate exceeds the explicit benchmark budget: "
             f"{estimated_kib / 1024:.1f} MiB > {memory_budget_mib} MiB."
+        )
+
+
+def validate_cgroup_memory_headroom(
+    memory_cost_kib: int,
+    concurrency: int,
+    cgroup_snapshot: dict[str, int | None],
+) -> None:
+    """Reject a run that would exceed the current finite cgroup memory limit."""
+    if isinstance(memory_cost_kib, bool) or not isinstance(memory_cost_kib, int) or memory_cost_kib < 1:
+        raise ValueError("memory_cost_kib must be a positive integer.")
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int):
+        raise ValueError("concurrency must be an integer.")
+    if not 1 <= concurrency <= _MAX_CONCURRENCY:
+        raise ValueError(f"concurrency must be between 1 and {_MAX_CONCURRENCY}.")
+    if not isinstance(cgroup_snapshot, dict):
+        raise ValueError("cgroup_snapshot must be a dictionary.")
+
+    limit = cgroup_snapshot.get("memory_max_bytes")
+    current = cgroup_snapshot.get("memory_current_bytes")
+    if limit is None:
+        return
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("Detected cgroup memory limit is invalid.")
+    if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+        raise ValueError(
+            "Cannot verify cgroup memory headroom because current usage is unavailable."
+        )
+    if current > limit:
+        raise ValueError("Current cgroup memory usage already exceeds its configured limit.")
+
+    estimated_argon_bytes = memory_cost_kib * concurrency * 1024
+    projected_usage = current + estimated_argon_bytes
+    if projected_usage > limit:
+        available_mib = max(0, limit - current) / (1024 * 1024)
+        required_mib = estimated_argon_bytes / (1024 * 1024)
+        raise ValueError(
+            "Estimated Argon2 working memory exceeds current cgroup headroom: "
+            f"{required_mib:.1f} MiB required, {available_mib:.1f} MiB available."
         )
 
 
@@ -237,6 +287,7 @@ def run_benchmark(
         raise ValueError("warmups must be between 0 and 20.")
 
     before_cgroup = _cgroup_snapshot()
+    validate_cgroup_memory_headroom(memory_cost_kib, concurrency, before_cgroup)
     started_at = datetime.now(timezone.utc).isoformat()
     barrier = threading.Barrier(concurrency)
     started = time.perf_counter()
