@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/hudoorak-auth-policy-resolution
+      - feature/hudoorak-argon2id-password-hasher
     paths:
       - "tools/argon2id_benchmark.py"
       - "tools/tests/**"
