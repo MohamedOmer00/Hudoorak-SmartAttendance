@@ -17,7 +17,7 @@
 
 This document designs the one Alembic revision that will introduce the four accepted identity tables. It reviews DDL order, generated SQL shape, extension prerequisites, verification, and rollback.
 
-This is a design artifact only. No Alembic revision file is created, no migration is run, no extension is installed, and no database privileges or data are changed.
+This is a design artifact only. No Alembic revision file is created, no migration is run, no extension is installed, and no database privileges or data are changed. The existing Backend Attendance CI workflow runs `alembic upgrade head` against a disposable PostgreSQL service on this branch. Therefore, adding a versioned revision before approval would cause automated CI to execute it, even though it would not touch a persistent environment. The versioned migration file is intentionally deferred until this design is accepted.
 
 The design implements the ORM already registered by HUD-BE-04.43 and preserves HUD-BE-04.42. It does not activate identity API routes or grant application access to these tables.
 
@@ -135,7 +135,7 @@ The model uses `.ddl_if(dialect="postgresql")` to omit this PostgreSQL-only cons
 
 ## 6. Proposed SQL shape
 
-The following is the reviewed DDL shape. Alembic will emit equivalent PostgreSQL SQL using `op.create_table`, named constraints, and `op.create_index`. It is not an executable migration file.
+The following is the reviewed SQL shape derived from the registered ORM metadata. It is not yet Alembic's offline-rendered output because no versioned revision has been added. After design approval, the candidate revision must be rendered with `alembic upgrade head --sql`, and that exact output must be reviewed before any persistent-database execution. Alembic will use `op.create_table`, named constraints, and `op.create_index`; this document is not an executable migration file.
 
 ### 6.1 Users
 
