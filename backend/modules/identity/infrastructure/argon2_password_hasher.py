@@ -120,9 +120,14 @@ class Argon2idPasswordHasherConfig:
 
         if self.max_concurrent_operations > _MAX_CONCURRENT_OPERATIONS:
             raise ValueError("Per-process operation concurrency exceeds the hard ceiling.")
-        required_memory = self.memory_cost_kib * self.max_concurrent_operations
+        # Verification accepts stored hashes up to max_verify_memory_cost_kib,
+        # so the budget must cover that worst-case per-operation cost too.
+        required_memory = self.max_verify_memory_cost_kib * self.max_concurrent_operations
         if self.concurrent_memory_budget_kib < required_memory:
-            raise ValueError("Concurrent memory budget is below cost multiplied by concurrency.")
+            raise ValueError(
+                "Concurrent memory budget is below the maximum accepted verification cost "
+                "multiplied by concurrency."
+            )
 
         wait = self.capacity_wait_seconds
         if (
