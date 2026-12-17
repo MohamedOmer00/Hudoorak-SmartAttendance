@@ -22,9 +22,9 @@ class Argon2idBenchmarkToolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_profile(12_288, 2, 1)
 
-    def test_rejects_parallelism_above_hard_ceiling(self) -> None:
-        with self.assertRaises(ValueError):
-            validate_profile(19_456, 2, 17)
+    def test_rejects_parallelism_outside_minimum_candidate(self) -> None:
+        with self.assertRaisesRegex(ValueError, "parallelism=1"):
+            validate_profile(19_456, 2, 2)
 
     def test_rejects_memory_cost_above_hard_ceiling(self) -> None:
         with self.assertRaises(ValueError):
