@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Authentication |
 | Version | 0.1 |
-| Status | PROPOSED — REQUIRES PRODUCT / SECURITY DECISION |
+| Status | PROJECT-OWNER ACCEPTED RECOMMENDATION — FORMAL SRS / SECURITY APPROVAL PENDING |
 | Branch | feature/hudoorak-auth-policy-resolution |
 | Created | 2026-12-17 |
 | Related decision | AUTH-OPEN-06 |
@@ -95,3 +95,12 @@ The developer laptop is not accepted as a substitute for the pilot host benchmar
 ## 9. Verdict
 
 **PROPOSED — NOT APPROVED.** Engineering recommends Option A (uniform 15-character minimum) as the clearest policy for the current architecture. AUTH-OPEN-06 remains PARTIAL and HUD-BE-04.48 remains NOT STARTED / BLOCKED until the SRS/Product/Security decision and pilot-host benchmark inputs are available.
+
+
+## 10. Project-owner decision and submission status — 2026-12-17
+
+The Project Owner accepted the engineering recommendation to use a uniform 15-character minimum for all password-enabled Hudoorak accounts and authorized this change request to be raised for formal SRS/Product and Security review.
+
+This acceptance records the Project Owner's decision to sponsor the proposal. It is **not** a substitute for the approval of the accountable SRS/Product owner or Security authority, and it does not amend the accepted SRS. The proposal remains pending until those authorities record an explicit decision and the approved SRS revision/requirement IDs are updated.
+
+Implementation gate remains unchanged: HUD-BE-04.48 must not begin until the policy change is formally approved and the pilot host/container resource envelope is identified for Argon2id benchmarking.
