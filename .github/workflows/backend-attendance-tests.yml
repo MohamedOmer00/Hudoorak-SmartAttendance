@@ -166,3 +166,36 @@ jobs:
           PY
       - name: Run unit and PostgreSQL integration tests
         run: python -m unittest discover -s tests -v
+      - name: Verify empty-only identity downgrade and re-upgrade on disposable PostgreSQL
+        env:
+          DATABASE_URL: ${{ env.HUDOORAK_MIGRATOR_DATABASE_URL }}
+        run: |
+          alembic downgrade 20261214_perm01
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+
+          engine = create_engine(os.environ["DATABASE_URL"])
+          expected = {"users", "memberships", "identity_sessions", "user_contacts"}
+          with engine.connect() as connection:
+              remaining = expected.intersection(inspect(connection).get_table_names())
+              if remaining:
+                  raise SystemExit(f"Identity tables remain after downgrade: {sorted(remaining)}")
+              extension_schema = connection.scalar(
+                  text(
+                      """
+                      SELECT n.nspname
+                      FROM pg_extension AS e
+                      JOIN pg_namespace AS n ON n.oid = e.extnamespace
+                      WHERE e.extname = 'btree_gist'
+                      """
+                  )
+              )
+              if extension_schema != "public":
+                  raise SystemExit(
+                      f"Expected btree_gist to remain installed in public, got {extension_schema!r}"
+                  )
+          engine.dispose()
+          PY
+          alembic upgrade head
+          alembic check
