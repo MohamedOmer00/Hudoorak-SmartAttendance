@@ -95,6 +95,45 @@ def validate_memory_budget(
         )
 
 
+def validate_cgroup_memory_headroom(
+    memory_cost_kib: int,
+    concurrency: int,
+    cgroup_snapshot: dict[str, int | None],
+) -> None:
+    """Reject a run that would exceed the current finite cgroup memory limit."""
+    if isinstance(memory_cost_kib, bool) or not isinstance(memory_cost_kib, int) or memory_cost_kib < 1:
+        raise ValueError("memory_cost_kib must be a positive integer.")
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int):
+        raise ValueError("concurrency must be an integer.")
+    if not 1 <= concurrency <= _MAX_CONCURRENCY:
+        raise ValueError(f"concurrency must be between 1 and {_MAX_CONCURRENCY}.")
+    if not isinstance(cgroup_snapshot, dict):
+        raise ValueError("cgroup_snapshot must be a dictionary.")
+
+    limit = cgroup_snapshot.get("memory_max_bytes")
+    current = cgroup_snapshot.get("memory_current_bytes")
+    if limit is None:
+        return
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("Detected cgroup memory limit is invalid.")
+    if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+        raise ValueError(
+            "Cannot verify cgroup memory headroom because current usage is unavailable."
+        )
+    if current > limit:
+        raise ValueError("Current cgroup memory usage already exceeds its configured limit.")
+
+    estimated_argon_bytes = memory_cost_kib * concurrency * 1024
+    projected_usage = current + estimated_argon_bytes
+    if projected_usage > limit:
+        available_mib = max(0, limit - current) / (1024 * 1024)
+        required_mib = estimated_argon_bytes / (1024 * 1024)
+        raise ValueError(
+            "Estimated Argon2 working memory exceeds current cgroup headroom: "
+            f"{required_mib:.1f} MiB required, {available_mib:.1f} MiB available."
+        )
+
+
 def _package_version(package: str) -> str | None:
     try:
         return version(package)
@@ -248,12 +287,7 @@ def run_benchmark(
         raise ValueError("warmups must be between 0 and 20.")
 
     before_cgroup = _cgroup_snapshot()
-    estimated_argon_bytes = memory_cost_kib * concurrency * 1024
-    container_limit = before_cgroup.get("memory_max_bytes")
-    if container_limit is not None and estimated_argon_bytes > container_limit:
-        raise ValueError(
-            "Estimated Argon2 working memory alone exceeds the detected cgroup memory limit."
-        )
+    validate_cgroup_memory_headroom(memory_cost_kib, concurrency, before_cgroup)
     started_at = datetime.now(timezone.utc).isoformat()
     barrier = threading.Barrier(concurrency)
     started = time.perf_counter()
