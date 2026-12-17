@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Authentication |
 | Version | 0.1 |
-| Status | ENGINEERING RESOLUTION BASELINE — NOT FORMAL SECURITY / INSTITUTIONAL APPROVAL |
+| Status | ENGINEERING BASELINE COMPLETE — NOT FORMAL SECURITY / INSTITUTIONAL APPROVAL |
 | Branch | feature/hudoorak-auth-policy-resolution |
 | Parent | feature/hudoorak-session-runtime-adapters @ db1027be82a1375230617b7410e65a121b8c865c |
 | Date | 2026-12-17 |
@@ -132,3 +132,28 @@ The repository tree on this branch has no root `requirements.txt`, `pyproject.to
 ### 10.2 Current gate decision
 
 **HUD-BE-04.48 implementation remains NOT STARTED / BLOCKED.** The engineering boundary is clear, but the accepted password-length requirement conflict must be resolved through SRS/Product/Security change control, and the actual pilot host/container resource envelope must be identified for the benchmark. This work item does not authorize a development laptop benchmark to be treated as production evidence.
+
+
+## 11. Verification and engineering closure record — 2026-12-17
+
+The policy-resolution work item is closed as an **engineering baseline and traceability deliverable**. This is not closure of the AUTH-OPEN decisions themselves and does not authorize runtime authentication or production activation.
+
+### 11.1 CI evidence
+
+All recorded runs below are GitHub Actions executions on this feature branch:
+
+| Workflow | Run | Commit | Result | Scope verified |
+|---|---:|---|---|---|
+| Identity Contract and Foundation Tests | [50116611455](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50116611455) | `950959156a607ac6299f50d2b7622e4226c6325d` | SUCCESS | Identity contract invariants, OpenAPI 3.1 validation, Python compile, identity foundation unit tests, tenant-context contract-catalog validation |
+| Backend Attendance Tests | [50116611209](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50116611209) | `950959156a607ac6299f50d2b7622e4226c6325d` | SUCCESS | Backend compile, offline migration SQL artifact, restricted migrator upgrade, ORM/schema drift check, unit and PostgreSQL integration tests, disposable-database downgrade/re-upgrade and Alembic check |
+| Identity Request Context API Tests | [50116541900](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50116541900) | `0375a73adede15e14bd592e000f60d394ebd979b` | SUCCESS | Identity architecture/foundation tests, FastAPI request-context API tests, tenant-context contract-catalog validation |
+
+The first two runs completed successfully on the exact documentation head `9509591`. The Request Context API workflow is path-filtered to identity/API source, tests and its workflow file; it was not triggered by the documentation-only final commit. Its recorded successful run is on the preceding implementation commit in this same feature branch. Do not represent that run as execution on `9509591`.
+
+### 11.2 Closure statement
+
+- HUD-BE-04.47: **CLOSED — engineering policy baseline, source inventory, gate definition and CI verification recorded.**
+- AUTH-OPEN-01..16: **NOT CLOSED**; retain OPEN/PARTIAL/EXTERNAL states as shown in the decision register and canonical matrix.
+- HUD-BE-04.48 Argon2id adapter: **NOT STARTED / BLOCKED** by the password-policy change-control conflict and missing pilot host/container resource envelope.
+- No login/password/MFA runtime route, database mutation, migration application to a persistent database, role grant, production provider, production security configuration or protected business route was added or activated.
+- Feature branch remains isolated and unmerged. CI success is evidence for the tested code/contracts only; it is not security certification or production authorization.
