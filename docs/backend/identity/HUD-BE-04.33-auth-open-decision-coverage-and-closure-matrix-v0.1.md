@@ -285,3 +285,12 @@ Key engineering boundaries recorded:
 - RBAC remains Membership-bound and deny-by-default; no protected business routes may be activated before RBAC and tenant-isolation gates pass.
 
 **Status:** the work item is an engineering baseline, not formal security or institutional approval. AUTH-OPEN-01..16 remain OPEN or PARTIAL; none is marked RESOLVED by this section. No production route, database, migration, role grant, provider, or runtime behavior is authorized. The full register and release gates are in HUD-BE-04.47.
+
+
+## 19. Existing password-authentication foundation audit — 2026-12-17
+
+The HUD-BE-04.47 source inventory confirms that the current branch already contains `PasswordHasherPort`, the `PasswordHash` value object, a protected `UserAuthenticationRecord`, `UserRepositoryPort.get_for_authentication`, nullable User password-hash persistence, and SQLAlchemy repository mapping. Therefore the next password-hashing work must implement the infrastructure adapter behind the existing port rather than duplicate the application contract.
+
+The authentication repository lookup is currently by User ID; this does not establish a verified email/phone login-identifier resolver. The root repository also has no `requirements.txt`, `pyproject.toml` or lockfile; CI currently installs selected dependencies directly. The Argon2id library dependency and dependency-management strategy must be addressed explicitly when implementation is authorized.
+
+**Gate:** HUD-BE-04.48 remains NOT STARTED / BLOCKED pending formal resolution of the accepted SRS 12-character password rule versus the NIST SP 800-63B-4 single-factor/MFA minimum distinction, and identification of the actual pilot host/container resource envelope for benchmarking. No production password hasher, login route or authentication activation is claimed.
