@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 — Identity persistence |
-| Status | OPEN — DESIGN AND IMPLEMENTATION PLAN |
+| Status | INTERFACE DESIGN REVIEW COMPLETE — IMPLEMENTATION NOT STARTED |
 | Depends on | HUD-BE-04.42 contract v1.0; HUD-BE-04.43 ORM foundation; HUD-BE-04.44 migration candidate |
 | Candidate branch | feature/hudoorak-identity-migration-candidate |
 | Alembic candidate | 20261217_idn01 |
@@ -48,6 +48,28 @@ HUD-BE-04.44 was closed after Backend Attendance run #179 and Identity Contract 
 8. Store only the SHA-256 digest of a session secret. The raw credential must never be passed to a repository, stored, or logged.
 9. Contact uniqueness is enforced by database indexes; normalization and verification remain explicit service responsibilities. Catch only the intended unique-constraint conflicts and translate them to domain Conflict results.
 10. Do not claim full tenant isolation. Existing PostgreSQL tenant-isolation probes still have four documented expected security gaps.
+
+## 3.1 Interface design review completed
+
+The repository and Unit of Work interface review is recorded in:
+
+`docs/backend/identity/HUD-BE-04.45-repository-interfaces-and-uow-design-review.md`
+
+Recommended architecture:
+- Four purpose-specific repository Protocols: User, Membership, IdentitySession, UserContact.
+- A dedicated `IdentityPersistenceUnitOfWorkPort` extending the existing `UnitOfWorkPort` with typed repository accessors and `flush()`.
+- The SQLAlchemy Unit of Work creates all four repository adapters from its one private Session.
+- Application services access repositories through the Unit of Work; they never access a public SQLAlchemy Session or open an Engine connection.
+- Repositories return immutable framework-free domain records, never ORM objects.
+- Repository methods never commit; one application use case owns the transaction.
+
+The review also found two session-contract alignment items to resolve before implementing high-level SessionStore/SessionAuthenticator adapters:
+1. `assurance_context` exists in `SessionDescriptor` and `SessionStorePort.create()`, but not in the accepted identity_sessions persistence contract/model.
+2. `SessionSummary.last_seen_at` is non-nullable while the accepted database column is nullable. Recommended correction: make the domain field optional.
+
+The raw SessionCredential must be hashed at the application boundary. Repositories accept only a typed 32-byte digest. Existing Membership role labels remain outside Membership persistence and must not be synthesized by repository queries.
+
+The latest Backend Attendance run #179 skipped the existing direct-`hudoorak_app` Unit of Work PostgreSQL integration tests because their direct app-login test URL was not configured. The repository workstream must therefore add a dedicated minimally privileged CI-only test identity and execute the repository/UoW integration tests against the disposable PostgreSQL service. This does not authorize changes to persistent runtime grants.
 
 ## 4. Design decisions required before implementation
 
