@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | IMPLEMENTATION CANDIDATE — DISPOSABLE-CI VERIFICATION PENDING |
+| Status | CLOSED — ADAPTERS AND REQUEST COMPOSITION VERIFIED ON DISPOSABLE CI |
 | Branch | feature/hudoorak-session-runtime-adapters |
 | Date | 2026-12-17 |
 | Database changes | Disposable PostgreSQL CI only; no persistent changes authorized |
@@ -52,8 +52,50 @@ The new integration suite must run only on disposable PostgreSQL using the dedic
 
 Passing these tests proves adapter mechanics only. It does not prove production cookie/CSRF handling, real password/MFA authentication, RBAC, RLS or full Tenant Isolation.
 
-## 5. Closure gate
+## 5. Final verification and closure
 
-HUD-BE-04.46 may close only after the contracts and test fakes match the new one-time issuance result; PostgreSQL and unit tests pass; Backend Attendance and Identity Contract workflows pass on the exact final commit; and the branch remains isolated with no persistent database or runtime privilege changes.
+The implementation and fake contracts were updated together. The FastAPI request-context suite now covers two distinct paths:
 
-Current status: implementation candidate created; CI verification pending.
+- Selected-Membership path: authenticates the Session, revalidates the exact Membership, builds an AuthorizationSubject and binds the tenant context to the same request UnitOfWork.
+- Self-scoped User + Session path: allows authenticated operations such as the user's own Session inventory before a Membership has been selected. It deliberately does not bind tenant GUCs and must not be used for institution/branch resource queries.
+
+### CI evidence on the final implementation commit
+
+Final implementation commit: `f1e03eaec48690dcd293f68dcef8f253e9eacb9c`
+
+- Backend Attendance Tests — run **#194**, workflow ID `50113570814`: **success**.
+  - Offline migration SQL rendered (328 lines); no schema migration was applied to a persistent database.
+  - PostgreSQL 18.7 migration upgrade, Alembic metadata check, empty-only downgrade, extension-retention verification and re-upgrade succeeded on disposable CI.
+  - Full suite: **209 tests**, `OK (skipped=6, expected failures=4)`.
+  - All five new Session runtime PostgreSQL integration tests passed: digest-only storage, authentication, Membership revalidation, CAS and owner-scoped Session inventory/revocation.
+  - Existing known four Tenant Isolation expected failures remain open.
+- Identity Contract and Foundation Tests — run **#242**, workflow ID `50113570902`: **success**.
+  - **88 tests**, `OK (skipped=7)`; contract invariants, identity compilation, foundation tests and OpenAPI validation passed.
+- Identity Request Context API Tests — run **#37**, workflow ID `50113570800`: **success**.
+  - **16 API tests** passed, including the three new self-scoped request tests and existing selected-Membership / fail-closed request-context tests.
+
+The backend run still reports a non-failing psycopg `ResourceWarning` that a connection object was deleted while open. It was already present in the previous persistence workflow; this stage did not trace its source. Track it as a connection-lifecycle cleanup item. It is not represented as solved by the passing tests.
+
+### Final security boundary
+
+HUD-BE-04.46 closes the persistence-backed SessionStore/SessionAuthenticator adapters and their FastAPI request composition seams. It does **not** activate the production identity runtime or establish a login flow.
+
+Still intentionally not implemented/approved:
+
+- no production cookie or header extractor; the runtime composition helper requires an explicitly supplied extractor;
+- no login/password verification or MFA challenge route;
+- no idle timeout, absolute timeout profile, renewal interval or automatic credential rotation policy; `expires_at` is supplied explicitly by the caller and activity does not update `last_seen_at`;
+- no approved cookie, CSRF, Origin or reverse-proxy trust configuration;
+- no RBAC permission assignment/authorization integration;
+- no trusted tenant-context provenance, RLS hardening or full Tenant Isolation;
+- no persistent DB migration, application-role grant, role modification, or production deployment.
+
+The four existing Tenant Isolation expected failures remain open. The six skipped tests in Backend Attendance and seven skipped tests in the separate Identity Contract workflow remain explicitly skipped; they are not claimed as passing tests. New Session runtime PostgreSQL tests were executed successfully in the Backend Attendance disposable database.
+
+**Final stage status: HUD-BE-04.46 CLOSED — SessionStore, SessionAuthenticator, MembershipContext adapter and FastAPI request composition implemented and verified on disposable CI.**
+
+**Final code commit:** `f1e03eaec48690dcd293f68dcef8f253e9eacb9c`
+**Closure documentation commit:** recorded separately after this file update.
+**Branch:** `feature/hudoorak-session-runtime-adapters`
+**Persistent database changes:** none.
+**Production authentication activation:** none.
