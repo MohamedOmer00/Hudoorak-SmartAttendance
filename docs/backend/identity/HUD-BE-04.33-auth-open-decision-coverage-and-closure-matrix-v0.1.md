@@ -430,3 +430,20 @@ Final related verification:
 - Identity Request Context API Tests [#50123945818](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123945818) — SUCCESS.
 
 No pilot-host benchmark was executed. AUTH-OPEN-06 remains PARTIAL; formal SRS/Product and Security approval and physical campus host resource evidence remain pending. The Argon2id adapter remains implemented but not wired into FastAPI runtime.
+
+
+## 27. Argon2id adapter review corrections and final CI verification — 2026-12-17
+
+A focused configuration review of Draft PR #34 identified and fixed two edge cases:
+- The configuration now calculates the minimum PHC encoded string length required by its active Argon2id profile, salt and output lengths, and rejects a configured encoded-hash ceiling too small to accept hashes it creates.
+- New-hash configuration now accepts either documented OWASP minimum benchmark candidate (19 MiB / 2 passes / 1 lane, or 46 MiB / 1 pass / 1 lane), while rejecting profiles below both candidates.
+
+Two regression tests were added. The dedicated adapter suite now contains **25 tests**.
+
+Final CI on PR head `347ae3a6598b87c5789115bd44d1db886972ac81`:
+- Identity Contract and Foundation run [#50125621726](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621726) — SUCCESS; 113 tests, 7 skipped, including all 25 adapter tests.
+- Identity Request Context API run [#50125621719](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621719) — SUCCESS.
+- Backend Attendance run [#50125621735](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621735) — SUCCESS, including disposable PostgreSQL migrations and regression tests.
+- Benchmark Harness run [#50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) — SUCCESS; 8 tests on the unchanged benchmark-tool code.
+
+**Current status:** Argon2id infrastructure adapter implemented / CI verified in Draft PR #34; AUTH-OPEN-06 remains PARTIAL; Issue #33 remains OPEN without Product/SRS or Security approval; actual Al-Arda hardware resource envelope and pilot benchmark remain pending. Runtime wiring, production parameters and password login remain disabled.

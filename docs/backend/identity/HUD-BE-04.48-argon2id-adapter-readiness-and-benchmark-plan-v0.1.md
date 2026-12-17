@@ -293,3 +293,25 @@ The standalone benchmark tool was hardened after review:
 The benchmark harness workflow was enabled on the dedicated adapter branch. Its final run [#50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) passed all 8 tests. The backend regression run [#50124048678](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048678) also passed on the corresponding branch head.
 
 The benchmark still requires an operator-supplied explicit memory budget and acknowledgement. It has not been run on the Al-Arda pilot host, and does not select production parameters.
+
+
+## 17. Configuration review corrections and latest CI verification — 2026-12-17
+
+A focused review of the new adapter identified two configuration edge cases and corrected them on the PR branch:
+
+1. **Encoded-hash length consistency:** the configuration now computes the minimum PHC string length required by its selected Argon2id parameters, salt length and hash length. Construction fails when `max_encoded_hash_length` is too small to accept a hash the adapter itself would create. This prevents a misconfiguration that could create password hashes which the same adapter would immediately reject during verification.
+2. **OWASP candidate consistency:** new-hash configuration accepts either of the two documented OWASP minimum candidates used by the project benchmark plan: 19 MiB / 2 passes / 1 lane, or 46 MiB / 1 pass / 1 lane. A profile below both candidates is rejected. Neither candidate is thereby selected as a production profile.
+
+Two focused tests were added for these cases. The identity adapter suite now contains **25 tests**.
+
+### 17.1 Final CI evidence on commit `347ae3a6598b87c5789115bd44d1db886972ac81`
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Identity Contract and Foundation Tests | [50125621726](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621726) | SUCCESS — 113 tests, 7 skipped; all 25 Argon2id adapter tests passed |
+| Identity Request Context API Tests | [50125621719](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621719) | SUCCESS |
+| Backend Attendance Tests | [50125621735](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50125621735) | SUCCESS — existing backend/PostgreSQL migration and integration regression suite |
+
+The separate benchmark-harness tests remain verified by run [50124048604](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50124048604) (8 tests); the benchmark tool itself was unchanged in the latest adapter-only commits.
+
+**Updated implementation status:** adapter code and 25 focused tests are implemented and CI-verified in Draft PR #34. It remains uninstantiated by FastAPI, and no application login route, production cost profile, password policy, or production image is activated. No pilot-host performance benchmark has been run.
