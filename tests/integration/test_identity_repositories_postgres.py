@@ -323,6 +323,123 @@ class IdentityRepositoriesPostgreSQLTests(unittest.TestCase):
             self.assertIsNotNone(ended.ended_at)
             self.assertEqual(ended.ended_reason, "institutional separation")
 
+    def test_concurrent_primary_switches_leave_exactly_one_primary_contact(self) -> None:
+        user_id = self._new_user()
+        contact_a = self._new_contact(user_id, f"primary-a-{self.marker}@example.test")
+        contact_b = self._new_contact(user_id, f"primary-b-{self.marker}@example.test")
+        now = datetime.now(timezone.utc)
+        with self.uow_factory() as uow:
+            uow.contacts.claim_verified(
+                ref(user_id), contact_a.contact_id,
+                f"primary-a-{self.marker}@example.test", now
+            )
+            uow.contacts.claim_verified(
+                ref(user_id), contact_b.contact_id,
+                f"primary-b-{self.marker}@example.test", now
+            )
+        self._activate_user(user_id)
+        barrier = threading.Barrier(2)
+
+        def make_primary(contact_id: OpaqueReference):
+            with self.uow_factory() as uow:
+                barrier.wait(timeout=10)
+                return uow.contacts.set_primary(ref(user_id), "email", contact_id)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = (
+                executor.submit(make_primary, contact_a.contact_id),
+                executor.submit(make_primary, contact_b.contact_id),
+            )
+            results = [future.result(timeout=20) for future in futures]
+        self.assertTrue(all(result is not None for result in results))
+        with self.uow_factory() as uow:
+            contacts = uow.contacts.list_for_user(ref(user_id), "email")
+            primary = [contact for contact in contacts if contact.is_primary]
+            self.assertEqual(len(primary), 1)
+            self.assertIn(primary[0].contact_id, {contact_a.contact_id, contact_b.contact_id})
+
+    def test_concurrent_session_rotations_allow_only_one_replacement(self) -> None:
+        user_id = self._new_user()
+        self._activate_user(user_id)
+        now = datetime.now(timezone.utc)
+        old_digest = SessionCredentialDigest(
+            hashlib.sha256(f"rotation-old-{self.marker}".encode()).digest()
+        )
+        replacement_digests = (
+            SessionCredentialDigest(
+                hashlib.sha256(f"rotation-a-{self.marker}".encode()).digest()
+            ),
+            SessionCredentialDigest(
+                hashlib.sha256(f"rotation-b-{self.marker}".encode()).digest()
+            ),
+        )
+        with self.uow_factory() as uow:
+            session = uow.sessions.add(
+                NewIdentitySession(
+                    user_id=ref(user_id),
+                    credential_digest=old_digest,
+                    assurance_context="password",
+                    expires_at=now + timedelta(hours=1),
+                )
+            )
+        barrier = threading.Barrier(2)
+
+        def rotate(replacement: SessionCredentialDigest):
+            with self.uow_factory() as uow:
+                barrier.wait(timeout=10)
+                return uow.sessions.rotate_credential(
+                    ref(user_id), session.session_id, old_digest,
+                    replacement, now + timedelta(seconds=1)
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(rotate, digest) for digest in replacement_digests]
+            results = [future.result(timeout=20) for future in futures]
+        self.assertEqual(sum(result is not None for result in results), 1)
+        with self.uow_factory() as uow:
+            self.assertIsNone(uow.sessions.get_active_by_digest(old_digest, now + timedelta(seconds=2)))
+            matches = [
+                digest for digest in replacement_digests
+                if uow.sessions.get_active_by_digest(digest, now + timedelta(seconds=2)) is not None
+            ]
+            self.assertEqual(len(matches), 1)
+
+    def test_user_suspension_revokes_sessions_atomically_and_reactivation_does_not_restore_them(self) -> None:
+        user_id = self._new_user()
+        self._activate_user(user_id)
+        now = datetime.now(timezone.utc)
+        digest = SessionCredentialDigest(hashlib.sha256(f"session-suspend-{self.marker}".encode()).digest())
+        with self.uow_factory() as uow:
+            created = uow.sessions.add(
+                NewIdentitySession(
+                    user_id=ref(user_id),
+                    credential_digest=digest,
+                    assurance_context="password+mfa",
+                    expires_at=now + timedelta(hours=1),
+                )
+            )
+
+        with self.uow_factory() as uow:
+            suspended = uow.users.transition_status(
+                ref(user_id), "active", "suspended", now + timedelta(seconds=1)
+            )
+            self.assertEqual(suspended.status, "suspended")
+            revoked = uow.sessions.get_for_user(ref(user_id), created.session_id)
+            self.assertEqual(revoked.status, "revoked")
+            self.assertIsNotNone(revoked.revoked_at)
+            self.assertIsNone(uow.sessions.get_active_by_digest(digest, now + timedelta(seconds=2)))
+
+        with self.uow_factory() as uow:
+            reactivated = uow.users.transition_status(
+                ref(user_id), "suspended", "active", now + timedelta(seconds=3)
+            )
+            self.assertEqual(reactivated.status, "active")
+            self.assertEqual(
+                uow.sessions.get_for_user(ref(user_id), created.session_id).status,
+                "revoked",
+            )
+            self.assertIsNone(uow.sessions.get_active_by_digest(digest, now + timedelta(seconds=4)))
+
     def test_session_creation_requires_active_user_and_eligible_selected_membership(self) -> None:
         user_id = self._new_user()
         now = datetime.now(timezone.utc)

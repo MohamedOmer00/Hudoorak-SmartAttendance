@@ -246,7 +246,19 @@ class SqlAlchemyUserRepository(_Repository):
             values["activated_at"] = func.coalesce(User.activated_at, changed_at)
         result = self._session.execute(statement.values(**values).returning(User))
         row = result.scalar_one_or_none()
-        return _user_record(row) if row is not None else None
+        if row is None:
+            return None
+        if new_status in {"suspended", "closed"}:
+            # Security invariant: deactivation and session revocation share this UoW.
+            self._session.execute(
+                update(IdentitySession)
+                .where(
+                    IdentitySession.user_id == identity,
+                    IdentitySession.status == "active",
+                )
+                .values(status="revoked", revoked_at=changed_at)
+            )
+        return _user_record(row)
 
 
 class SqlAlchemyMembershipRepository(_Repository):

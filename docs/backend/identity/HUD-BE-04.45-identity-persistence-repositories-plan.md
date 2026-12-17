@@ -147,7 +147,7 @@ The implementation adds:
 
 The CI workflow creates a fresh random-password `hudoorak_identity_repo_test` login on the disposable PostgreSQL service and grants only schema usage, read access to Organization/Branch, and SELECT/INSERT/UPDATE on the four identity tables. It has no elevated role attributes, no runtime-role membership, and no grants on any persistent database. Fixture cleanup uses the disposable CI admin connection.
 
-The previous HUD-BE-04.44 run #179 predates this assurance-column amendment; it is not evidence for this amended schema. HUD-BE-04.45 closure requires a new successful CI run against the current candidate head, including compilation, offline SQL render, migration upgrade, ORM drift check, all unit/integration tests, and empty-only downgrade/re-upgrade.
+Candidate-head commit `18ae7393c5fa56059e9d6776794742827b517371` passed Backend Attendance run #189 and Identity Contract run #237. Run #189 included 197 tests (six skipped and four expected Tenant Isolation failures), PostgreSQL 18.7 migration upgrade, ORM drift check, and empty-only downgrade/re-upgrade. It verified the assurance-column amendment. A follow-up code commit adds atomic User suspension/closure Session revocation and concurrent primary-switch/session-rotation tests; the final candidate-head CI must also pass those additions before closure.
 
 ## 7. Explicit non-goals and safety gates
 
@@ -179,8 +179,8 @@ HUD-BE-04.45 may close only when the current candidate head passes all of the fo
 - [x] Contact claim, primary selection, retirement, and User activation concurrency invariants are implemented.
 - [x] Known integrity failures are mapped by exact constraint identity; unrelated failures are not swallowed.
 - [x] CI-only restricted PostgreSQL test identity is configured without persistent runtime grants.
-- [ ] Current candidate Backend Attendance workflow succeeds, including offline SQL render, PostgreSQL 18.7 upgrade, full test discovery, Alembic check, downgrade, and re-upgrade.
-- [ ] Current candidate Identity Contract/Foundation workflow succeeds.
-- [ ] Results and final commit/run identifiers are added to this plan and closure report.
+- [x] Candidate baseline commit `18ae7393c5fa56059e9d6776794742827b517371`: Backend Attendance run #189 and Identity Contract run #237 passed.
+- [ ] Follow-up candidate commit with User suspension/closure revocation and concurrent primary-switch/session-rotation tests passes Backend Attendance and Identity Contract workflows.
+- [ ] Results and final commit/run identifiers for the follow-up candidate are added to this plan and closure report.
 
 **Current status: implementation is committed to the isolated candidate branch; closure is pending the current-head CI verification. No persistent database has been changed, and runtime authentication remains disabled.**

@@ -606,6 +606,9 @@ After HUD-BE-04.44 closed, HUD-BE-04.45 ADR-001 resolved the existing domain con
 - Added PostgreSQL migration tests for NOT NULL and non-whitespace assurance.
 - Kept `last_seen_at` nullable; only the domain type was aligned to `datetime | None`.
 
-The earlier HUD-BE-04.44 run #179 verified the pre-amendment candidate only. It must not be cited as verification for the amended DDL. The amended migration must pass a new candidate-head Backend Attendance CI run, including offline SQL rendering, PostgreSQL 18.7 upgrade, metadata drift check, full repository tests, empty-only downgrade, extension retention, and re-upgrade.
+The earlier HUD-BE-04.44 run #179 verified the pre-amendment candidate only. The amended DDL was subsequently verified on candidate-head Backend Attendance run #189 (commit `18ae7393c5fa56059e9d6776794742827b517371`): offline SQL rendering, PostgreSQL 18.7 upgrade, metadata drift check, 197 tests, empty-only downgrade, extension retention, re-upgrade, and final `alembic check` all passed.
 
 No persistent database was changed by this amendment. If the candidate is ever applied to a persistent environment, migration immutability rules apply: an already-applied revision must not be edited; any later schema change requires a new forward revision.
+
+
+The later HUD-BE-04.45 follow-up adds repository-level lifecycle and concurrency behavior only; it does not alter the amended migration DDL. The follow-up CI run is tracked in the HUD-BE-04.45 plan.

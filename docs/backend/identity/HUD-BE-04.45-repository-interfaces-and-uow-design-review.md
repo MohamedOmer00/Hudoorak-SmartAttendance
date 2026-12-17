@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04.45 — Identity Persistence Repositories |
-| Status | DESIGN REVIEW COMPLETE — IMPLEMENTATION COMMITTED — CI VERIFICATION PENDING |
+| Status | DESIGN REVIEW COMPLETE — IMPLEMENTATION COMMITTED — FOLLOW-UP CI VERIFICATION PENDING |
 | Review date | 2026-12-17 |
 | Depends on | HUD-BE-04.42 v1.0; HUD-BE-04.43; HUD-BE-04.44 |
 | Branch | feature/hudoorak-identity-migration-candidate |
@@ -259,20 +259,20 @@ The existing UoW PostgreSQL integration tests currently require a direct hudoora
 - Strict UUID/INTEGER mapping helpers.
 - Four SQLAlchemy adapters.
 - Owner-scoped Membership/Session operations and current-state eligibility checks.
-- User/ Membership lifecycle transition guards.
-- Session credential rotation, expected-digest compare-and-set, and replay rejection.
-- Contact verification claim, primary selection, retirement, and last-verified-contact protections.
+- User/Membership lifecycle transition guards, including same-UoW revocation of active Sessions on User suspension/closure.
+- Session credential rotation, expected-digest compare-and-set, replay rejection, and concurrent rotation race tests.
+- Contact verification claim, primary selection, retirement, and last-verified-contact protections, with concurrent primary-switch tests.
 - Savepoint-based handling for known recoverable integrity conflicts.
 - Same-Session/same-backend PostgreSQL tests and multi-repository rollback tests.
 
 ### Verification completed
 
-Candidate-head commit `18ae7393c5fa56059e9d6776794742827b517371` passed both required workflows:
+Candidate-head baseline commit `18ae7393c5fa56059e9d6776794742827b517371` passed both required workflows:
 
 - Backend Attendance Tests run **#189** (`50107180921`): success. This includes Alembic offline SQL rendering, restricted-role migration upgrade, ORM metadata drift check, dedicated least-privilege repository test role, complete unit/PostgreSQL integration discovery, and empty-only downgrade/re-upgrade on disposable PostgreSQL.
 - Identity Contract and Foundation Tests run **#237** (`50107180806`): success. This includes contract invariants, OpenAPI 3.1 validation, module compilation, identity foundation tests, and tenant-context executable contract checks.
 
-The older HUD-BE-04.44 run #179 is superseded for this amended schema by candidate-head run #189. No persistent database, production migration, or runtime grants were changed.
+The older HUD-BE-04.44 run #179 is superseded for this amended schema by candidate-head run #189. A follow-up candidate adds same-UoW Session revocation on User suspension/closure and PostgreSQL concurrency tests for primary-contact switching and Session rotation. The final candidate-head CI run remains pending for those follow-up changes. No persistent database, production migration, or runtime grants were changed.
 
 ## 10. Final recommendation
 
@@ -280,4 +280,4 @@ Adopt the four purpose-specific repositories composed by one IdentityPersistence
 
 This is the smallest design that preserves dependency inversion, atomic multi-repository operations, same-connection tenant-context binding, and clear security ownership.
 
-**Review status: HUD-BE-04.45 COMPLETE ON THE ISOLATED CANDIDATE BRANCH.** Design conflicts are resolved, repository interfaces and SQLAlchemy adapters are committed, all four repositories share one UnitOfWork Session/transaction, and both candidate-head CI workflows passed. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows, nor does it authorize merging or applying the identity migration to a persistent database.
+**Design review status: COMPLETE. Implementation is committed on the isolated candidate branch; follow-up CI verification remains open.** The completed baseline passed run #189/#237. Additional lifecycle atomicity and concurrency tests were then added and must pass on the follow-up candidate head before HUD-BE-04.45 is closed. This does not implement or activate the high-level SessionStore/SessionAuthenticator request flows, nor does it authorize merging or applying the identity migration to a persistent database.
