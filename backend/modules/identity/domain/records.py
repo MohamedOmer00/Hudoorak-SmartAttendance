@@ -85,6 +85,8 @@ class NewIdentitySession:
     device_summary: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.credential_digest, SessionCredentialDigest):
+            raise ValueError("A typed SHA-256 session credential digest is required.")
         if (
             not isinstance(self.assurance_context, str)
             or not self.assurance_context
