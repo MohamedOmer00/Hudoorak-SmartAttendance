@@ -375,3 +375,45 @@ The benchmark tooling commit `e90e6675e1ae7f1c68ce2134fb1d62bcfb36beba` passed:
 - Backend Attendance Tests run [#50120721325](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721325) — SUCCESS, including the existing disposable PostgreSQL migration and integration suite.
 
 The benchmark harness is therefore CI-verified as a developer/operations tool. No benchmark was run on the Al-Arda host; CI timings are not pilot performance evidence. The runtime Argon2id adapter remains NOT STARTED / BLOCKED.
+
+
+## 25. HUD-BE-04.48 Argon2id infrastructure adapter implementation — 2026-12-17
+
+The preparation-only state recorded in Section 22 is superseded by this implementation update.
+
+A first infrastructure adapter has been implemented on branch `feature/hudoorak-argon2id-password-hasher`:
+- `backend/modules/identity/infrastructure/argon2_password_hasher.py` implements the existing `PasswordHasherPort`; no duplicate port was introduced.
+- `Argon2idPasswordHasherConfig` is immutable and requires explicit cost values, verification ceilings, salt/hash sizes, concurrency, aggregate memory budget and bounded capacity wait. It has no environment defaults or production fallback.
+- Hashing uses Argon2id and the standard PHC encoding. Verification bounds the encoded hash and its algorithm/version/memory/time/parallelism/length parameters before calling the library.
+- Verification resource accounting uses the highest accepted encoded-hash memory cost multiplied by maximum per-process concurrency, not merely the cost of newly created hashes.
+- A bounded per-instance semaphore limits expensive hash and verify calls. Runtime wiring must construct one shared adapter instance per worker process.
+- No password normalization, trimming or truncation is performed inside the hasher; validation/NFC/blocklist policy stays at the application boundary.
+- `requirements-identity-hasher.txt` pins `argon2-cffi==25.1.0` for component CI. It is not a complete application requirements manifest or evidence that the production image is packaged.
+- 21 focused tests cover configuration, exact-input behavior, random salts, malformed/oversized hash rejection, non-Argon2id rejection, legacy lower-cost rehash, repr secrecy, bounded concurrency and safe exception handling.
+
+### 25.1 CI evidence on implementation head
+
+Commit `e28fdecdd084b90ec83bb32d3c28905a13ed6df0` passed:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Identity Contract and Foundation Tests | [50123162133](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162133) | SUCCESS — 109 tests, 7 skipped, including all 21 Argon2id adapter tests |
+| Identity Request Context API Tests | [50123162158](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162158) | SUCCESS |
+| Backend Attendance Tests | [50123162180](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50123162180) | SUCCESS |
+
+### 25.2 Current authority and activation boundary
+
+| Item | Status |
+|---|---|
+| Argon2id infrastructure adapter | IMPLEMENTED / CI VERIFIED |
+| Component dependency for CI | PINNED |
+| Adapter instantiated by FastAPI runtime | NOT IMPLEMENTED |
+| Production cost/concurrency config | NOT SELECTED |
+| Product/SRS approval for uniform 15-character policy | PENDING — Issue #33 remains open |
+| Security approval for password policy | PENDING — Issue #33 remains open |
+| Al-Arda physical CPU/RAM/container resource envelope | PENDING |
+| Pilot-host benchmark | NOT RUN |
+| Application-level dependency packaging strategy | OPEN |
+| Password login, enrollment, change or recovery routes | NOT IMPLEMENTED |
+
+This implementation does not close AUTH-OPEN-06 and does not approve production activation. The previous statement that HUD-BE-04.48 had no adapter implementation is now historical; the correct state is **adapter implemented, application runtime wiring and production profile still blocked**. No persistent database, migration, user credential, role grant, production secret or production image was changed.
