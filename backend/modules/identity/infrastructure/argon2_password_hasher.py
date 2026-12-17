@@ -29,6 +29,8 @@ from backend.modules.identity.ports.contracts import PasswordHasherPort
 # OWASP minimum benchmark candidate; not a production profile selection.
 _MIN_MEMORY_COST_KIB = 19_456
 _MIN_TIME_COST = 2
+_ALTERNATE_MIN_MEMORY_COST_KIB = 47_104  # 46 MiB
+_ALTERNATE_MIN_TIME_COST = 1
 _MAX_VERIFY_MEMORY_COST_KIB = 1_048_576  # 1 GiB hard ceiling per encoded hash
 _MAX_VERIFY_TIME_COST = 10
 _MAX_VERIFY_PARALLELISM = 16
@@ -96,10 +98,19 @@ class Argon2idPasswordHasherConfig:
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be a positive integer.")
 
-        if self.memory_cost_kib < _MIN_MEMORY_COST_KIB:
-            raise ValueError("Argon2id memory cost is below the OWASP minimum candidate.")
-        if self.time_cost < _MIN_TIME_COST:
-            raise ValueError("Argon2id time cost is below the OWASP minimum candidate.")
+        primary_minimum = (
+            self.memory_cost_kib >= _MIN_MEMORY_COST_KIB
+            and self.time_cost >= _MIN_TIME_COST
+        )
+        alternate_minimum = (
+            self.memory_cost_kib >= _ALTERNATE_MIN_MEMORY_COST_KIB
+            and self.time_cost >= _ALTERNATE_MIN_TIME_COST
+        )
+        if not (primary_minimum or alternate_minimum):
+            raise ValueError(
+                "Argon2id costs must meet at least one OWASP minimum profile: "
+                "19 MiB / 2 passes or 46 MiB / 1 pass."
+            )
         if self.memory_cost_kib < 8 * self.parallelism:
             raise ValueError("Memory cost must be at least 8 KiB per lane.")
 

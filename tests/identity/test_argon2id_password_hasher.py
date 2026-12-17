@@ -54,6 +54,15 @@ class Argon2idConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             config(time_cost=1)
 
+    def test_accepts_owasp_higher_memory_alternate_profile(self) -> None:
+        settings = config(
+            memory_cost_kib=47_104,
+            time_cost=1,
+            max_verify_memory_cost_kib=65_536,
+        )
+        self.assertEqual(settings.memory_cost_kib, 47_104)
+        self.assertEqual(settings.time_cost, 1)
+
     def test_rejects_bool_instead_of_integer(self) -> None:
         with self.assertRaises(ValueError):
             config(parallelism=True)
