@@ -365,3 +365,13 @@ The non-runtime benchmark preparation has advanced from design-only documentatio
 The accepted runtime ADR already defines the pilot target: Al-Arda on-premises, Ubuntu Server 26.04.1 LTS amd64, Docker Compose v2, one FastAPI process and one separate private AI-inference process on the same host, CPU-first. Exact physical CPU/RAM and container resource allocations remain deferred and are required before any representative pilot benchmark.
 
 **Status:** AUTH-OPEN-06 remains PARTIAL; Issue #33 is open with no Product/SRS or Security approval recorded. HUD-BE-04.48 runtime Argon2id adapter remains NOT STARTED / BLOCKED. The benchmark tool is an engineering utility only, not a password adapter or production setting.
+
+
+## 24. HUD-BE-04.48 benchmark harness CI verification — 2026-12-17
+
+The benchmark tooling commit `e90e6675e1ae7f1c68ce2134fb1d62bcfb36beba` passed:
+- Argon2id Benchmark Harness Tests run [#50120721482](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721482) — SUCCESS; six harness tests executed.
+- Identity Contract and Foundation Tests run [#50120721229](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721229) — SUCCESS.
+- Backend Attendance Tests run [#50120721325](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721325) — SUCCESS, including the existing disposable PostgreSQL migration and integration suite.
+
+The benchmark harness is therefore CI-verified as a developer/operations tool. No benchmark was run on the Al-Arda host; CI timings are not pilot performance evidence. The runtime Argon2id adapter remains NOT STARTED / BLOCKED.

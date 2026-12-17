@@ -221,3 +221,16 @@ These are distinct facts: **the deployment target is known; its procured/allocat
 ## 13. Updated verdict
 
 **BENCHMARK HARNESS IMPLEMENTED AND LOCALLY FUNCTIONAL. ARGON2ID RUNTIME ADAPTER NOT STARTED.** The isolated benchmark tool is not a production dependency and its local smoke test is not pilot performance evidence. Runtime adapter implementation and production parameter selection remain blocked by formal AUTH-OPEN-06/SRS/Security approval, actual campus host/container resource limits, and the still-open application dependency-management strategy.
+
+
+## 14. CI verification — 2026-12-17
+
+The benchmark tooling commit `e90e6675e1ae7f1c68ce2134fb1d62bcfb36beba` passed all three workflows triggered on that exact commit:
+
+| Workflow | Run | Result | Scope |
+|---|---:|---|---|
+| Argon2id Benchmark Harness Tests | [50120721482](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721482) | SUCCESS | Installs benchmark-only dependency, compiles tools, runs the six benchmark harness tests |
+| Identity Contract and Foundation Tests | [50120721229](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721229) | SUCCESS | Identity contract/OpenAPI/foundation tests and tenant-context catalog validation |
+| Backend Attendance Tests | [50120721325](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50120721325) | SUCCESS | Existing backend/PostgreSQL suite, migrations, schema parity and disposable downgrade/re-upgrade |
+
+This CI result proves that the new benchmark harness and the existing regression suites pass in GitHub's CI environment. It does not constitute a performance benchmark on the Al-Arda pilot host, and it does not select production Argon2 parameters.
