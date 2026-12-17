@@ -4,7 +4,7 @@
 |---|---|
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / RG-04 — Identity persistence |
-| Status | CANDIDATE CREATED — OFFLINE SQL GENERATED — PERSISTENT EXECUTION NOT AUTHORIZED |
+| Status | HUD-BE-04.44 CLOSED — CANDIDATE AND DISPOSABLE CI VERIFIED — MERGE/DEPLOYMENT NOT AUTHORIZED |
 | Accepted logical contract | HUD-BE-04.42 v1.0 |
 | ORM foundation | HUD-BE-04.43 |
 | Candidate branch | feature/hudoorak-identity-migration-candidate |
@@ -12,7 +12,7 @@
 | Proposed revision | 20261217_idn01 |
 | Proposed down_revision | 20261214_perm01 |
 | Database target | PostgreSQL (CI currently uses PostgreSQL 18.7) |
-| Database mutation | None |
+| Database mutation | Disposable PostgreSQL 18.7 CI only; no persistent database changed |
 
 ## 1. Purpose and boundary
 
@@ -22,9 +22,9 @@ The design has been converted into a candidate Alembic revision and rendered SQL
 
 The design implements the ORM already registered by HUD-BE-04.43 and preserves HUD-BE-04.42. It does not activate identity API routes or grant application access to these tables.
 
-## 2. Existing Alembic chain
+## 2. Alembic chain and candidate boundary
 
-The current branch contains one linear migration chain:
+The base branch `feature/hudoorak-membership-resolver-fastapi-boundary` retains the existing chain through `20261214_perm01`:
 
 ```text
 195917a1974c
@@ -35,47 +35,49 @@ The current branch contains one linear migration chain:
   -> 20261212_cor01
   -> 20261212_ret01
   -> 20261214_scope01
-  -> 20261214_perm01   [current Alembic head]
+  -> 20261214_perm01   [base-branch head]
 ```
 
-The proposed identity revision is a single child of `20261214_perm01`:
+The isolated review branch `feature/hudoorak-identity-migration-candidate` adds the completed candidate revision:
 
 ```text
 20261214_perm01
-  -> 20261217_idn01   [proposed; not created]
+  -> 20261217_idn01   [candidate branch head; CI-verified]
 ```
 
-The existing `20261211_gate01` migration adds `uq_branches_org_id_id` on `branches(organization_id, id)`. That is the referenced candidate key required by the Membership composite Branch foreign key. The existing reconciliation record confirms the later scope and permission revisions are part of this same chain.
+The existing `20261211_gate01` migration provides `uq_branches_org_id_id` on `branches(organization_id, id)`, the referenced candidate key required by the Membership composite Branch foreign key. The candidate performs a fail-closed check for this exact prerequisite; it does not silently create a replacement key.
 
-The migration must fail rather than attempt to repair or silently create a replacement key if the required Branch candidate key is absent from the target database.
+The candidate branch is deliberately separate from the base branch. Its successful disposable-CI execution is evidence for the migration design, not a merge or persistent-environment authorization.
 
-## 3. Proposed revision metadata and execution policy
+## 3. Candidate revision metadata and execution policy
 
-Proposed file:
+Candidate file:
 
 `migrations/versions/20261217_add_global_identity_tables.py`
 
-Proposed identifiers:
+Implemented identifiers:
 
 ```python
 revision = "20261217_idn01"
 down_revision = "20261214_perm01"
 ```
 
-The revision is PostgreSQL-only. Its `upgrade()` must check the active dialect first and raise a clear error for SQLite before issuing any DDL. The existing local SQLite prototype remains at its current supported revision and is not advanced through PostgreSQL-only migrations.
+The candidate is PostgreSQL-only. Its `upgrade()` checks the active dialect before issuing DDL and fails clearly on SQLite. The local SQLite prototype remains at its existing supported revision and is not advanced through PostgreSQL-only migrations.
 
-The revision is one atomic unit because the tables and their foreign keys are mutually dependent. The order is:
+The revision is one atomic unit because the tables and their foreign keys depend on one another. The implemented order is:
 
-1. Validate PostgreSQL, migration head assumptions, existing objects, Branch candidate key, extension availability, and migration-role capability.
-2. Ensure `btree_gist` is installed in `public` in the current target database.
+1. Validate PostgreSQL, parent revision, existing objects, Branch candidate key, extension availability, and migration-role capability.
+2. Ensure `btree_gist` is installed in `public`.
 3. Create `users`.
-4. Create `memberships`, including its foreign keys, checks, unique key, and GiST Exclusion Constraint.
+4. Create `memberships`, including foreign keys, checks, unique key, and GiST Exclusion Constraint.
 5. Create `identity_sessions`, after the Membership composite FK target exists.
 6. Create `user_contacts`.
-7. Create the ordinary and partial indexes.
-8. Verify the expected tables, constraints, indexes, and extension catalog state before the revision completes.
+7. Create ordinary and partial indexes.
+8. Verify expected tables, constraints, indexes, and extension catalog state before the revision completes.
 
 No table contains a foreign key back to a later-created identity table, so this order avoids deferred circular table creation.
+
+The migration candidate, SQL render, PostgreSQL behavior tests, and downgrade/re-upgrade checks are complete on the isolated review branch. The branch remains unmerged.
 
 ## 4. btree_gist prerequisite
 
@@ -444,22 +446,44 @@ Once real identity data has been accepted, restore/forward-fix is the default re
 6. **Authorization:** Membership persistence does not implement RBAC, permission grants, full tenant isolation, or trusted provenance for arbitrary custom PostgreSQL GUC values.
 7. **No runtime activation:** these tables alone do not provide persistent authentication or an authorization boundary.
 
-## 12. Approval gate
+## 12. Completion and approval boundary
 
-The design is ready for review when the following are accepted:
+### HUD-BE-04.44 completion checklist
 
-- [ ] Single revision after `20261214_perm01`.
-- [ ] PostgreSQL-only migration.
-- [ ] Install/detect `btree_gist` in `public` under the effective `hudoorak_owner` role, with fail-closed privilege and schema preflight.
-- [ ] One atomic revision creating all four identity tables in dependency order.
-- [ ] The Exclusion Constraint is included in Membership creation exactly as reviewed.
-- [ ] All explicit contact and query indexes are created after their tables.
-- [ ] No grants, RLS, role changes, or runtime activation are included.
-- [ ] Empty-only destructive downgrade; extension retained.
-- [ ] PostgreSQL 18.7 upgrade, catalog, foreign-key, overlap, concurrency, and rollback tests are required before execution.
-- [ ] ORM timestamp limitation and cross-table application invariants are understood.
+- [x] One revision after `20261214_perm01`.
+- [x] PostgreSQL-only migration with fail-closed preflight.
+- [x] Install/detect `btree_gist` in `public` under the effective migration-owner role.
+- [x] Create all four identity tables in dependency order.
+- [x] Membership GiST Exclusion Constraint matches the approved scope semantics.
+- [x] Contact and query indexes are present.
+- [x] No grants, RLS policies, role changes, or FastAPI runtime activation are included.
+- [x] Downgrade is empty-only and retains `btree_gist`.
+- [x] PostgreSQL 18.7 catalog, foreign-key, overlap, concurrency, downgrade, and re-upgrade tests pass.
+- [x] ORM timestamp limitation and cross-table application invariants are documented.
 
-**Current status: CANDIDATE SCRIPT CREATED AND RENDERED.** The exact SQL was generated and reviewed from Alembic's offline range render. The disposable PostgreSQL 18.7 run successfully applied the candidate and passed `alembic check`. One existing integration-test setup guard still expected the former Alembic head; that test constant has been updated to the new candidate revision and its follow-up CI run is in progress. No persistent database has been modified. Approval remains required before merge or persistent execution.
+### Verified CI evidence
+
+- Backend Attendance Tests: run **#179**, workflow run ID `50098527549`, commit `e98fcee2b711f1975961b7414671bfb8d9e9563c` — **success**.
+- Identity Contract and Foundation Tests: run **#227**, workflow run ID `50098527398`, same commit — **success**.
+- Test discovery: **178 tests**, result `OK (skipped=16, expected failures=4)`.
+- The concurrency test `test_concurrent_overlapping_membership_inserts_allow_at_most_one_commit` ran and passed. It uses independent PostgreSQL connections, observes the second insert waiting on a lock, commits the first transaction, and confirms SQLSTATE `23P01` for the conflicting transaction.
+- The workflow successfully rendered the offline candidate SQL, uploaded its artifact, upgraded the disposable PostgreSQL 18.7 database, ran `alembic check`, downgraded to `20261214_perm01`, verified all four identity tables were removed while `btree_gist` remained in `public`, then re-upgraded to head and passed `alembic check` again.
+- Latest SQL artifact: `hudoorak-identity-migration-sql`, artifact ID `17136928794`, from workflow run #179.
+
+The four expected test failures are the already-documented Tenant Isolation gaps, not failures in the identity migration candidate. They remain open and must not be reclassified as passed.
+
+### Approval boundary that remains
+
+HUD-BE-04.44 is closed as a design, implementation, and disposable-CI verification stage. The candidate is ready for a separate review/merge decision. This closure does **not** authorize:
+
+- merging the candidate branch into `feature/hudoorak-membership-resolver-fastapi-boundary`;
+- applying the migration to `hudoorak_dev`, staging, or production;
+- granting runtime access to the identity tables;
+- enabling persistent authentication routes or claiming full tenant isolation.
+
+Those actions require their own explicit approval and security gates.
+
+**Final stage status: CLOSED — candidate verified in disposable PostgreSQL CI; isolated branch retained; no persistent database modified.**
 
 ## 13. References
 
@@ -470,6 +494,8 @@ The design is ready for review when the following are accepted:
 
 
 ## 14. Candidate implementation and generated SQL review
+
+This section records the implemented artifact and final verification evidence for the stage closed on 17 December 2026.
 
 ### Candidate revision
 
@@ -542,3 +568,22 @@ Commit `27ad12276600209da665cbbff5fc3a86e4032322` added the PostgreSQL behavior 
 - Review/approve the candidate before merging or applying it to any persistent database.
 
 The candidate remains on its own review branch. Disposable CI success is not authorization to apply it to `hudoorak_dev`, staging, or production. Tenant isolation remains a separate unfinished security workstream.
+
+
+## 15. Stage closure and next workstream
+
+**Closure record — 17 December 2026**
+
+HUD-BE-04.44 is complete. The candidate is committed on `feature/hudoorak-identity-migration-candidate` at `e98fcee2b711f1975961b7414671bfb8d9e9563c`. Backend run #179 and Identity Contract run #227 both passed. The PostgreSQL concurrency race test passed, and the disposable-database downgrade/re-upgrade cycle passed.
+
+The CI suite reports four expected Tenant Isolation failures and sixteen skips. This stage has not resolved tenant isolation; the existing status remains `PASSED WITH 4 EXPECTED SECURITY GAPS`.
+
+**Next workstream: HUD-BE-04.45 — Identity persistence repositories and transaction boundary.**
+
+Scope for the next workstream:
+1. Define repository interfaces and SQLAlchemy implementations for User, Membership, IdentitySession, and UserContact.
+2. Define the application-service transaction boundary, uniqueness-conflict mapping, and safe session lookup/rotation/revocation semantics.
+3. Add repository contract tests against disposable PostgreSQL and verify all writes remain behind the approved Unit of Work.
+4. Keep API authentication routes, runtime grants, and deployment activation disabled until migration merge/application and independent authorization/tenant-isolation gates are approved.
+
+The next workstream may be developed against the candidate branch and disposable CI only. It must not merge this migration or mutate a persistent database as an implicit consequence of starting HUD-BE-04.45.
