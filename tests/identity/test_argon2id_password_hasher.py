@@ -142,6 +142,31 @@ class Argon2idPasswordHasherTests(unittest.TestCase):
             self.assertFalse(self.adapter.verify("synthetic bounded-parameter test", forged))
             verify.assert_not_called()
 
+    def test_excessive_time_parameter_is_rejected_before_argon_verify(self) -> None:
+        encoded = self.adapter.hash("synthetic excessive time test")
+        forged = PasswordHash(encoded.value.replace("t=2", "t=5"))
+        with patch.object(self.adapter, "_verify_encoded") as verify:
+            self.assertFalse(self.adapter.verify("synthetic excessive time test", forged))
+            verify.assert_not_called()
+
+    def test_excessive_parallelism_parameter_is_rejected_before_argon_verify(self) -> None:
+        encoded = self.adapter.hash("synthetic excessive parallelism test")
+        forged = PasswordHash(encoded.value.replace("p=1", "p=5"))
+        with patch.object(self.adapter, "_verify_encoded") as verify:
+            self.assertFalse(
+                self.adapter.verify("synthetic excessive parallelism test", forged)
+            )
+            verify.assert_not_called()
+
+    def test_invalid_base64_phc_field_is_rejected_before_argon_verify(self) -> None:
+        encoded = self.adapter.hash("synthetic invalid base64 test")
+        fields = encoded.value.split("$")
+        fields[-1] = "!" + fields[-1][1:]
+        forged = PasswordHash("$".join(fields))
+        with patch.object(self.adapter, "_verify_encoded") as verify:
+            self.assertFalse(self.adapter.verify("synthetic invalid base64 test", forged))
+            verify.assert_not_called()
+
     def test_non_argon2id_hash_is_rejected_and_needs_rehash(self) -> None:
         legacy_i = PasswordHasher(
             time_cost=2,
@@ -214,6 +239,35 @@ class Argon2idPasswordHasherTests(unittest.TestCase):
                     single_slot.hash("second synthetic password")
                 release.set()
                 self.assertEqual(pending.result(timeout=2).value, "$argon2id$test-encoded")
+
+    def test_verify_capacity_limit_rejects_excess_work_and_releases_permit(self) -> None:
+        single_slot = Argon2idPasswordHasher(
+            config(
+                max_concurrent_operations=1,
+                max_verify_memory_cost_kib=19_456,
+                concurrent_memory_budget_kib=19_456,
+                capacity_wait_seconds=0.01,
+            )
+        )
+        encoded = single_slot.hash("synthetic verify capacity password")
+        entered = threading.Event()
+        release = threading.Event()
+
+        def blocked_verify(encoded_hash: str, password: str) -> None:
+            entered.set()
+            if not release.wait(timeout=2):
+                raise RuntimeError("test synchronization timeout")
+
+        with patch.object(single_slot, "_verify_encoded", side_effect=blocked_verify):
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                pending = executor.submit(
+                    single_slot.verify, "synthetic verify capacity password", encoded
+                )
+                self.assertTrue(entered.wait(timeout=1))
+                with self.assertRaises(PasswordHashingCapacityExceeded):
+                    single_slot.verify("synthetic verify capacity password", encoded)
+                release.set()
+                self.assertTrue(pending.result(timeout=2))
 
     def test_backend_failure_is_wrapped_without_diagnostic_leak(self) -> None:
         with patch.object(self.adapter, "_encode", side_effect=RuntimeError("secret diagnostic")):
