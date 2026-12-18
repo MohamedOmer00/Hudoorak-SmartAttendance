@@ -46,13 +46,13 @@ class TenantBranch(Base):
         ForeignKeyConstraint(
             ["organization_id"],
             ["tenant.organizations.organization_id"],
-            name="fk_bootstrap_branch_organization",
+            name="fk_identity_trial_branch_organization",
             ondelete="RESTRICT",
         ),
         UniqueConstraint(
             "organization_id",
             "id",
-            name="uq_bootstrap_branch_org_pair",
+            name="uq_identity_trial_branch_org_pair",
         ),
         {"schema": "tenant"},
     )
@@ -101,43 +101,43 @@ class IdentityMembership(Base):
         ForeignKeyConstraint(
             ["user_id"],
             ["identity.users.user_id"],
-            name="fk_bootstrap_membership_user",
+            name="fk_identity_membership_user",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["organization_id"],
             ["tenant.organizations.organization_id"],
-            name="fk_bootstrap_membership_organization",
+            name="fk_identity_membership_organization",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["organization_id", "branch_id"],
             ["tenant.branches.organization_id", "tenant.branches.id"],
-            name="fk_bootstrap_membership_branch_org",
+            name="fk_identity_membership_branch_org",
             ondelete="RESTRICT",
         ),
         UniqueConstraint(
             "user_id",
             "membership_id",
-            name="uq_bootstrap_membership_user_pair",
+            name="uq_identity_membership_user_pair",
         ),
         CheckConstraint(
             "scope_type IN ('organization', 'branch')",
-            name="ck_bootstrap_membership_scope_type",
+            name="ck_identity_membership_scope_type",
         ),
         CheckConstraint(
             "membership_state IN ('pending', 'active', 'suspended', 'ended')",
-            name="ck_bootstrap_membership_state",
+            name="ck_identity_membership_state",
         ),
         CheckConstraint(
             "(scope_type = 'organization' AND branch_id IS NULL) OR "
             "(scope_type = 'branch' AND branch_id IS NOT NULL)",
-            name="ck_bootstrap_membership_scope_shape",
+            name="ck_identity_membership_scope_shape",
         ),
         CheckConstraint(
             "(membership_state = 'ended' AND ended_at IS NOT NULL) OR "
             "(membership_state <> 'ended' AND ended_at IS NULL)",
-            name="ck_bootstrap_membership_ended_timestamp",
+            name="ck_identity_membership_ended_timestamp",
         ),
         {"schema": "identity"},
     )
@@ -165,56 +165,56 @@ class IdentitySession(Base):
         ForeignKeyConstraint(
             ["user_id"],
             ["identity.users.user_id"],
-            name="fk_bootstrap_session_user",
+            name="fk_identity_session_user",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["user_id", "selected_membership_id"],
             ["identity.memberships.user_id", "identity.memberships.membership_id"],
-            name="fk_bootstrap_session_user_membership",
+            name="fk_identity_session_user_membership",
             ondelete="RESTRICT",
         ),
         UniqueConstraint(
             "session_secret_digest",
-            name="uq_bootstrap_session_secret_digest",
+            name="uq_identity_session_secret_digest",
         ),
         CheckConstraint(
             "octet_length(session_secret_digest) = 32",
-            name="ck_bootstrap_session_secret_digest_length",
+            name="ck_identity_session_secret_digest_length",
         ),
         CheckConstraint(
             "octet_length(csrf_token_digest) = 32",
-            name="ck_bootstrap_session_csrf_digest_length",
+            name="ck_identity_session_csrf_digest_length",
         ),
         CheckConstraint(
             "credential_version > 0",
-            name="ck_bootstrap_session_credential_version",
+            name="ck_identity_session_credential_version",
         ),
         CheckConstraint(
             "selected_context_kind IN ('none', 'tenant_membership', 'platform')",
-            name="ck_bootstrap_session_context_kind",
+            name="ck_identity_session_context_kind",
         ),
         CheckConstraint(
             "(selected_context_kind = 'tenant_membership' AND selected_membership_id IS NOT NULL) "
             "OR (selected_context_kind IN ('none', 'platform') AND selected_membership_id IS NULL)",
-            name="ck_bootstrap_session_context_shape",
+            name="ck_identity_session_context_shape",
         ),
         CheckConstraint(
             "context_version >= 0",
-            name="ck_bootstrap_session_context_version",
+            name="ck_identity_session_context_version",
         ),
         CheckConstraint(
             "secret_version > 0",
-            name="ck_bootstrap_session_secret_version",
+            name="ck_identity_session_secret_version",
         ),
         CheckConstraint(
             "issued_at < absolute_expires_at AND idle_expires_at <= absolute_expires_at",
-            name="ck_bootstrap_session_expiry",
+            name="ck_identity_session_expiry",
         ),
         CheckConstraint(
             "(revoked_at IS NULL AND revocation_reason IS NULL) OR "
             "(revoked_at IS NOT NULL AND revocation_reason IS NOT NULL)",
-            name="ck_bootstrap_session_revocation_pair",
+            name="ck_identity_session_revocation_pair",
         ),
         {"schema": "identity"},
     )
