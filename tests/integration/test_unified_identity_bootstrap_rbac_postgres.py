@@ -4052,7 +4052,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             )
 
 
-    def test_sqlalchemy_capability_uow_bootstrap_same_connection_rls_and_pool_reuse(self) -> None:
+    def test_sqlalchemy_capability_uow_sha256_same_connection_rls_and_pool_reuse(self) -> None:
         raw_secret = f"hud-rem001-{uuid.uuid4().hex}"
         digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
         session_id = str(uuid.uuid4())
