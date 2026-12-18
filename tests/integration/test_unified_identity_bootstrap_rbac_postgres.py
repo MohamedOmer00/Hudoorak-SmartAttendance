@@ -4084,8 +4084,15 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 },
             )
 
+        isolated_app_engine = create_engine(
+            APP_URL,
+            pool_pre_ping=True,
+            pool_size=1,
+            max_overflow=0,
+            connect_args={"connect_timeout": 5},
+        )
         factory = sessionmaker(
-            bind=self.app_engine,
+            bind=isolated_app_engine,
             autoflush=False,
             expire_on_commit=False,
         )
@@ -4132,7 +4139,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
             # The same pooled backend is reused, but transaction-local capability
             # state must be gone after commit; the next transaction sees no rows.
-            with self.app_engine.connect() as connection:
+            with isolated_app_engine.connect() as connection:
                 self.assertEqual(
                     connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
                     backend_pid,
@@ -4146,6 +4153,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(visible_after_commit, [])
                 connection.rollback()
         finally:
+            isolated_app_engine.dispose()
             with self.admin_engine.begin() as connection:
                 connection.execute(
                     text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
