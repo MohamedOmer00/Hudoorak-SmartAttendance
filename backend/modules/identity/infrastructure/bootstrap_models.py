@@ -32,7 +32,13 @@ class TenantOrganization(Base):
     """Minimal tenant parent row required by identity Bootstrap."""
 
     __tablename__ = "organizations"
-    __table_args__ = {"schema": "tenant"}
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'inactive', 'suspended')",
+            name="ck_identity_trial_organization_status",
+        ),
+        {"schema": "tenant"},
+    )
 
     organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     status: Mapped[str] = mapped_column(String, nullable=False)
@@ -53,6 +59,10 @@ class TenantBranch(Base):
             "organization_id",
             "id",
             name="uq_identity_trial_branch_org_pair",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'inactive', 'suspended')",
+            name="ck_identity_trial_branch_status",
         ),
         {"schema": "tenant"},
     )
