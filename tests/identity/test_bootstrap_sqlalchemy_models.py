@@ -85,9 +85,9 @@ class BootstrapIdentityOrmContractTests(unittest.TestCase):
         )
         self.assertEqual(table.c.session_secret_digest.type.__class__.__name__, "LargeBinary")
         checks = {item.name: str(item.sqltext) for item in table.constraints if isinstance(item, CheckConstraint)}
-        self.assertIn("ck_bootstrap_session_secret_digest_length", checks)
-        self.assertIn("ck_bootstrap_session_context_shape", checks)
-        self.assertIn("ck_bootstrap_session_expiry", checks)
+        self.assertIn("ck_identity_session_secret_digest_length", checks)
+        self.assertIn("ck_identity_session_context_shape", checks)
+        self.assertIn("ck_identity_session_expiry", checks)
         self.assertTrue(any(
             isinstance(item, UniqueConstraint)
             and tuple(column.name for column in item.columns) == ("session_secret_digest",)
