@@ -5,9 +5,15 @@ on:
   push:
     branches:
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
+      - feature/hudoorak-capability-runtime-rem001
     paths:
       - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
       - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
+      - "backend/modules/identity/infrastructure/bootstrap_models.py"
+      - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
+      - "backend/modules/identity/infrastructure/capability_uow.py"
+      - "tests/identity/test_bootstrap_sqlalchemy_models.py"
+      - "tests/identity/test_postgres_bootstrap_adapter.py"
       - "tests/contracts/identity_role_assignment_postgres_contracts.json"
       - "tests/test_unified_identity_bootstrap_rbac_catalog.py"
       - ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml"
