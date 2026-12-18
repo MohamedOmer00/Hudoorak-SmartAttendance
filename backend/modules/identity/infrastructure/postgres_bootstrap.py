@@ -71,7 +71,9 @@ class SqlAlchemyPostgresIdentityBootstrap:
         session: Session,
         credential: SessionCredential,
     ) -> BootstrapSessionContext:
-        if not isinstance(session, Session):
+        if not callable(getattr(session, "in_transaction", None)) or not callable(
+            getattr(session, "connection", None)
+        ):
             raise TypeError("A SQLAlchemy Session is required.")
         if not session.in_transaction():
             raise RuntimeError("Bootstrap requires an already active UnitOfWork transaction.")
