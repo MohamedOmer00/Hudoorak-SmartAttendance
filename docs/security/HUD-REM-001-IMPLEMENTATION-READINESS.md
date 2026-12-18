@@ -95,7 +95,7 @@ Implementation may resume after the schema decision is recorded and a test-only 
 
 ## Current result
 
-- No application code changed in this pass.
+- At the initial readiness-review checkpoint, no application code had been changed; the subsequent implementation slice is recorded below.
 - No Alembic migration or production DDL created or executed.
 - No GRANT, RLS, role, or database configuration changed.
 - No PR opened and no branch merged.
@@ -119,7 +119,7 @@ The following test-oriented implementation slice has now been added:
 ### Verified CI
 
 - ORM/adapter workflow run **50250533321**: success. It compiled the implementation and ran 5 ORM tests plus 9 digest/adapter/UnitOfWork tests; all passed.
-- Disposable PostgreSQL workflow run **50250845137**: queued at the time of this report update. The preceding run **50250759331** was cancelled because a corrective commit updated test cleanup before its integration step started. Do not count that cancelled run as a test result.
+- Disposable PostgreSQL workflow run **50250947559**: in progress at the latest check. Runs **50250759331** and **50250845137** were cancelled because corrective commits updated the integration test before its PostgreSQL step started. Do not count either cancelled run as a test result.
 
 ### Remaining limitations
 
