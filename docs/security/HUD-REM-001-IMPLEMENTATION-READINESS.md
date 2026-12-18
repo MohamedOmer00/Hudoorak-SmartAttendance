@@ -100,3 +100,34 @@ Implementation may resume after the schema decision is recorded and a test-only 
 - No GRANT, RLS, role, or database configuration changed.
 - No PR opened and no branch merged.
 - Security Gate remains **OPEN**.
+
+## Decision accepted and first implementation slice
+
+On 2026-12-18 the project owner accepted the canonical schema decision recorded in [ADR-HUD-REM-001](../architecture/ADR-HUD-REM-001-IDENTITY-PERSISTENCE.md). The accepted contract is `identity.users`, `identity.memberships`, `identity.sessions`, `tenant.organizations`, and `tenant.branches`. The previous `public.users` / `public.memberships` / `public.identity_sessions` runtime layout is superseded for this REM-001 integration branch.
+
+The following test-oriented implementation slice has now been added:
+
+- `backend/modules/identity/infrastructure/bootstrap_models.py`: SQLAlchemy mappings for the five canonical Bootstrap tables, kept separate from the existing public attendance prototype models.
+- `backend/modules/identity/infrastructure/postgres_bootstrap.py`: SHA-256 session digest adapter plus a Bootstrap caller that executes `identity.resolve_session_bootstrap(:session_secret_digest)`, then verifies the DB-issued capability through `private_auth.current_request_context()`.
+- `backend/modules/identity/infrastructure/capability_uow.py`: a dedicated UnitOfWork that pins one Session/Connection/transaction, refuses protected Session access before Bootstrap, and rolls back on Bootstrap failure.
+- `tests/identity/test_bootstrap_sqlalchemy_models.py`: five ORM contract tests.
+- `tests/identity/test_postgres_bootstrap_adapter.py`: nine digest/adapter/UnitOfWork unit tests.
+- `tests/integration/test_unified_identity_bootstrap_rbac_postgres.py`: a disposable-PostgreSQL integration test covering session issuance digest compatibility, same Session/Connection, branch RLS, forged legacy identity GUCs, and capability cleanup on pool reuse.
+- `.github/workflows/hud-rem001-bootstrap-orm-contract.yml`: compile and unit-test workflow.
+- The existing disposable PostgreSQL workflow now also targets this implementation branch.
+
+### Verified CI
+
+- ORM/adapter workflow run **50250533321**: success. It compiled the implementation and ran 5 ORM tests plus 9 digest/adapter/UnitOfWork tests; all passed.
+- Disposable PostgreSQL workflow run **50250845137**: queued at the time of this report update. The preceding run **50250759331** was cancelled because a corrective commit updated test cleanup before its integration step started. Do not count that cancelled run as a test result.
+
+### Remaining limitations
+
+- The real PostgreSQL integration test is not yet confirmed successful; its run must finish before claiming T05/T06/T07 or GUC-spoofing acceptance.
+- No Alembic production migration has been created. The accepted `tenant.*` schema still needs a separate data migration/synchronization plan from the prototype's existing `public.organizations` and `public.branches`.
+- FastAPI runtime composition is not wired. The existing API dependency still expects the older session-authenticator/membership-adapter pattern; it must be replaced with the capability-bound UnitOfWork after a tested credential extraction policy and FastAPI lifecycle version are selected.
+- The existing legacy `sqlalchemy_uow.py` GUC binder remains in the branch for earlier prototype/test history. It is not the REM-001 security boundary and must not be used by the new capability runtime.
+- The Bootstrap fixture is branch-only. Organization scope remains REM-003.
+- Production DDL, production grants/RLS rollout, production roles, production data migration, and deployment remain out of scope.
+
+**Current status:** canonical schema decision accepted; ORM mapping and isolated Bootstrap/UnitOfWork primitives implemented; production runtime integration incomplete; Security Gate remains **OPEN**.
