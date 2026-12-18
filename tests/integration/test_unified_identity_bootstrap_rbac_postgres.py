@@ -4156,6 +4156,10 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             isolated_app_engine.dispose()
             with self.admin_engine.begin() as connection:
                 connection.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
+                connection.execute(
                     text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
                     {"session_id": session_id},
                 )
