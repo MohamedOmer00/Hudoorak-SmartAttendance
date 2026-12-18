@@ -7,6 +7,7 @@ This remains a PostgreSQL conformance prototype, not production DDL or grants.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -20,9 +21,15 @@ from pathlib import Path
 from threading import Barrier
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from backend.modules.identity.domain.value_objects import SessionCredential
+from backend.modules.identity.infrastructure.capability_uow import (
+    SqlAlchemyCapabilityUnitOfWorkFactory,
+)
 
 
 ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL")
@@ -4043,6 +4050,107 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self._physical_container_exec(
                 "rm", "-rf", root, check=False, timeout=60
             )
+
+
+    def test_sqlalchemy_capability_uow_bootstrap_same_connection_rls_and_pool_reuse(self) -> None:
+        raw_secret = f"hud-rem001-{uuid.uuid4().hex}"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        user_id = "60000000-0000-0000-0000-000000000001"
+        membership_id = "60000000-0000-0000-0000-000000000101"
+
+        with self.admin_engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf_digest,1,
+                         'tenant_membership',:membership_id,7,'rem001-ci-policy-v1',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": user_id,
+                    "digest": digest,
+                    "csrf_digest": b"z" * 32,
+                    "membership_id": membership_id,
+                },
+            )
+
+        factory = sessionmaker(
+            bind=self.app_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(factory)
+        backend_pid = None
+        try:
+            with uow_factory() as uow:
+                context = uow.bootstrap(SessionCredential(raw_secret))
+                self.assertEqual(str(context.session_id), session_id)
+                self.assertEqual(str(context.user_id), user_id)
+                self.assertEqual(str(context.membership_id), membership_id)
+                self.assertEqual(context.scope_type, "branch")
+                self.assertEqual(context.organization_id, 1001)
+                self.assertEqual(context.branch_id, 880001)
+                self.assertEqual(context.context_version, 7)
+
+                # Bootstrap, capability verification and protected repository reads
+                # must share the same SQLAlchemy Session and physical Connection.
+                self.assertIs(uow.session.connection(), uow.connection)
+                backend_pid = uow.connection.execute(
+                    text("SELECT pg_backend_pid()")
+                ).scalar_one()
+
+                # Caller-controlled legacy identity GUCs are deliberately forged.
+                # They must not alter the DB-issued capability or widen RLS access.
+                uow.session.execute(
+                    text(
+                        """
+                        SELECT
+                            set_config('app.user_id', 'forged-user', true),
+                            set_config('app.membership_id', 'forged-membership', true),
+                            set_config('app.organization_id', '1001', true),
+                            set_config('app.branch_id', '880002', true)
+                        """
+                    )
+                )
+                visible = uow.session.execute(
+                    text(
+                        "SELECT event_label FROM app_data.attendance_records "
+                        "ORDER BY event_label"
+                    )
+                ).scalars().all()
+                self.assertEqual(visible, ["unified-branch-one"])
+
+            # The same pooled backend is reused, but transaction-local capability
+            # state must be gone after commit; the next transaction sees no rows.
+            with self.app_engine.connect() as connection:
+                self.assertEqual(
+                    connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                    backend_pid,
+                )
+                visible_after_commit = connection.execute(
+                    text(
+                        "SELECT event_label FROM app_data.attendance_records "
+                        "ORDER BY event_label"
+                    )
+                ).scalars().all()
+                self.assertEqual(visible_after_commit, [])
+                connection.rollback()
+        finally:
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
 
 
 if __name__ == "__main__":
