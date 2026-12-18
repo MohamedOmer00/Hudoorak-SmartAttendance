@@ -112,7 +112,7 @@ The following test-oriented implementation slice has now been added:
 - `backend/modules/identity/infrastructure/capability_uow.py`: a dedicated UnitOfWork that pins one Session/Connection/transaction, refuses protected Session access before Bootstrap, and rolls back on Bootstrap failure.
 - `tests/identity/test_bootstrap_sqlalchemy_models.py`: five ORM contract tests.
 - `tests/identity/test_postgres_bootstrap_adapter.py`: nine digest/adapter/UnitOfWork unit tests.
-- `tests/integration/test_unified_identity_bootstrap_rbac_postgres.py`: a disposable-PostgreSQL integration test covering session issuance digest compatibility, same Session/Connection, branch RLS, forged legacy identity GUCs, and capability cleanup on pool reuse.
+- `tests/integration/test_unified_identity_bootstrap_rbac_postgres.py`: a disposable-PostgreSQL integration test covering SHA-256 digest compatibility against a manually seeded session row, same Session/Connection, branch RLS, forged legacy identity GUCs, and capability cleanup on pool reuse.
 - `.github/workflows/hud-rem001-bootstrap-orm-contract.yml`: compile and unit-test workflow.
 - The existing disposable PostgreSQL workflow now also targets this implementation branch.
 
@@ -123,7 +123,7 @@ The following test-oriented implementation slice has now been added:
 
 ### Remaining limitations
 
-- The real PostgreSQL integration test is not yet confirmed successful; its run must finish before claiming T05/T06/T07 or GUC-spoofing acceptance.
+- The real PostgreSQL integration test is not yet confirmed successful; its run must finish before claiming T05/T06/T07 or GUC-spoofing acceptance. The test manually seeds an `identity.sessions` row, so it does not yet prove a production session-issuance writer.
 - No Alembic production migration has been created. The accepted `tenant.*` schema still needs a separate data migration/synchronization plan from the prototype's existing `public.organizations` and `public.branches`.
 - FastAPI runtime composition is not wired. The existing API dependency still expects the older session-authenticator/membership-adapter pattern; it must be replaced with the capability-bound UnitOfWork after a tested credential extraction policy and FastAPI lifecycle version are selected.
 - The existing legacy `sqlalchemy_uow.py` GUC binder remains in the branch for earlier prototype/test history. It is not the REM-001 security boundary and must not be used by the new capability runtime.
