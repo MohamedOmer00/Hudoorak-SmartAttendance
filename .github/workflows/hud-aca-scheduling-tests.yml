@@ -1,0 +1,60 @@
+name: HUD-ACA Scheduling Domain Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/hud-aca-004-scheduling-foundation
+    paths:
+      - "backend/scheduling/**"
+      - "tests/scheduling/**"
+      - ".github/workflows/hud-aca-scheduling-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "backend/scheduling/**"
+      - "tests/scheduling/**"
+      - ".github/workflows/hud-aca-scheduling-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hud-aca-scheduling-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scheduling-domain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Discover and run scheduling validation tests
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+          import unittest
+
+          folder = Path("tests/scheduling")
+          if not folder.is_dir():
+              raise SystemExit("Scheduling test directory is missing.")
+          suite = unittest.defaultTestLoader.discover(
+              start_dir=str(folder),
+              pattern="test_*.py",
+              top_level_dir=".",
+          )
+          count = suite.countTestCases()
+          print(f"Discovered scheduling tests: {count}")
+          if count == 0:
+              raise SystemExit("No scheduling tests were discovered; refusing a false-green run.")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          PY
