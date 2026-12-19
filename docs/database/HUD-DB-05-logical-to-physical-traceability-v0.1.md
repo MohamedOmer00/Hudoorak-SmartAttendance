@@ -61,7 +61,8 @@
 | Slot offering/group/doctor/room | slot_course_offerings, slot_groups, slot_doctors, slot_rooms | composite PK or one-to-one slot PK; same-org FKs | One doctor and room per slot in MVP |
 | Actual LectureSession | lecture_sessions | same-org Branch/slot/doctor/room FKs; ends_at > starts_at | One real occurrence snapshots exactly one responsible doctor and one room |
 | Shared lecture offerings | lecture_session_offerings | composite PK; same-org offering FK | Multiple offerings only at same StudyLevel |
-| Lecture attendance | lecture_attendances | UNIQUE(lecture_session_id,student_id); same-org FKs | One record per student/session; no lecture checkout |
+| Lecture session groups | lecture_session_groups | composite PK; same-org session/group FKs | Preserves the exact eligible groups for the actual occurrence |
+| Lecture attendance | lecture_attendances | UNIQUE(lecture_session_id,student_id); same-branch session/device FKs and same-student effective StudentTermEnrollment FK | One record per student/session; enrollment must be effective at occurrence and group linked to session; no lecture checkout |
 | Room/doctor/group conflict | room_reservations, doctor_reservations, group_reservations | active half-open range exclusion or serialized lock | Transaction-safe overlap protection |
 | Schedule change | schedule_changes | same-org session FK; actor and time | Append-only; does not rewrite attendance |
 
