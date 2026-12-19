@@ -371,15 +371,10 @@ def test_group_overlap_is_rejected_but_adjacent_slots_are_allowed(g3_engine):
         session.rollback()
 
     with Session(g3_engine) as session:
-        employee2 = _add_second_employee(session)
-        session.add(AcademicRoom(
-            room_id=uid(2003), organization_id=ORG, branch_id=10,
-            room_code="R-04", name="Room 4", capacity=40, room_state="active",
-        ))
-        session.flush()
         adjacent_start = END
         adjacent_end = END.replace(hour=11)
-        session.add(_session_row(uid(2004), room_id=uid(2003), employee_id=employee2, start=adjacent_start, end=adjacent_end))
+        # Same room and doctor; half-open time ranges allow exact adjacency.
+        session.add(_session_row(uid(2004), room_id=ROOM, employee_id=EMPLOYEE, start=adjacent_start, end=adjacent_end))
         session.flush()
         session.add(LectureSessionGroup(
             organization_id=ORG, lecture_session_id=uid(2004), academic_group_id=GROUP,
