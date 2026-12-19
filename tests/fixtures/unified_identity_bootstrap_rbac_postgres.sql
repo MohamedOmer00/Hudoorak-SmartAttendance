@@ -1151,7 +1151,7 @@ GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT CREATE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_executor;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_restore_operator;
-GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity, tenant, private_auth, security_trial TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, app_data, security_trial TO hudoorak_app;
 
 CREATE TABLE private_auth.request_contexts (
@@ -1519,7 +1519,7 @@ GRANT EXECUTE ON FUNCTION private_auth.current_request_context() TO hudoorak_app
 CREATE FUNCTION private_auth.current_account_context()
 RETURNS TABLE (user_id UUID, session_id UUID)
 LANGUAGE SQL
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
