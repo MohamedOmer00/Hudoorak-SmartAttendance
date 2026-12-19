@@ -7,7 +7,7 @@
 | Revision | 0.1 |
 | Date | 2026-12-19 |
 | Implementation branch | \`feature/hud-g3-persistence-contract-postgres\` |
-| Status | IMPLEMENTATION SLICE CREATED — 20 TEST CASES AUTHORED; EXACT-HEAD CI AND REMAINING CONTRACT COVERAGE PENDING |
+| Status | PARTIAL G3 IMPLEMENTATION — 20 TEST CASES PASS ON IMPLEMENTATION HEAD; REMAINING CONTRACT COVERAGE OPEN |
 | Database target | Disposable PostgreSQL 18.7 only |
 
 ## 1. Purpose and boundaries
@@ -71,10 +71,10 @@ Append-only triggers for attempts/results and PostgreSQL GiST exclusion constrai
 | G3-05 | Academic integrity | 🟡 | Calendar/catalog, placement, course registration, attempt/result and term-freeze context slice added; progression decisions, full freeze-course contexts and some interval rules remain |
 | G3-06 | Scheduling/shared lecture | 🟡 | Room/Employee/Group overlaps, room capacity and shared-offering level checks added; SchedulePlan/Slot publication, timezone validation and full student-overlap reservation coverage remain |
 | G3-07 | History/concurrency | 🟡 | Transfer, withdrawal, result-version, freeze/resumption and concurrent uniqueness/conflict tests added; atomic schedule publication and additional concurrency interleavings remain |
-| G3-08 | CI and evidence | 🟡 | Fail-closed PostgreSQL 18.7 workflow added; it must complete successfully on the exact final G3 head before any task is marked complete |
+| G3-08 | CI and evidence | 🟡 | Fail-closed run #25 passed on implementation head `aa3051ff109ed1fa4e5cdeb082d36f7e6eafebde`: PostgreSQL 18.7, 20 tests passed; G3-wide coverage remains incomplete until the outstanding dictionary areas are tested |
 | G3-09 | Implementation review/migration decision | ☐ | No Alembic revision is proposed in this package. A separate disposable migration/rehearsal work package is not yet ready for approval |
 
-A yellow status means the artifact or test was authored, not that it has passed. No task is marked complete solely because a file exists. The 20 test cases have not yet been reported as passing on the exact final G3 head.
+A yellow status means the artifact or test was authored, not that it has passed. No task is marked complete solely because a file exists. The 20 test cases passed on implementation commit `aa3051ff109ed1fa4e5cdeb082d36f7e6eafebde` in GitHub Actions run `50488802834` (job `155786677372`). PostgreSQL reported `server_version_num=180007` (18.7); pytest reported `20 passed in 3.96s`. This is a passing result for the implemented slice, not a claim that all G3 dictionary coverage is complete.
 
 ## 5. Explicitly deferred from this implementation slice
 
@@ -110,3 +110,19 @@ G3 remains IN PROGRESS until all nine work items have their required evidence, t
 ## 8. Branch integration arrangement
 
 The G3 implementation branch is stacked on the accepted G2 branch. Any G3 review pull request must therefore target `feature/hud-g2-physical-erd`, not `main`, so that the G2 changes are not duplicated in the G3 review diff. PR #44 remains the separate G2 review to `main`. Neither pull request authorizes a merge by itself.
+
+
+## 9. Passing CI evidence for the implemented slice
+
+| Item | Evidence |
+|---|---|
+| Workflow | `G3 PostgreSQL 18.7 persistence contract` |
+| Run | `50488802834` (push run #25) |
+| Job | `155786677372` — success |
+| Tested commit | `aa3051ff109ed1fa4e5cdeb082d36f7e6eafebde` |
+| PostgreSQL | `18.7`, `server_version_num=180007` |
+| SQLAlchemy | `2.1.10` |
+| Test discovery | 20 tests collected; fail-closed check passed |
+| Test result | **20 passed in 3.96s** |
+
+The earlier test runs found setup and test-fixture defects. Those defects were corrected, and the recorded successful run above is the first fully green result for all 20 current tests. The latest report-only change will invoke the same workflow again through the documentation path filter; the final branch head must be rechecked separately.
