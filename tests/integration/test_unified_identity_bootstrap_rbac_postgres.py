@@ -2671,6 +2671,175 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"session_id": session_id},
                 )
 
+
+    def _assert_session_mutation_serializes_waiting_bootstrap(self, mutation: str) -> None:
+        raw_secret = f"ptb23-{mutation}-{uuid.uuid4().hex}"
+        raw_digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(f"csrf-{raw_secret}".encode("utf-8")).digest()
+        new_digest = hashlib.sha256(f"rotated-{raw_secret}".encode("utf-8")).digest()
+        new_csrf_digest = hashlib.sha256(f"rotated-csrf-{raw_secret}".encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        actor_id = SEED_USERS["grantor"]
+        worker_ready = Event()
+        waiter_started = Event()
+        release_worker = Event()
+        worker_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5, "application_name": f"hudoorak-ptb23-{mutation}-worker"},
+            hide_parameters=True,
+        )
+        waiter_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5, "application_name": f"hudoorak-ptb23-{mutation}-waiter"},
+            hide_parameters=True,
+        )
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,2,'ptb23-session-race',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": raw_digest,
+                    "csrf": csrf_digest,
+                    "membership_id": self.membership_id,
+                },
+            )
+
+        def mutate_session() -> None:
+            with worker_engine.begin() as worker:
+                self.assertEqual(len(self._bootstrap(worker, raw_digest)), 1)
+                worker_ready.set()
+                if not release_worker.wait(timeout=10):
+                    raise AssertionError("The waiting Bootstrap was not observed.")
+                if mutation == "revoke":
+                    result = worker.execute(
+                        text(
+                            """
+                            SELECT * FROM identity.revoke_current_session(
+                                :digest,:csrf,'PTB23_CONCURRENT_REVOKE'
+                            )
+                            """
+                        ),
+                        {"digest": raw_digest, "csrf": csrf_digest},
+                    ).mappings().one_or_none()
+                    self.assertIsNotNone(result)
+                else:
+                    result = worker.execute(
+                        text(
+                            """
+                            SELECT * FROM identity.rotate_current_session_secret(
+                                :digest,:csrf,:new_digest,:new_csrf
+                            )
+                            """
+                        ),
+                        {
+                            "digest": raw_digest,
+                            "csrf": csrf_digest,
+                            "new_digest": new_digest,
+                            "new_csrf": new_csrf_digest,
+                        },
+                    ).mappings().one_or_none()
+                    self.assertIsNotNone(result)
+
+        def waiting_bootstrap():
+            waiter_started.set()
+            with waiter_engine.begin() as waiter:
+                return self._bootstrap(waiter, raw_digest)
+
+        executor = ThreadPoolExecutor(max_workers=2)
+        mutation_future = None
+        waiter_future = None
+        try:
+            mutation_future = executor.submit(mutate_session)
+            self.assertTrue(worker_ready.wait(timeout=5))
+            waiter_future = executor.submit(waiting_bootstrap)
+            self.assertTrue(waiter_started.wait(timeout=5))
+
+            deadline = time.monotonic() + 5
+            observed_wait = False
+            while time.monotonic() < deadline:
+                with self.admin_engine.connect() as admin:
+                    observed_wait = admin.execute(
+                        text(
+                            """
+                            SELECT EXISTS (
+                                SELECT 1 FROM pg_catalog.pg_stat_activity
+                                WHERE application_name=:application_name
+                                  AND usename='hudoorak_app'
+                                  AND state='active'
+                                  AND wait_event_type='Lock'
+                                  AND wait_event='advisory'
+                                  AND query ILIKE '%resolve_session_bootstrap%'
+                            )
+                            """
+                        ),
+                        {"application_name": f"hudoorak-ptb23-{mutation}-waiter"},
+                    ).scalar_one()
+                if observed_wait:
+                    break
+                time.sleep(0.05)
+
+            self.assertTrue(observed_wait, f"Bootstrap waiter did not block behind {mutation}.")
+            release_worker.set()
+            mutation_future.result(timeout=10)
+            self.assertEqual(waiter_future.result(timeout=10), [])
+
+            with self.admin_engine.connect() as admin:
+                row = admin.execute(
+                    text("SELECT session_secret_digest, revoked_at FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                ).one()
+                admin.rollback()
+            if mutation == "revoke":
+                self.assertIsNotNone(row.revoked_at)
+                self.assertEqual(row.session_secret_digest, raw_digest)
+            else:
+                self.assertIsNone(row.revoked_at)
+                self.assertEqual(row.session_secret_digest, new_digest)
+                with self.app_engine.begin() as later:
+                    self.assertEqual(len(self._bootstrap(later, new_digest)), 1)
+        finally:
+            release_worker.set()
+            for future in (mutation_future, waiter_future):
+                if future is not None and not future.done():
+                    try:
+                        future.result(timeout=10)
+                    except BaseException:
+                        pass
+            executor.shutdown(wait=True)
+            worker_engine.dispose()
+            waiter_engine.dispose()
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+
+    def test_session_revocation_waits_for_and_invalidates_waiting_bootstrap(self) -> None:
+        self._assert_session_mutation_serializes_waiting_bootstrap("revoke")
+
+    def test_session_rotation_waits_for_and_invalidates_old_digest_bootstrap(self) -> None:
+        self._assert_session_mutation_serializes_waiting_bootstrap("rotate")
+
     def test_application_cannot_read_identity_or_insert_private_capability(self) -> None:
         with self.app_engine.connect() as connection:
             with self.assertRaises(DBAPIError):
