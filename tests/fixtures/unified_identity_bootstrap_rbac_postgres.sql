@@ -2825,3 +2825,8 @@ CREATE POLICY security_fn_inserts_role_assignment_events
     ON security_trial.role_assignment_events
     FOR INSERT TO hudoorak_security_fn_owner
     WITH CHECK (true);
+
+GRANT SELECT ON ALL TABLES IN SCHEMA security_trial
+    TO hudoorak_security_fn_owner;
+GRANT SELECT, INSERT, UPDATE ON security_trial.role_assignments
+    TO hudoorak_security_fn_owner;
