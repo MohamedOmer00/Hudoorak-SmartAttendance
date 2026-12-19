@@ -574,6 +574,7 @@ class LectureSession(G3Base):
         UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", name="uq_g3_lecture_slot_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", name="uq_g3_lecture_level_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_scope_time"),
+        UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_schedule_context_time"),
         UniqueConstraint("organization_id", "schedule_slot_id", "scheduled_start_at", name="uq_g3_lecture_slot_occurrence"),
         CheckConstraint("scheduled_start_at < scheduled_end_at", name="ck_g3_lecture_time"),
         CheckConstraint(
@@ -616,20 +617,39 @@ class LectureSession(G3Base):
 class LectureSessionOffering(G3Base):
     __tablename__ = "lecture_session_offerings"
     __table_args__ = (
-        ForeignKeyConstraint(["organization_id", "lecture_session_id", "study_level_id"], ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id", "academic.lecture_sessions.study_level_id"], name="fk_g3_session_offering_session", ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["organization_id", "lecture_session_id", "schedule_slot_id", "study_level_id"],
+            ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id", "academic.lecture_sessions.schedule_slot_id", "academic.lecture_sessions.study_level_id"],
+            name="fk_g3_session_offering_session", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "schedule_slot_id", "course_offering_id"],
+            ["academic.schedule_slot_course_offerings.organization_id", "academic.schedule_slot_course_offerings.schedule_slot_id", "academic.schedule_slot_course_offerings.course_offering_id"],
+            name="fk_g3_session_offering_planned_offering", ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(["organization_id", "course_offering_id", "study_level_id"], ["academic.course_offerings.organization_id", "academic.course_offerings.course_offering_id", "academic.course_offerings.study_level_id"], name="fk_g3_session_offering_level", ondelete="RESTRICT"),
         {"schema": "academic"},
     )
     organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     lecture_session_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     course_offering_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    schedule_slot_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     study_level_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
 
 
 class LectureSessionGroup(G3Base):
     __tablename__ = "lecture_session_groups"
     __table_args__ = (
-        ForeignKeyConstraint(["organization_id", "lecture_session_id", "study_level_id", "scheduled_start_at", "scheduled_end_at"], ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id", "academic.lecture_sessions.study_level_id", "academic.lecture_sessions.scheduled_start_at", "academic.lecture_sessions.scheduled_end_at"], name="fk_g3_session_group_session", ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["organization_id", "lecture_session_id", "schedule_slot_id", "study_level_id", "scheduled_start_at", "scheduled_end_at"],
+            ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id", "academic.lecture_sessions.schedule_slot_id", "academic.lecture_sessions.study_level_id", "academic.lecture_sessions.scheduled_start_at", "academic.lecture_sessions.scheduled_end_at"],
+            name="fk_g3_session_group_session", ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "schedule_slot_id", "academic_group_id"],
+            ["academic.schedule_slot_groups.organization_id", "academic.schedule_slot_groups.schedule_slot_id", "academic.schedule_slot_groups.academic_group_id"],
+            name="fk_g3_session_group_planned_group", ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(["organization_id", "academic_group_id", "study_level_id"], ["academic.academic_groups.organization_id", "academic.academic_groups.academic_group_id", "academic.academic_groups.study_level_id"], name="fk_g3_session_group_level", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", "academic_group_id", name="uq_g3_session_group"),
         ExcludeConstraint(
@@ -642,6 +662,7 @@ class LectureSessionGroup(G3Base):
     organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     lecture_session_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     academic_group_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    schedule_slot_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     study_level_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     scheduled_start_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
     scheduled_end_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -654,7 +675,9 @@ class LectureAttendance(G3Base):
         ForeignKeyConstraint(["organization_id", "student_id"], ["public.students.organization_id", "public.students.id"], name="fk_g3_attendance_student", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", "student_id", name="uq_g3_attendance_student_session"),
         UniqueConstraint("organization_id", "lecture_attendance_id", "student_id", name="uq_g3_attendance_identity_student"),
+        ForeignKeyConstraint(["recorded_by_user_id"], ["identity.users.user_id"], name="fk_g3_attendance_recorder", ondelete="RESTRICT"),
         CheckConstraint("attendance_state IN ('present', 'late', 'absent', 'excused', 'manual')", name="ck_g3_attendance_state"),
+        CheckConstraint("first_seen_at IS NULL OR first_seen_at <= marked_at", name="ck_g3_attendance_first_seen"),
         {"schema": "academic"},
     )
     lecture_attendance_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -662,7 +685,9 @@ class LectureAttendance(G3Base):
     lecture_session_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     student_id: Mapped[int] = mapped_column(Integer, nullable=False)
     attendance_state: Mapped[str] = mapped_column(String(16), nullable=False)
+    first_seen_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
     marked_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    recorded_by_user_id: Mapped[object | None] = mapped_column(Uuid(as_uuid=True))
     attendance_source: Mapped[str] = mapped_column(String(20), nullable=False)
 
 
