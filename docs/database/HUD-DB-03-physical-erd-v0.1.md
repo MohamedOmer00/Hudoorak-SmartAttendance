@@ -203,6 +203,33 @@ Withdrawal is one transaction: lock the student/purpose consent scope; insert th
 
 Provider failure never rolls back attendance or academic domain transactions. Provider adapters run asynchronously and use bounded retries, idempotency, redaction, and dead-letter handling.
 
+### 4.9 Explicit lifecycle CHECK rules
+
+The following value sets are part of the MVP physical contract and must be implemented as named CHECK constraints (or a controlled reference table where a future extension is explicitly approved):
+
+| Table / column | Allowed values or condition |
+|---|---|
+| memberships.membership_state | pending, active, suspended, ended; ended_at is NULL for pending/active/suspended and NOT NULL for ended |
+| memberships.scope_type | organization, branch; organization scope iff branch_id IS NULL; branch scope iff branch_id IS NOT NULL |
+| users.account_state | pending_verification, active, suspended, disabled |
+| user_contacts.contact_type | email, phone |
+| user_contacts.contact_state | active, retired |
+| identity_sessions.context_type | account_only, tenant_membership; expires_at > created_at |
+| biometric_consents.action | granted, withdrawn, expired (existing CHECK retained) |
+| attendance_devices.device_kind | camera, mobile, tablet, terminal |
+| attendance_devices.attendance_point_type | institution_entry, institution_exit, lecture_room |
+| attendance_devices.device_state | pending, approved, suspended, revoked |
+| attendance_events.event_type | entry, exit |
+| attendance_events.attendance_point_type | institution_entry, institution_exit; entry/exit event must match the configured gate point semantics |
+| attendance_events.source | approved_device, manual |
+| attendance_events.verification_state | accepted, rejected, review_required |
+| daily_attendance.current_presence_state | no_event, inside, outside, entry_without_exit |
+| lecture_attendances.attendance_state | present, late, absent, excused |
+| notification_outbox.channel | email, whatsapp |
+| notification_outbox.delivery_state | pending, retry, delivered, dead_letter, cancelled |
+
+All enumerated values are case-sensitive. Unknown values are rejected; adding a new state requires a versioned decision and tests. Existing status CHECK values on organizations, branches, and students are preserved unchanged.
+
 ## 5. Composite keys and referential integrity matrix
 
 Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organization_id,id)`. At minimum:
