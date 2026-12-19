@@ -1656,6 +1656,90 @@ $function$;
 
 ALTER FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
     OWNER TO hudoorak_security_fn_owner;
+
+CREATE FUNCTION identity.revoke_current_session(
+    p_current_secret_digest BYTEA,
+    p_current_csrf_digest BYTEA,
+    p_reason_code TEXT
+)
+RETURNS TABLE (revoked_session_id UUID, revoked_at TIMESTAMPTZ)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_session_id UUID;
+    v_user_id UUID;
+    v_context_kind TEXT;
+    v_organization_id INTEGER;
+    v_branch_id INTEGER;
+    v_membership_id UUID;
+    v_scope_type TEXT;
+    v_revoked_at TIMESTAMPTZ;
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_current_secret_digest IS NULL OR pg_catalog.octet_length(p_current_secret_digest) <> 32
+       OR p_current_csrf_digest IS NULL OR pg_catalog.octet_length(p_current_csrf_digest) <> 32
+       OR p_reason_code IS NULL OR pg_catalog.length(pg_catalog.btrim(p_reason_code)) = 0
+       OR pg_catalog.length(p_reason_code) > 64 THEN
+        RETURN;
+    END IF;
+
+    SELECT identity.session_id, identity.user_id, identity.context_kind,
+           identity.organization_id, identity.branch_id,
+           identity.membership_id, identity.scope_type
+      INTO v_session_id, v_user_id, v_context_kind,
+           v_organization_id, v_branch_id, v_membership_id, v_scope_type
+      FROM private_auth.current_session_identity() AS identity;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
+    );
+    IF v_context_kind = 'tenant_membership' THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:tenant:organization:' || v_organization_id::TEXT, 20261215)
+        );
+        IF v_scope_type = 'branch' THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(
+                pg_catalog.hashtextextended('hudoorak:tenant:branch:' || v_organization_id::TEXT || ':' || v_branch_id::TEXT, 20261215)
+            );
+        END IF;
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
+        );
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
+    );
+
+    UPDATE identity.sessions AS s
+       SET revoked_at = pg_catalog.clock_timestamp(),
+           revocation_reason = p_reason_code,
+           updated_at = pg_catalog.clock_timestamp()
+     WHERE s.session_id = v_session_id
+       AND s.user_id = v_user_id
+       AND s.session_secret_digest = p_current_secret_digest
+       AND s.csrf_token_digest = p_current_csrf_digest
+       AND s.revoked_at IS NULL
+       AND s.revocation_reason IS NULL
+       AND s.idle_expires_at > pg_catalog.clock_timestamp()
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+    RETURNING s.revoked_at INTO v_revoked_at;
+
+    IF NOT FOUND THEN RETURN; END IF;
+    RETURN QUERY SELECT v_session_id, v_revoked_at;
+END;
+$function$;
+
+ALTER FUNCTION identity.revoke_current_session(BYTEA, BYTEA, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.revoke_current_session(BYTEA, BYTEA, TEXT)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.revoke_current_session(BYTEA, BYTEA, TEXT)
+    TO hudoorak_app;
+
+
 REVOKE ALL ON FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
     FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
