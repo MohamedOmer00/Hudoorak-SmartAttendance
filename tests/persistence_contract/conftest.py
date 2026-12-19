@@ -54,8 +54,10 @@ def g3_engine():
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
         conn.execute(text("DROP SCHEMA IF EXISTS identity CASCADE"))
         conn.execute(text("DROP SCHEMA IF EXISTS academic CASCADE"))
+        conn.execute(text("DROP SCHEMA IF EXISTS integration CASCADE"))
         conn.execute(text("CREATE SCHEMA identity"))
         conn.execute(text("CREATE SCHEMA academic"))
+        conn.execute(text("CREATE SCHEMA integration"))
         conn.execute(text("DROP TABLE IF EXISTS public.students CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS public.branches CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS public.organizations CASCADE"))
@@ -66,6 +68,7 @@ def g3_engine():
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS identity CASCADE"))
         conn.execute(text("DROP SCHEMA IF EXISTS academic CASCADE"))
+        conn.execute(text("DROP SCHEMA IF EXISTS integration CASCADE"))
         conn.execute(text("DROP EXTENSION IF EXISTS btree_gist"))
     engine.dispose()
 
