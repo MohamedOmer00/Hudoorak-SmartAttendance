@@ -4,11 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import Decimal
 from threading import Barrier
+from time import sleep
 from uuid import UUID
 
 import pytest
 from sqlalchemy import insert, select, text, update
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from tests.persistence_contract.models import (
@@ -503,18 +504,30 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
     barrier = Barrier(2)
 
     def reserve(number: int) -> str:
-        try:
-            with g3_engine.begin() as conn:
-                barrier.wait(timeout=10)
-                conn.execute(insert(LectureSession).values(
-                    lecture_session_id=uid(2400 + number), organization_id=ORG,
-                    study_level_id=LEVEL, responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
-                    room_id=uid(2501), scheduled_start_at=START, scheduled_end_at=END,
-                    session_state="scheduled",
-                ))
-            return "inserted"
-        except IntegrityError:
-            return "conflict"
+        for attempt in range(3):
+            try:
+                with g3_engine.begin() as conn:
+                    # Synchronize only the first attempt. A deadlock victim retries
+                    # after its competing transaction has finished.
+                    if attempt == 0:
+                        barrier.wait(timeout=10)
+                    conn.execute(insert(LectureSession).values(
+                        lecture_session_id=uid(2400 + number), organization_id=ORG,
+                        study_level_id=LEVEL, responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
+                        room_id=uid(2501), scheduled_start_at=START, scheduled_end_at=END,
+                        session_state="scheduled",
+                    ))
+                return "inserted"
+            except IntegrityError:
+                return "conflict"
+            except OperationalError as exc:
+                sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
+                if sqlstate != "40P01" or attempt == 2:
+                    raise
+                # PostgreSQL can deadlock when concurrent inserts probe multiple
+                # exclusion indexes; retry only the known serialization failure.
+                sleep(0.05 * (attempt + 1))
+        raise AssertionError("room reservation retries exhausted unexpectedly")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         outcomes = list(pool.map(reserve, (1, 2)))
