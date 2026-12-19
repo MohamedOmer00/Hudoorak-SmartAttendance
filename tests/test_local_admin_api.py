@@ -52,7 +52,7 @@ class LocalAdminApiTests(unittest.TestCase):
         return {"Authorization": self.auth}
 
     def test_local_login_requires_configured_credentials(self) -> None:
-        response = self.client.get("/api/local-admin/session")
+        response = self.client.get("/api/local-admin/session", headers=self.headers())
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["authenticated"])
 
