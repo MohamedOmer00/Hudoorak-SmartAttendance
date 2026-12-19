@@ -557,6 +557,7 @@ class LectureSession(G3Base):
         ForeignKeyConstraint(["organization_id", "responsible_employee_id"], ["identity.employees.organization_id", "identity.employees.employee_id"], name="fk_g3_lecture_employee", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "room_id"], ["academic.rooms.organization_id", "academic.rooms.room_id"], name="fk_g3_lecture_room", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", name="uq_g3_lecture_org_id"),
+        UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", name="uq_g3_lecture_level_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_scope_time"),
         CheckConstraint("scheduled_start_at < scheduled_end_at", name="ck_g3_lecture_time"),
         CheckConstraint("session_state IN ('scheduled', 'open', 'completed', 'cancelled')", name="ck_g3_lecture_state"),
