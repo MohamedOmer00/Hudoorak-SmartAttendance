@@ -1723,7 +1723,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     def test_membership_transition_writes_protected_append_only_lifecycle_event(self) -> None:
         with self.app_engine.begin() as connection:
             connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
-            self._bootstrap(connection, bytes.fromhex("a1" * 32))
+            self._bootstrap(connection, bytes.fromhex("d4" * 32))
             connection.execute(
                 text(
                     """
