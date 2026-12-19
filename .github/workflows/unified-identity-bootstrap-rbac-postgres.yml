@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
+      - test/hudoorak-ptb24-atomic-install-rollback
     paths:
       - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
       - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
