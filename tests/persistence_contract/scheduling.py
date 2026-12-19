@@ -109,6 +109,7 @@ def validate_schedule_plan(connection: Connection, schedule_plan_id: UUID) -> No
             SELECT organization_id
               FROM academic.schedule_plans
              WHERE schedule_plan_id = :schedule_plan_id
+             FOR UPDATE
             """
         ),
         {"schedule_plan_id": schedule_plan_id},
@@ -116,6 +117,13 @@ def validate_schedule_plan(connection: Connection, schedule_plan_id: UUID) -> No
     if target is None:
         raise ValueError("SchedulePlan was not found.")
     organization_id = int(target)
+    # One transaction-level mutex per Organization prevents two independent
+    # plan-publication transactions from validating the same roster snapshot
+    # and publishing conflicting slots concurrently.
+    connection.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended('hudoorak:schedule-publish:' || :org_id::text, 0))"),
+        {"org_id": organization_id},
+    )
     rows = connection.execute(
         text(
             """
@@ -186,3 +194,51 @@ def validate_schedule_plan(connection: Connection, schedule_plan_id: UUID) -> No
                     f"Student roster overlap between recurring slots "
                     f"{left['schedule_slot_id']} and {right['schedule_slot_id']}."
                 )
+
+
+
+def publish_schedule_plan(
+    connection: Connection,
+    schedule_plan_id: UUID,
+    approved_by_user_id: UUID,
+    published_at,
+) -> None:
+    """Atomically validate and publish an already-approved plan.
+
+    Callers must run this function inside the same database transaction used
+    for publication. A per-Organization advisory transaction lock serializes
+    competing schedule publication attempts.
+    """
+    plan = connection.execute(
+        text(
+            """
+            SELECT organization_id, plan_state, prepared_by_user_id,
+                   approved_by_user_id, approved_at
+              FROM academic.schedule_plans
+             WHERE schedule_plan_id = :schedule_plan_id
+             FOR UPDATE
+            """
+        ),
+        {"schedule_plan_id": schedule_plan_id},
+    ).mappings().one_or_none()
+    if plan is None:
+        raise ValueError("SchedulePlan was not found.")
+    if plan["plan_state"] != "approved":
+        raise ValueError("Only an approved SchedulePlan can be published.")
+    if plan["approved_by_user_id"] != approved_by_user_id or plan["approved_at"] is None:
+        raise ValueError("Publication requires the recorded independent approver.")
+    if plan["prepared_by_user_id"] == approved_by_user_id:
+        raise ValueError("The preparer cannot approve or publish their own SchedulePlan.")
+
+    validate_schedule_plan(connection, schedule_plan_id)
+    connection.execute(
+        text(
+            """
+            UPDATE academic.schedule_plans
+               SET plan_state = 'published',
+                   published_at = :published_at
+             WHERE schedule_plan_id = :schedule_plan_id
+            """
+        ),
+        {"published_at": published_at, "schedule_plan_id": schedule_plan_id},
+    )
