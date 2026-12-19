@@ -192,6 +192,8 @@ class IdentitySession(G3Base):
     last_activity_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     idle_expires_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
     absolute_expires_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_reauthenticated_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    last_secret_rotated_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     secret_version: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("1"))
     revoked_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
     revocation_reason: Mapped[str | None] = mapped_column(Text)
