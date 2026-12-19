@@ -1105,9 +1105,6 @@ REVOKE ALL ON FUNCTION security_trial.lock_and_guard_role_assignment() FROM PUBL
 REVOKE ALL ON FUNCTION security_trial.record_role_assignment_event() FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.assert_exact_active_role_set(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.deferred_role_set_check() FROM PUBLIC;
-REVOKE ALL ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION identity.transition_membership_state(UUID, TEXT, UUID, TEXT)
-    TO hudoorak_app;
 
 REVOKE ALL ON SCHEMA identity, tenant, security_trial FROM PUBLIC;
 GRANT USAGE ON SCHEMA identity, security_trial TO hudoorak_app;
