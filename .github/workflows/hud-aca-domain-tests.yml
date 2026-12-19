@@ -1,0 +1,65 @@
+name: HUD-ACA Academic Domain Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/hud-aca-005-integration-and-enrollment-domain
+    paths:
+      - "backend/academic/**"
+      - "backend/scheduling/**"
+      - "tests/academic/**"
+      - "tests/scheduling/**"
+      - ".github/workflows/hud-aca-domain-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hud-aca-domain-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  academic-domain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Discover and run academic and scheduling tests
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+          import unittest
+
+          loader = unittest.TestLoader()
+          combined = unittest.TestSuite()
+          discovered = {}
+          for folder in (Path("tests/academic"), Path("tests/scheduling")):
+              if not folder.is_dir():
+                  discovered[str(folder)] = 0
+                  continue
+              suite = loader.discover(
+                  start_dir=str(folder),
+                  pattern="test_*.py",
+                  top_level_dir=".",
+              )
+              count = suite.countTestCases()
+              discovered[str(folder)] = count
+              if count:
+                  combined.addTests(suite)
+
+          total = combined.countTestCases()
+          print(f"Discovered tests: {discovered}; total={total}")
+          if total == 0:
+              raise SystemExit("No HUD-ACA tests were discovered; refusing a false-green run.")
+
+          result = unittest.TextTestRunner(verbosity=2).run(combined)
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          PY
