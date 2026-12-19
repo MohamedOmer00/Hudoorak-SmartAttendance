@@ -72,6 +72,12 @@ app.state.identity_uow_factory = (
     else None
 )
 
+# Pre-auth login uses the same PostgreSQL application login, but is deliberately
+# unavailable in the SQLite prototype until the canonical Identity schema exists.
+app.state.identity_login_session_factory = (
+    SessionLocal if app.state.identity_uow_factory is not None else None
+)
+
 app.include_router(identity_session_router)
 app.include_router(gate_attendance_router)
 app.include_router(attendance_admin_router)
