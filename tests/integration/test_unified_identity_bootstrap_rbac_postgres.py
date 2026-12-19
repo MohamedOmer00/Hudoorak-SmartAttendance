@@ -622,6 +622,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             text("SELECT NULLIF(current_setting('app.request_context_id', true), '')")
         ).scalar_one()
         if not current_context:
+            connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
             self._bootstrap(connection, bytes.fromhex("a1" * 32))
         connection.execute(
             text(
