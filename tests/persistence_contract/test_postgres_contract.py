@@ -264,6 +264,18 @@ def test_course_attempt_and_result_corrections_are_append_only_versions(g3_engin
         assert sorted(row.result_version for row in versions) == [1, 2]
 
     with Session(g3_engine) as session:
+        session.add(CourseResult(
+            course_result_id=uid(1603), organization_id=ORG,
+            student_course_attempt_id=ATTEMPT, result_version=3,
+            score=Decimal("11.00"), maximum_score=Decimal("10.00"),
+            outcome="pass", recorded_by_employee_id=EMPLOYEE,
+            supersedes_result_id=uid(1602),
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+
+    with Session(g3_engine) as session:
         old = session.get(CourseResult, RESULT)
         old.score = Decimal("7.00")
         with pytest.raises(DBAPIError):
@@ -282,6 +294,29 @@ def test_freeze_snapshot_binds_to_the_original_student_term_group_context(g3_eng
         session.add(FreezeTermContext(
             freeze_term_context_id=uid(1702), organization_id=ORG,
             academic_year_freeze_id=uid(1701), student_id=STUDENT,
+            academic_year_id=YEAR, student_term_enrollment_id=TERM_ENROLLMENT,
+            academic_group_id=GROUP, academic_term_id=TERM,
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        freeze = session.get(AcademicYearFreeze, uid(1701))
+        freeze.freeze_state = "resumed"
+        freeze.resumed_at = END
+        session.commit()
+        snapshot = session.get(FreezeTermContext, uid(1702))
+        assert snapshot is not None and snapshot.academic_group_id == GROUP
+
+    with Session(g3_engine) as session:
+        session.add(AcademicYearFreeze(
+            academic_year_freeze_id=uid(1703), organization_id=ORG,
+            student_id=STUDENT, academic_year_id=YEAR,
+            submitted_at=START, freeze_state="approved",
+        ))
+        session.flush()
+        session.add(FreezeTermContext(
+            freeze_term_context_id=uid(1704), organization_id=ORG,
+            academic_year_freeze_id=uid(1703), student_id=STUDENT,
             academic_year_id=YEAR, student_term_enrollment_id=TERM_ENROLLMENT,
             academic_group_id=GROUP_2, academic_term_id=TERM,
         ))
