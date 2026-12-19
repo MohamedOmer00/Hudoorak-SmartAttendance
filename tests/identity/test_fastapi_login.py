@@ -24,12 +24,19 @@ class _LoginStore:
         self.record = record
         self.lookup_identifier = None
         self.issued = 0
+        self.blocked = False
+        self.throttle_calls = 0
+
+    def begin_login_attempt(self, identifier):
+        self.throttle_calls += 1
+        from backend.modules.identity.infrastructure.postgres_login import LoginThrottleDecision
+        return LoginThrottleDecision(self.blocked, 120 if self.blocked else 0)
 
     def lookup(self, identifier):
         self.lookup_identifier = identifier
         return self.record
 
-    def issue_verified_session(self, credential):
+    def issue_verified_session(self, credential, identifier):
         self.issued += 1
         return IssuedLoginSession(
             session_id=UUID("70000000-0000-0000-0000-000000000001"),
@@ -121,6 +128,18 @@ class FastApiPasswordLoginTests(unittest.TestCase):
             json={"identifier": "0912345678", "password": "correct"},
         )
         self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.store.issued, 0)
+
+    def test_database_throttle_blocks_before_credential_lookup(self):
+        self.store.blocked = True
+        response = self.client.post(
+            "/api/identity/session/login",
+            json={"identifier": "person@example.org", "password": "correct"},
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["retry-after"], "120")
+        self.assertEqual(self.store.throttle_calls, 1)
+        self.assertIsNone(self.store.lookup_identifier)
         self.assertEqual(self.store.issued, 0)
 
     def test_extra_fields_are_rejected(self):
