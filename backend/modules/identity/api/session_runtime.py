@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from backend.modules.identity.domain.errors import (
     DependencyUnavailable,
@@ -21,8 +21,13 @@ from backend.modules.identity.infrastructure.capability_uow import (
     SqlAlchemyCapabilityUnitOfWork,
     SqlAlchemyCapabilityUnitOfWorkFactory,
 )
+from backend.modules.identity.infrastructure.session_lifecycle import (
+    SqlAlchemyPostgresSessionLifecycle,
+)
+from backend.modules.identity.domain.value_objects import SessionCredential
 
 SESSION_COOKIE_NAME = "hudoorak_session"
+CSRF_COOKIE_NAME = "hudoorak_csrf"
 
 router = APIRouter(prefix="/api/identity", tags=["identity-session"])
 
@@ -94,4 +99,46 @@ def read_session_context(uow: CapabilityUow) -> dict[str, object]:
         "organization_id": context.organization_id,
         "branch_id": context.branch_id,
         "context_version": context.context_version,
+    }
+
+
+@router.post("/session/rotate")
+def rotate_session(
+    request: Request,
+    response: Response,
+    uow: CapabilityUow,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
+) -> dict[str, object]:
+    """Rotate the current session only; old secret becomes unusable at commit."""
+    current_secret = request.cookies.get(SESSION_COOKIE_NAME)
+    if not current_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication is required.",
+        )
+    rotated = SqlAlchemyPostgresSessionLifecycle().rotate(
+        uow.session,
+        SessionCredential(current_secret),
+        csrf_token,
+    )
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=rotated.session_secret,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=rotated.csrf_token,
+        httponly=False,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    return {
+        "rotated": True,
+        "session_id": str(rotated.session_id),
+        "secret_version": rotated.secret_version,
     }
