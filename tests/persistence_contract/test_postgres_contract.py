@@ -17,13 +17,13 @@ from tests.persistence_contract.models import (
     CourseResult, FreezeTermContext, IdentityMembership, IdentitySession,
     IdentityUser, LectureAttendance, LectureSession, LectureSessionGroup,
     LectureSessionOffering, PublicStudent, StudentCourseAttempt,
-    StudentCourseEnrollment, StudentIdentityLink, StudentTermEnrollment,
+    SchedulePlan, ScheduleSlot, StudentCourseEnrollment, StudentIdentityLink, StudentTermEnrollment,
     StudyLevel,
 )
 from tests.persistence_contract.scheduling import assert_session_capacity
 from tests.persistence_contract.support import (
     ATTEMPT, COURSE_ENROLLMENT, COURSE_2, EMPLOYEE, EMPLOYEE_2, EMPLOYEE_3, END, GROUP, GROUP_2, LECTURE,
-    LEVEL, MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, START, SPECIALIZATION, STUDENT,
+    LEVEL, MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, SCHEDULE_PLAN, SCHEDULE_SLOT, START, SPECIALIZATION, STUDENT,
     TERM, TERM_ENROLLMENT, USER, USER_2, USER_3, YEAR, seed_core, uid,
 )
 
@@ -33,7 +33,9 @@ UTC = timezone.utc
 
 def _session_row(session_id: UUID, *, room_id=ROOM, employee_id=EMPLOYEE, start=START, end=END):
     return LectureSession(
-        lecture_session_id=session_id, organization_id=ORG, study_level_id=LEVEL,
+        lecture_session_id=session_id, organization_id=ORG,
+        schedule_slot_id=SCHEDULE_SLOT, schedule_plan_id=SCHEDULE_PLAN,
+        branch_id=10, study_level_id=LEVEL,
         responsible_employee_id=employee_id, room_id=room_id,
         scheduled_start_at=start, scheduled_end_at=end, session_state="scheduled",
     )
