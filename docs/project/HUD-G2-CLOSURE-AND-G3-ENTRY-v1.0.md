@@ -9,6 +9,7 @@
 | Status | CLOSED — PROJECT OWNER ACCEPTED THE PHYSICAL DESIGN BASELINE |
 | Approval evidence | Explicit Project Owner decision in this conversation; PR #44 |
 | Next phase | G3 — Persistence Contract and Disposable PostgreSQL Verification |
+| G3 implementation branch | `feature/hud-g3-persistence-contract-postgres` (created from accepted G2 head `232be9c86968871f1de1519be4e604ded9435d50`) |
 
 ## 1. G2 closure
 
