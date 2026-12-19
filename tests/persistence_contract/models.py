@@ -876,7 +876,7 @@ class ScheduleSlot(G3Base):
         ),
         ExcludeConstraint(
             ("organization_id", "="), ("branch_id", "="), ("room_id", "="), ("weekday", "="),
-            (text("tsrange(local_start, local_end, '[)')"), "&&"),
+            (text("tsrange(timestamp '2000-01-01' + local_start, timestamp '2000-01-01' + local_end, '[)')"), "&&"),
             (text("daterange(valid_from, valid_to, '[]')"), "&&"),
             using="gist", where=text("slot_state = 'active'"),
             name="ex_g3_slot_room_recurring_overlap",
