@@ -2626,6 +2626,22 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(self._visible_attendance(connection), [])
         finally:
             with self.admin_engine.begin() as admin:
+                # Restore the seeded platform Session credentials: later tests
+                # deliberately use its original d4 digest as a fixed fixture.
+                admin.execute(
+                    text(
+                        """
+                        UPDATE identity.sessions
+                           SET session_secret_digest=:digest, csrf_token_digest=:csrf
+                         WHERE session_id=:id
+                        """
+                    ),
+                    {
+                        "digest": bytes.fromhex("d4" * 32),
+                        "csrf": bytes.fromhex("d4" * 32),
+                        "id": "60000000-0000-0000-0000-000000000204",
+                    },
+                )
                 # Restore only the disposable target row for test isolation.
                 # The append-only lifecycle event is intentionally retained.
                 admin.execute(
