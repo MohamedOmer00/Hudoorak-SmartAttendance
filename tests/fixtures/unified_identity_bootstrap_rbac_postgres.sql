@@ -2808,3 +2808,9 @@ GRANT SELECT (
 ) ON identity.memberships TO hudoorak_security_fn_owner;
 GRANT UPDATE (membership_state, ended_at, updated_at)
     ON identity.memberships TO hudoorak_security_fn_owner;
+
+GRANT USAGE, SELECT ON SEQUENCE
+    security_trial.role_assignment_events_event_seq_seq,
+    private_identity.membership_lifecycle_events_event_seq_seq,
+    private_identity.account_lifecycle_events_event_seq_seq
+TO hudoorak_security_fn_owner;
