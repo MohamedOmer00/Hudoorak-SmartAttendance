@@ -26,6 +26,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.modules.identity.api.session_runtime import (
+    SESSION_COOKIE_NAME,
+    router as identity_session_router,
+)
 
 from backend.modules.identity.domain.errors import DependencyUnavailable
 from backend.modules.identity.domain.value_objects import SessionCredential
@@ -4604,6 +4611,85 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"session_id": session_id},
                 )
 
+
+
+
+    def test_organization_scope_bootstrap_and_rls_cover_all_branches_in_organization(self) -> None:
+        with self.app_engine.begin() as app:
+            rows = self._bootstrap(app, bytes.fromhex("c3" * 32))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["resolved_context_kind"], "tenant_membership")
+            self.assertEqual(rows[0]["resolved_scope_type"], "organization")
+            self.assertIsNone(rows[0]["resolved_branch_id"])
+            self.assertEqual(
+                self._visible_attendance(app),
+                ["unified-branch-one", "unified-branch-two"],
+            )
+            trusted = app.execute(
+                text("SELECT context_kind, scope_type FROM private_auth.current_request_context()")
+            ).one()
+            self.assertEqual(trusted, ("tenant_membership", "organization"))
+
+        # The same Organization-scoped Membership must not see another Organization.
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE tenant.organizations SET status='active' WHERE organization_id=1002")
+            )
+        with self.app_engine.begin() as app:
+            self.assertEqual(self._bootstrap(app, bytes.fromhex("c3" * 32))[0]["resolved_scope_type"], "organization")
+            self.assertEqual(self._visible_attendance(app), ["unified-branch-one", "unified-branch-two"])
+
+    def test_account_only_none_context_cannot_authorize_tenant_rows(self) -> None:
+        with self.app_engine.begin() as app:
+            rows = self._bootstrap(app, bytes.fromhex("d4" * 32))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["resolved_context_kind"], "account_only")
+            self.assertIsNone(rows[0]["resolved_membership_id"])
+            self.assertIsNone(rows[0]["resolved_organization_id"])
+            self.assertIsNone(rows[0]["resolved_branch_id"])
+            self.assertEqual(self._visible_attendance(app), [])
+            account = app.execute(
+                text("SELECT user_id, session_id FROM private_auth.current_account_context()")
+            ).one()
+            self.assertEqual(str(account.user_id), "60000000-0000-0000-0000-000000000001")
+            self.assertEqual(str(account.session_id), "60000000-0000-0000-0000-000000000204")
+
+    def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
+
+        raw_secret = "ptb20-fastapi-organization-cookie"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest WHERE session_id=:id"),
+                {"digest": digest, "id": "60000000-0000-0000-0000-000000000203"},
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(
+                bind=self.pooler_engine,
+                autoflush=False,
+                expire_on_commit=False,
+            )
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        with TestClient(app) as client:
+            response = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["context_kind"], "tenant_membership")
+        self.assertEqual(payload["scope_type"], "organization")
+        self.assertEqual(payload["organization_id"], 1001)
+        self.assertIsNone(payload["branch_id"])
+        self.assertEqual(payload["membership_id"], "60000000-0000-0000-0000-000000000103")
 
 if __name__ == "__main__":
     unittest.main()
