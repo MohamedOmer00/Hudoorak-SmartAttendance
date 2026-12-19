@@ -73,6 +73,7 @@ def test_catalog_proves_public_compatibility_and_composite_constraints(g3_engine
             "fk_g3_ste_student",
             "fk_g3_sce_exact_term_placement",
             "fk_g3_sce_eligible_group",
+            "fk_g3_lecture_study_level",
             "ex_g3_lecture_room_no_overlap",
             "ex_g3_lecture_employee_no_overlap",
             "ex_g3_group_no_overlap",
@@ -494,6 +495,10 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
     with Session(g3_engine) as session:
         _add_second_employee(session)
         _add_third_employee(session)
+        session.add(AcademicRoom(
+            room_id=uid(2501), organization_id=ORG, branch_id=10,
+            room_code="R-RACE", name="Race Test Room", capacity=40, room_state="active",
+        ))
         session.commit()
     barrier = Barrier(2)
 
@@ -504,7 +509,7 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
                 conn.execute(insert(LectureSession).values(
                     lecture_session_id=uid(2400 + number), organization_id=ORG,
                     study_level_id=LEVEL, responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
-                    room_id=ROOM, scheduled_start_at=START, scheduled_end_at=END,
+                    room_id=uid(2501), scheduled_start_at=START, scheduled_end_at=END,
                     session_state="scheduled",
                 ))
             return "inserted"
