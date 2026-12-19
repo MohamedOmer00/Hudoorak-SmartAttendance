@@ -21,6 +21,9 @@ from backend.modules.identity.infrastructure.postgres_bootstrap import (
     Sha256SessionDigestAdapter,
     SqlAlchemyPostgresIdentityBootstrap,
 )
+from backend.modules.identity.infrastructure.session_lifecycle import (
+    SqlAlchemyPostgresSessionLifecycle,
+)
 
 
 SESSION_ID = UUID("10000000-0000-0000-0000-000000000001")
@@ -300,6 +303,71 @@ class CapabilityUnitOfWorkTests(unittest.TestCase):
             self.assertIs(bootstrap.session_seen, session)
             self.assertIs(uow.connection, session.connection())
 
+
+
+class SessionRotationAdapterTests(unittest.TestCase):
+    def test_rotation_binds_only_sha256_digests_and_returns_new_opaque_tokens(self):
+        class Result:
+            def mappings(self):
+                return self
+
+            def one_or_none(self):
+                return {
+                    "rotated_session_id": SESSION_ID,
+                    "rotated_secret_version": 2,
+                }
+
+        class RotationSession:
+            def __init__(self):
+                self.params = None
+
+            def in_transaction(self):
+                return True
+
+            def execute(self, statement, params):
+                self.params = params
+                return Result()
+
+        session = RotationSession()
+        current = SessionCredential("current-secret")
+        result = SqlAlchemyPostgresSessionLifecycle().rotate(
+            session, current, "current-csrf"
+        )
+        self.assertEqual(result.session_id, SESSION_ID)
+        self.assertEqual(result.secret_version, 2)
+        self.assertNotEqual(result.session_secret, current.value)
+        self.assertEqual(
+            session.params["current_secret_digest"],
+            hashlib.sha256(b"current-secret").digest(),
+        )
+        self.assertEqual(
+            session.params["current_csrf_digest"],
+            hashlib.sha256(b"current-csrf").digest(),
+        )
+        self.assertEqual(len(session.params["new_secret_digest"]), 32)
+        self.assertEqual(len(session.params["new_csrf_digest"]), 32)
+        self.assertNotIn(current.value, repr(session.params))
+        self.assertNotIn(result.session_secret, repr(result))
+        self.assertNotIn(result.csrf_token, repr(result))
+
+    def test_rotation_requires_active_transaction_and_csrf_proof(self):
+        class InactiveSession:
+            def in_transaction(self):
+                return False
+
+        with self.assertRaises(RuntimeError):
+            SqlAlchemyPostgresSessionLifecycle().rotate(
+                InactiveSession(), SessionCredential("secret"), "csrf"
+            )
+
+        class ActiveSession:
+            def in_transaction(self):
+                return True
+
+        with self.assertRaises(ValidationFailed):
+            SqlAlchemyPostgresSessionLifecycle().rotate(
+                ActiveSession(), SessionCredential("secret"), " "
+            )
 
 if __name__ == "__main__":
     unittest.main()
