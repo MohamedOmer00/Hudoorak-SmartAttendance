@@ -5132,6 +5132,17 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     json={"identifier": identifier, "password": "incorrect password"},
                 )
                 self.assertEqual(rejected.status_code, 401, rejected.text)
+                identifier_digest = hashlib.sha256(identifier.encode("utf-8")).digest()
+                with self.admin_engine.connect() as admin:
+                    attempts = admin.execute(
+                        text(
+                            "SELECT attempt_count FROM identity.login_attempt_throttles "
+                            "WHERE identifier_digest=:digest"
+                        ),
+                        {"digest": identifier_digest},
+                    ).scalar_one()
+                    self.assertEqual(attempts, 1)
+                    admin.rollback()
                 with self.admin_engine.connect() as admin:
                     self.assertEqual(
                         admin.execute(
@@ -5149,6 +5160,18 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(login.status_code, 200, login.text)
                 self.assertTrue(login.json()["authenticated"])
                 issued_session_id = login.json()["session_id"]
+                with self.admin_engine.connect() as admin:
+                    self.assertEqual(
+                        admin.execute(
+                            text(
+                                "SELECT count(*) FROM identity.login_attempt_throttles "
+                                "WHERE identifier_digest=:digest"
+                            ),
+                            {"digest": identifier_digest},
+                        ).scalar_one(),
+                        0,
+                    )
+                    admin.rollback()
                 raw_secret = client.cookies.get(SESSION_COOKIE_NAME)
                 csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
                 self.assertTrue(raw_secret)
