@@ -328,9 +328,22 @@
     {
       "id": "PTB-24",
       "requirement": "Function creation, PUBLIC revoke and narrow EXECUTE grant are atomic; a failed installation leaves no executable partial object.",
-      "status": "OPEN",
-      "evidence": [],
-      "remaining_gap": "The fixture contains BEGIN/COMMIT and explicit REVOKE/GRANT statements, but no installer fault-injection/rollback test or approved production deployment migration exists."
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_ptb24_atomic_install_failure_rolls_back_function_acl_and_grant"
+        },
+        {
+          "pull_request": 37,
+          "commit": "1865ec4cd9f24c0dbe1cb85fd111e629f7c5e79f",
+          "workflow_run": 50456002868,
+          "job": 155684604241,
+          "postgresql": "18.7",
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "The proof is a synthetic transactional DDL/ACL probe, not the production installer or deployment entry point. A production migration and deployment runner must preserve the atomic sequence and be independently reviewed and tested."
     }
   ],
   "non_ptb_blockers": [
