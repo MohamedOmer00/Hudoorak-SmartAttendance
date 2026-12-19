@@ -4,9 +4,9 @@
 |---|---|
 | Project | Hudoorak SmartAttendance |
 | Work item | G2 — Physical ERD review gates |
-| Version | 0.1 |
+| Version | 0.2 |
 | Date | 2026-12-19 |
-| Status | REVIEW-READY; OWNER PHYSICAL-DESIGN ACCEPTANCE REQUIRED |
+| Status | G2 CLOSED — PROJECT OWNER ACCEPTED THE PHYSICAL DESIGN; SPECIALIST / PRODUCTION GATES REMAIN OPEN |
 | Branch | `feature/hud-g2-physical-erd` |
 
 ## 1. G2 package
@@ -14,8 +14,8 @@
 | Artifact | Purpose | Status |
 |---|---|---|
 | HUD-G1-CLOSURE-AND-G2-ENTRY-v1.0 | Records G1 logical closure and separates production Gate B | Prepared |
-| HUD-G2-PHYSICAL-ERD-v0.1 | Schema boundaries, entity relationships, keys, tenant rules, exclusions | Prepared |
-| HUD-G2-PHYSICAL-DATA-DICTIONARY-v0.1 | Proposed columns, PostgreSQL types, keys, constraints, indexes | Prepared |
+| HUD-G2-PHYSICAL-ERD-v0.1 | Schema boundaries, entity relationships, keys, tenant rules, exclusions | Owner-approved design baseline |
+| HUD-G2-PHYSICAL-DATA-DICTIONARY-v0.1 | Proposed columns, PostgreSQL types, keys, constraints, indexes | Owner-approved design baseline |
 | HUD-G2-REVIEW-AND-GATES-v0.1 | Reconciliation decisions, open dependencies, acceptance criteria | This document |
 
 No ORM, Alembic migration, SQL DDL, role grant, RLS policy, or production database object is part of this package.
@@ -165,7 +165,7 @@ The next implementation stage must be planned as one cohesive work package after
 
 Any test suite must refuse a false-green outcome when no tests are discovered. Synthetic passes must be labeled synthetic.
 
-## 6. Prohibited actions while G2 is under review
+## 6. Prohibited actions until their separate implementation gates are approved
 
 - No DDL execution.
 - No SQLAlchemy ORM implementation based on this draft.
@@ -179,6 +179,19 @@ Any test suite must refuse a false-green outcome when no tests are discovered. S
 
 ## 7. G2 disposition
 
-The design package is complete enough for a single owner review. The physical schema is **not yet approved**. G2 can be closed only when the Project Owner accepts the proposed physical schema boundaries and key strategy, and the design review findings are recorded.
+The Project Owner explicitly accepted the physical ERD and data dictionary on 2026-12-19. **G2 is CLOSED for physical design acceptance.** This acceptance does not represent Database, Security, Audit/Privacy, Operations, or institutional approval, and it does not authorize ORM, migrations, DDL, grants, RLS, or production deployment.
 
-Approval of G2 will not close production Gate B. Gate B remains a separate prerequisite for production DDL, identity rollout, cross-tenant data access, and deployment.
+G2 approval does not close production Gate B. Gate B remains a separate prerequisite for production DDL, identity rollout, cross-tenant data access, and deployment.
+
+
+## 8. Project-owner approval record — 2026-12-19
+
+| Approval domain | Person / role | Date | Evidence reference | State |
+|---|---|---|---|---|
+| Project owner — Physical ERD and data dictionary | Project Owner (explicit decision in this conversation) | 2026-12-19 | PR #44; approval recorded in this document revision 0.2 | ACCEPTED |
+| Database design review | Authorized Database reviewer | — | Not supplied | PENDING |
+| Security / tenant-isolation review | Authorized Security reviewer | — | Not supplied | PENDING |
+| Audit / Privacy review | Authorized Audit / Privacy reviewers | — | Not supplied | PENDING |
+| Operations review | Authorized Operations reviewer | — | Not supplied | PENDING |
+
+The Project Owner approval accepts the physical model and data dictionary as the design baseline. It does not impersonate or replace any specialist or institutional sign-off. No external reviewer approval is inferred.
