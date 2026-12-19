@@ -142,3 +142,39 @@ def rotate_session(
         "session_id": str(rotated.session_id),
         "secret_version": rotated.secret_version,
     }
+
+
+@router.post("/session/revoke")
+def revoke_session(
+    request: Request,
+    response: Response,
+    uow: CapabilityUow,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
+) -> dict[str, object]:
+    """Revoke only the current session and expire both browser cookies."""
+    current_secret = request.cookies.get(SESSION_COOKIE_NAME)
+    if not current_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication is required.",
+        )
+    revoked = SqlAlchemyPostgresSessionLifecycle().revoke(
+        uow.session,
+        SessionCredential(current_secret),
+        csrf_token,
+    )
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    response.delete_cookie(
+        key=CSRF_COOKIE_NAME,
+        httponly=False,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    return {"revoked": True, "session_id": str(revoked.session_id)}
