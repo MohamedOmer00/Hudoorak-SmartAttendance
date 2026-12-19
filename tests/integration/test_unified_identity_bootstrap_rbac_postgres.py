@@ -2994,6 +2994,23 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 """))
             connection.rollback()
 
+        with self.app_engine.connect() as connection:
+            protected = connection.execute(
+                text(
+                    """
+                    SELECT
+                        has_table_privilege(current_user,'identity.user_credentials','SELECT'),
+                        has_table_privilege(current_user,'identity.user_login_identifiers','SELECT'),
+                        has_table_privilege(current_user,'identity.login_attempt_throttles','SELECT'),
+                        has_table_privilege(current_user,'security_trial.platform_admin_grants','SELECT'),
+                        has_table_privilege(current_user,'private_identity.account_lifecycle_events','SELECT'),
+                        has_table_privilege(current_user,'private_identity.membership_lifecycle_events','SELECT')
+                    """
+                )
+            ).one()
+            self.assertEqual(tuple(protected), (False, False, False, False, False, False))
+            connection.rollback()
+
     def test_rls_is_enabled_and_forced_on_all_identity_and_attendance_sources(self) -> None:
         with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://","postgresql://",1)) as admin:
             rows=admin.execute("""
