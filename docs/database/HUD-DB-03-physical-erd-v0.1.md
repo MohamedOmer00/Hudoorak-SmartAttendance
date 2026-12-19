@@ -130,6 +130,7 @@ All PKs below are integer identity columns. Tenant-owned tables carry organizati
 |---|---|
 | `academic_years` | id; organization_id; code; starts_on; ends_on; state; timestamps. UNIQUE(organization_id,code); starts_on < ends_on; UNIQUE(organization_id,id). |
 | `academic_terms` | id; organization_id; academic_year_id; code; starts_on; ends_on; state. Composite FK to academic_years; UNIQUE(academic_year_id,code); dates contained within parent year (transactional service validation plus tests). |
+| `branch_calendar_overrides` | id; organization_id; branch_id; timezone_override NULL; calendar_policy_override JSONB NULL (versioned); effective_from; effective_until NULL; created_at. Composite same-organization Branch FK; at least one override value required; effective_until > effective_from; no overlapping effective periods per branch. Organization policy controls whether overrides are permitted. |
 | `specializations` | id; organization_id; code; name; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
 | `study_levels` | id; organization_id; code; name; sort_order >= 0; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
 | `academic_groups` | id; organization_id; study_level_id; specialization_id; cohort_code; group_code; state. Composite FKs to same-organization level and specialization; unique (organization_id,study_level_id,specialization_id,cohort_code,group_code). No academic_term_id. |
@@ -149,7 +150,8 @@ Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using 
 | `academic_teaching_assignments` | id; organization_id; course_offering_id; employee_id; valid_from; valid_until NULL; assignment_type. Composite FKs; at most one current primary assignment per offering. |
 | `student_course_enrollments` | id; organization_id; student_id; course_offering_id; enrollment_state; enrolled_at; withdrawn_at NULL; withdrawal_reason NULL. Same-organization FKs; withdrawal is not academic-year freeze; one current enrollment per student/offering. |
 | `student_course_attempts` | id; organization_id; student_course_enrollment_id; attempt_number > 0; attempted_at; attempt_state. UNIQUE(student_course_enrollment_id,attempt_number); append-only. |
-| `course_results` | id; organization_id; attempt_id UNIQUE; score NULL; grade_code NULL; result_state; approved_by_employee_id NULL; approved_at NULL. One result per attempt; corrections are explicit audited amendments, not overwrite. |
+| `course_results` | id; organization_id; attempt_id UNIQUE; score NULL; grade_code NULL; result_state; approved_by_employee_id NULL; approved_at NULL. One immutable initial result per attempt. |
+| `course_result_amendments` | id; organization_id; course_result_id; previous_score NULL; new_score NULL; previous_grade_code NULL; new_grade_code NULL; reason; changed_by_user_id; changed_at; approval reference. Same-organization result FK; append-only; correction never overwrites the original result or prior amendment. |
 | `student_progression_decisions` | id; organization_id; student_id; academic_year_id; from_level_id NULL; to_level_id NULL; decision_code; decided_by_user_id; decided_at; reason NULL. Append-only. |
 | `course_registration_eligibilities` | id; organization_id; student_id; academic_term_id; target_level_id; eligibility_state; evaluated_at; rule_version. Versioned evaluation; outstanding-course list is initially a view/query projection, not a duplicate authoritative table. |
 
@@ -276,6 +278,8 @@ All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history
 | Daily projection | UNIQUE(organization_id,student_id,attendance_date) |
 | Reservations | GiST exclusion indexes on resource ID + half-open tstzrange |
 | Outbox worker | partial (delivery_state,next_attempt_at) for pending/retry; UNIQUE(idempotency_key) |
+| Branch calendar override | (organization_id,branch_id,effective_from DESC); exclusion for overlapping effective periods per branch |
+| Result amendments | (organization_id,course_result_id,changed_at DESC) |
 | Audit | (organization_id,occurred_at DESC); (actor_user_id,occurred_at DESC); (correlation_id) |
 
 Do not add speculative indexes without query plans and measured write/storage cost.
@@ -308,7 +312,7 @@ The API resolves verified credentials, User, exactly one active Membership, and 
 | Global identity | users, user_contacts, identity_sessions | User may read/update only own permitted account fields, own verified contacts, and own sessions. No tenant-row access from account-only context. Password/session secret fields are never returned by ordinary read paths. |
 | Tenant identity | students, employees, memberships, role_assignments | organization_id must equal trusted context. Branch-scoped memberships are restricted to their exact branch; organization-scoped memberships require explicit permission. A Student with NULL branch is not implicitly visible to every branch. |
 | Controlled catalogue | permissions, role_permissions | Runtime app role read-only; writes through controlled deployment/admin workflow only. |
-| Academic tenant data | academic_years, academic_terms, specializations, study_levels, academic_groups, student_term_enrollments, academic_year_freezes, academic_freeze_events, courses, course_offerings, course_offering_groups, academic_teaching_assignments, student_course_enrollments, student_course_attempts, course_results, student_progression_decisions, course_registration_eligibilities | Organization policy on every table; branch scope further limited through validated relationship joins and server authorization. |
+| Academic tenant data | academic_years, academic_terms, branch_calendar_overrides, specializations, study_levels, academic_groups, student_term_enrollments, academic_year_freezes, academic_freeze_events, courses, course_offerings, course_offering_groups, academic_teaching_assignments, student_course_enrollments, student_course_attempts, course_results, course_result_amendments, student_progression_decisions, course_registration_eligibilities | Organization policy on every table; branch scope further limited through validated relationship joins and server authorization. |
 | Facilities/schedule | rooms, schedule_plans, schedule_slots, slot_course_offerings, slot_groups, slot_doctors, slot_rooms, lecture_sessions, lecture_session_offerings, room_reservations, doctor_reservations, group_reservations, schedule_changes | Organization and branch scope; no cross-branch access unless explicit organization-level permission. |
 | Attendance | attendance_devices, attendance_events, daily_attendance, attendance_event_reviews, lecture_attendances | Organization and branch scope; devices readable only to authorized device/attendance operations; biometric service cannot broaden ordinary attendance reads. |
 | Biometric restricted | biometric_consents, face_embeddings | Separate least-privilege biometric service role; student/organization ownership enforced; no broad dashboard or reporting access to embedding_data. |
