@@ -4,14 +4,14 @@
 **Reviewed design branch:** `feature/hud-db-g2-physical-erd`  
 **Baseline source branch:** `feature/hud-aca-005-integration-and-enrollment-domain`  
 **Baseline source commit:** `3bb848a0c509c535acb5d0be52bc732719583b20`  
-**Decision:** DESIGN CANDIDATE REVISED — INTERNAL CHECKS PENDING; NOT APPROVED  
+**Decision:** DESIGN CANDIDATE — INTERNAL DOCUMENT AUDIT PASS; NOT APPROVED  
 **Scope:** Repository source inspection and design-document review only. No live database connection.
 
 ## 1. Executive result
 
 The first G2 draft had material mismatches with the current source schema. The correction package now aligns existing table names and integer keys, explicitly separates the legacy SQLite attendance script from the canonical MVP attendance model, includes the existing biometric tables, maps the logical UserContact entity, adds effective-dated branch calendar overrides and append-only course-result amendments, and records the source Alembic revision chain.
 
-This removes the original source-compatibility blockers at the **design-document level**. It does not mean G2 is approved: the revised candidate still requires internal consistency checks, current-head CI verification, independent database/security review, and project-owner approval. No DDL, ORM model, Alembic revision, data, role, grant, RLS policy, or production configuration was changed.
+This removes the original source-compatibility blockers at the **design-document level**. It does not mean G2 is approved: the revised candidate passed an internal static cross-document audit, but still requires independent database/security review and project-owner approval. No current-head CI status checks are reported for this documentation-only PR; the inherited HUD-ACA workflow is scoped to backend/test paths and a different PR base, so no CI pass is claimed. No DDL, ORM model, Alembic revision, data, role, grant, RLS policy, or production configuration was changed.
 
 ## 2. Source evidence verified
 
@@ -64,17 +64,17 @@ The inspected source tree contains no authoritative ORM/Alembic model for approv
 
 | Check | Required evidence | Current status |
 |---|---|---|
-| Document cross-consistency | Same table names, PK types, FKs, indexes, RLS classes and decisions across HUD-DB-03/04/05, including UserContact and lifecycle constraints | PENDING FINAL RECHECK |
+| Document cross-consistency | Same table names, PK types, FKs, indexes, RLS classes and decisions across HUD-DB-03/04/05, including UserContact, calendar overrides, result amendments, lecture session groups and lifecycle constraints | PASS — internal static audit |
 | Source compatibility | All existing table/column/constraint facts trace to inspected source files | PASS BY SOURCE REVIEW; recheck on current PR base |
 | Branch ownership | Composite unique/FK plan and zero-mismatch preflight query design | DESIGN SPECIFIED; data not inspected |
 | Biometric ownership | Same-student consent/template composite FK and withdrawal transaction | DESIGN SPECIFIED; data not inspected |
 | Attendance semantics | Multiple entry/exit, immutable events, daily projection, no invented checkout, lecture attendance distinct | DESIGN SPECIFIED |
-| Constraint coverage | PK/FK/UNIQUE/CHECK/nullability/delete/index matrix for every table | PENDING INTERNAL AUDIT |
+| Constraint coverage | PK/FK/UNIQUE/CHECK/nullability/delete/index matrix for every table | PASS AT DESIGN-DOCUMENT LEVEL; runtime DDL/tests pending |
 | Concurrency | Effective period and reservation conflict mechanisms, including btree_gist dependency/fallback | DESIGN SPECIFIED; tests pending implementation phase |
-| RLS | Table classes, branch/organization scope, account-only denial, least privilege | DESIGN SPECIFIED; real-role tests remain Gate B |
+| RLS | Table classes, branch/organization scope, account-only denial, least privilege | PASS AT DESIGN-DOCUMENT LEVEL; real-role tests remain Gate B |
 | Alembic source graph | Two revisions and one source head identified | PASS |
 | Live database state | Read-only catalog + alembic_version inventory on authorized target | NOT PERFORMED; not part of this source-only review |
-| CI | Current PR head workflow completion and result | PENDING |
+| CI | Current PR head workflow completion and result | NO STATUS CHECKS REPORTED; inherited workflow does not match this docs-only PR path/base |
 | Independent review | Database and security review | PENDING |
 | Owner approval | Explicit G2 design approval | PENDING |
 
@@ -102,4 +102,4 @@ The inspected source tree contains no authoritative ORM/Alembic model for approv
 
 ## 8. Review conclusion
 
-The initial incompatibilities have been addressed in the design candidate. G2 is **not yet approved**. The next work is an internal cross-document/constraint audit, current-head CI verification, and independent design review. If those checks pass, the candidate can be presented for project-owner approval. Only after actual G2 approval may the database implementation phase begin; production Gate B remains separately blocked until its own evidence and sign-offs are complete.
+The initial incompatibilities have been addressed in the design candidate. G2 is **not yet approved**. The next work is independent Database/Security review and explicit project-owner approval. No database implementation may start before those G2 approvals. Only after actual G2 approval may the database implementation phase begin; production Gate B remains separately blocked until its own evidence and sign-offs are complete.
