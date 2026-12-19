@@ -104,10 +104,7 @@ class SqlAlchemyCapabilityUnitOfWork:
         assert self._connection is not None
         try:
             self._connection.execute(
-                text(
-                    "SELECT pg_advisory_xact_lock("
-                    "pg_catalog.hashtextextended('hudoorak:identity:lifecycle', 20261215))"
-                )
+                text("SELECT pg_advisory_xact_lock(20261215, 77001)")
             )
         except SQLAlchemyError:
             raise DependencyUnavailable(
