@@ -428,7 +428,7 @@ def test_group_overlap_is_rejected_but_adjacent_slots_are_allowed(g3_engine):
         session.flush()
         session.add(LectureSessionGroup(
             organization_id=ORG, lecture_session_id=uid(2002), academic_group_id=GROUP,
-            study_level_id=LEVEL, scheduled_start_at=overlap_start, scheduled_end_at=END,
+            schedule_slot_id=SCHEDULE_SLOT, study_level_id=LEVEL, scheduled_start_at=overlap_start, scheduled_end_at=END,
         ))
         with pytest.raises(IntegrityError):
             session.flush()
@@ -442,7 +442,7 @@ def test_group_overlap_is_rejected_but_adjacent_slots_are_allowed(g3_engine):
         session.flush()
         session.add(LectureSessionGroup(
             organization_id=ORG, lecture_session_id=uid(2004), academic_group_id=GROUP,
-            study_level_id=LEVEL, scheduled_start_at=adjacent_start, scheduled_end_at=adjacent_end,
+            schedule_slot_id=SCHEDULE_SLOT, study_level_id=LEVEL, scheduled_start_at=adjacent_start, scheduled_end_at=adjacent_end,
         ))
         session.commit()
 
