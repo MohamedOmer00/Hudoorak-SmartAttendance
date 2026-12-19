@@ -1290,7 +1290,8 @@ GRANT SELECT, INSERT, UPDATE ON private_auth.deployment_gate TO hudoorak_restore
 GRANT SELECT (capability_id, backend_pid, transaction_id, deployment_generation, context_kind,
               session_id, user_id, membership_id, scope_type, organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_context_fn_owner;
-GRANT SELECT (session_id, user_id, credential_version, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason)
+GRANT SELECT (session_id, user_id, selected_context_kind, selected_membership_id,
+              credential_version, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason)
     ON identity.sessions TO hudoorak_context_fn_owner;
 GRANT SELECT (user_id, account_state, credential_version) ON identity.users TO hudoorak_context_fn_owner;
 GRANT SELECT (membership_id, user_id, membership_state, ended_at) ON identity.memberships TO hudoorak_context_fn_owner;
