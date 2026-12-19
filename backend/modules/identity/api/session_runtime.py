@@ -88,7 +88,8 @@ def read_session_context(uow: CapabilityUow) -> dict[str, object]:
     return {
         "session_id": str(context.session_id),
         "user_id": str(context.user_id),
-        "membership_id": str(context.membership_id),
+        "membership_id": str(context.membership_id) if context.membership_id is not None else None,
+        "context_kind": context.context_kind,
         "scope_type": context.scope_type,
         "organization_id": context.organization_id,
         "branch_id": context.branch_id,
