@@ -1892,3 +1892,176 @@ GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_ow
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
 GRANT SELECT ON app_data.attendance_records TO hudoorak_app;
+
+
+-- Password login and verified Session issuance. This is disposable CI schema only.
+-- Raw passwords and raw session/CSRF tokens never enter PostgreSQL.
+CREATE TABLE identity.user_login_identifiers (
+    identifier_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    identifier_type TEXT NOT NULL CHECK (identifier_type IN ('email','phone')),
+    identifier_normalized TEXT NOT NULL UNIQUE,
+    verified_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_identity_login_identifier_canonical CHECK (
+        identifier_normalized = pg_catalog.lower(pg_catalog.btrim(identifier_normalized))
+        AND pg_catalog.length(identifier_normalized) BETWEEN 3 AND 254
+    )
+);
+ALTER TABLE identity.user_login_identifiers OWNER TO hudoorak_identity_owner;
+
+CREATE TABLE identity.user_credentials (
+    user_id UUID PRIMARY KEY REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    password_hash TEXT NOT NULL CHECK (
+        pg_catalog.length(password_hash) BETWEEN 64 AND 1024
+        AND password_hash LIKE '$argon2id$%'
+    ),
+    credential_version BIGINT NOT NULL CHECK (credential_version > 0),
+    password_changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE identity.user_credentials OWNER TO hudoorak_identity_owner;
+
+CREATE TABLE identity.session_audit_events (
+    event_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    session_id UUID NULL REFERENCES identity.sessions(session_id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL CHECK (
+        event_type IN ('login_succeeded','login_failed','session_revoked','session_rotated')
+    ),
+    identifier_digest BYTEA NULL CHECK (
+        identifier_digest IS NULL OR pg_catalog.octet_length(identifier_digest) = 32
+    ),
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE identity.session_audit_events OWNER TO hudoorak_identity_owner;
+
+CREATE FUNCTION identity.lookup_login_credential(p_identifier TEXT)
+RETURNS TABLE (
+    resolved_user_id UUID,
+    resolved_account_state TEXT,
+    resolved_credential_version BIGINT,
+    resolved_password_hash TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_identifier IS NULL
+       OR pg_catalog.length(p_identifier) NOT BETWEEN 3 AND 254
+       OR p_identifier <> pg_catalog.lower(pg_catalog.btrim(p_identifier)) THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT u.user_id, u.account_state, u.credential_version, c.password_hash
+      FROM identity.user_login_identifiers AS i
+      JOIN identity.users AS u ON u.user_id = i.user_id
+      JOIN identity.user_credentials AS c ON c.user_id = u.user_id
+     WHERE i.identifier_normalized = p_identifier
+       AND i.verified_at IS NOT NULL
+       AND c.credential_version = u.credential_version;
+END;
+$function$;
+ALTER FUNCTION identity.lookup_login_credential(TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.lookup_login_credential(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.lookup_login_credential(TEXT) TO hudoorak_app;
+
+CREATE FUNCTION identity.issue_verified_session(
+    p_user_id UUID,
+    p_credential_version BIGINT,
+    p_session_id UUID,
+    p_session_secret_digest BYTEA,
+    p_csrf_token_digest BYTEA,
+    p_session_policy_version TEXT,
+    p_idle_seconds INTEGER,
+    p_absolute_seconds INTEGER
+)
+RETURNS TABLE (
+    issued_session_id UUID,
+    issued_idle_expires_at TIMESTAMPTZ,
+    issued_absolute_expires_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_account_state TEXT;
+    v_credential_version BIGINT;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_user_id IS NULL
+       OR p_credential_version IS NULL OR p_credential_version < 1
+       OR p_session_id IS NULL
+       OR p_session_secret_digest IS NULL OR pg_catalog.octet_length(p_session_secret_digest) <> 32
+       OR p_csrf_token_digest IS NULL OR pg_catalog.octet_length(p_csrf_token_digest) <> 32
+       OR p_session_policy_version IS NULL
+       OR pg_catalog.length(pg_catalog.btrim(p_session_policy_version)) NOT BETWEEN 1 AND 64
+       OR p_idle_seconds IS NULL OR p_idle_seconds NOT BETWEEN 60 AND 86400
+       OR p_absolute_seconds IS NULL
+       OR p_absolute_seconds NOT BETWEEN p_idle_seconds AND 2592000 THEN
+        RETURN;
+    END IF;
+
+    -- Same User lock used by Bootstrap and lifecycle transitions.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || p_user_id::TEXT, 20261215)
+    );
+
+    SELECT u.account_state, u.credential_version
+      INTO v_account_state, v_credential_version
+      FROM identity.users AS u
+     WHERE u.user_id = p_user_id
+     FOR UPDATE;
+    IF NOT FOUND
+       OR v_account_state <> 'active'
+       OR v_credential_version <> p_credential_version THEN
+        RETURN;
+    END IF;
+
+    INSERT INTO identity.sessions (
+        session_id, user_id, session_secret_digest, csrf_token_digest,
+        credential_version, selected_context_kind, selected_membership_id,
+        context_version, session_policy_version, issued_at, last_activity_at,
+        idle_expires_at, absolute_expires_at, last_reauthenticated_at,
+        last_secret_rotated_at, secret_version
+    )
+    VALUES (
+        p_session_id, p_user_id, p_session_secret_digest, p_csrf_token_digest,
+        v_credential_version, 'none', NULL, 0, p_session_policy_version,
+        v_now, v_now, v_now + pg_catalog.make_interval(secs => p_idle_seconds),
+        v_now + pg_catalog.make_interval(secs => p_absolute_seconds),
+        v_now, v_now, 1
+    );
+
+    INSERT INTO identity.session_audit_events (
+        event_id, user_id, session_id, event_type
+    ) VALUES (
+        pg_catalog.gen_random_uuid(), p_user_id, p_session_id, 'login_succeeded'
+    );
+
+    RETURN QUERY
+    SELECT p_session_id,
+           v_now + pg_catalog.make_interval(secs => p_idle_seconds),
+           v_now + pg_catalog.make_interval(secs => p_absolute_seconds);
+END;
+$function$;
+ALTER FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+    TO hudoorak_app;
+
+GRANT SELECT (user_id, account_state, credential_version)
+    ON identity.users TO hudoorak_security_fn_owner;
+GRANT SELECT ON identity.user_login_identifiers, identity.user_credentials
+    TO hudoorak_security_fn_owner;
+GRANT INSERT ON identity.sessions TO hudoorak_security_fn_owner;
+GRANT INSERT ON identity.session_audit_events TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity TO hudoorak_security_fn_owner;
