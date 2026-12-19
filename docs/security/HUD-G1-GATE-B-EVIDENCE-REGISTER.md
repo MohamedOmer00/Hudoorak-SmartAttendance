@@ -36,7 +36,7 @@ A row may be marked `PASS` only when its stated acceptance evidence is attached 
 | GB-E07 | Production migration evidence | Current identity implementation branch has no approved production Alembic migration or migration rehearsal evidence for the canonical `identity.*` / `tenant.*` identity fixture contract. | `BLOCKED` |
 | GB-E08 | Production secret/observability evidence | Synthetic log-redaction tests exist for selected paths. No complete production secret-store, PostgreSQL log, external APM/tracing, or all-engine redaction report is attached. | `BLOCKED` |
 | GB-E09 | Production abuse/resource controls | Database-backed per-identifier login throttling is synthetically tested. No production Argon2 capacity/load report or distributed edge/IP throttling evidence is attached. | `BLOCKED` |
-| GB-E10 | Operational readiness | Retention, legal-hold, cleanup scheduling, alerting, backup/restore, incident response and disaster-recovery policies are not evidenced as approved production procedures. | `BLOCKED` |
+| GB-E10 | Operational readiness | A prior disposable cleanup fixture design records 82/82 synthetic CI tests and a synthetic backlog benchmark at 100, 1,000 and 3,000 rows in `HUD-BE-04.54`. That evidence explicitly does not approve a production TTL, batch ceiling, scheduler identity, schedule, alert threshold, backup/restore, legal-hold policy or recovery process. No approved production runbooks/rehearsals are attached. | `BLOCKED` — synthetic cleanup behavior only; production policy and rehearsals absent |
 | GB-E11 | Formal reviews | No signed Security, Database, or Operations Gate B approval artifact is present in the reviewed branch evidence. | `BLOCKED` |
 
 ## 3. Mandatory closure work
