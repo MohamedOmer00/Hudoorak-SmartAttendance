@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from sqlalchemy import text
 
 from backend.modules.identity.domain.errors import (
     DependencyUnavailable,
@@ -99,6 +100,24 @@ def read_session_context(uow: CapabilityUow) -> dict[str, object]:
         "organization_id": context.organization_id,
         "branch_id": context.branch_id,
         "context_version": context.context_version,
+    }
+
+
+
+@router.get("/session/account-context")
+def read_account_only_context(uow: CapabilityUow) -> dict[str, object]:
+    """Self-owned account endpoint; a tenant capability is deliberately insufficient."""
+    row = uow.session.execute(
+        text("SELECT user_id, session_id FROM private_auth.current_account_context()")
+    ).mappings().one_or_none()
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This endpoint requires an account-only Session context.",
+        )
+    return {
+        "user_id": str(row["user_id"]),
+        "session_id": str(row["session_id"]),
     }
 
 
