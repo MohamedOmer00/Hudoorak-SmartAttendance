@@ -472,7 +472,7 @@ class CourseResult(G3Base):
     __table_args__ = (
         ForeignKeyConstraint(["organization_id", "student_course_attempt_id"], ["academic.student_course_attempts.organization_id", "academic.student_course_attempts.student_course_attempt_id"], name="fk_g3_result_attempt", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "recorded_by_employee_id"], ["identity.employees.organization_id", "identity.employees.employee_id"], name="fk_g3_result_recorder", ondelete="RESTRICT"),
-        UniqueConstraint("organization_id", "course_result_id", "student_course_attempt_id", name="uq_g3_result_scope"),
+        UniqueConstraint("organization_id", "student_course_attempt_id", "course_result_id", name="uq_g3_result_scope"),
         UniqueConstraint("organization_id", "student_course_attempt_id", "result_version", name="uq_g3_result_version"),
         ForeignKeyConstraint(["organization_id", "student_course_attempt_id", "supersedes_result_id"], ["academic.course_results.organization_id", "academic.course_results.student_course_attempt_id", "academic.course_results.course_result_id"], name="fk_g3_result_supersedes_same_attempt", ondelete="RESTRICT"),
         CheckConstraint("result_version > 0", name="ck_g3_result_version"),
