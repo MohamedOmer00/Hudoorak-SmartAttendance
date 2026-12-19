@@ -4,9 +4,9 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from backend.database import engine
+from backend.database import DATABASE_URL, SessionLocal, engine
 from backend.recognition import FaceRecognizer
-from backend.modules.attendance.api import (
+from backend.modules.identity.api.session_runtime import router as identity_session_router\nfrom backend.modules.identity.infrastructure.capability_uow import (\n    SqlAlchemyCapabilityUnitOfWorkFactory,\n)\nfrom backend.modules.attendance.api import (
     admin_router as attendance_admin_router,
     router as gate_attendance_router,
 )
@@ -62,7 +62,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-app.include_router(gate_attendance_router)
+app.state.identity_uow_factory = (\n    SqlAlchemyCapabilityUnitOfWorkFactory(SessionLocal)\n    if DATABASE_URL.startswith((\"postgresql://\", \"postgresql+psycopg://\", \"postgresql+psycopg2://\"))\n    else None\n)\n\napp.include_router(identity_session_router)\napp.include_router(gate_attendance_router)
 app.include_router(attendance_admin_router)
 
 
