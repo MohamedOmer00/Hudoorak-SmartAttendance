@@ -85,14 +85,26 @@
     {
       "id": "PTB-06",
       "requirement": "Suspended and disabled User accounts fail closed.",
-      "status": "PARTIAL_SYNTHETIC",
+      "status": "PASS_SYNTHETIC",
       "evidence": [
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_suspended_user_and_inactive_parent_tenant_states_fail_closed"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_suspended_and_disabled_users_fail_closed",
+          "detail": "Directly seeds suspended and disabled account_state values in the disposable identity row; direct hudoorak_app Bootstrap returns no context and RLS exposes no attendance rows.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
         }
       ],
-      "remaining_gap": "Suspended User is tested; a distinct disabled User row/state and its transition path are not tested."
+      "remaining_gap": "No remaining fail-closed state test gap in the disposable fixture. A production User suspension/disable command and its shared lock-order/concurrency behavior remain part of PTB-23 and the application lifecycle integration."
     },
     {
       "id": "PTB-07",
@@ -145,14 +157,26 @@
     {
       "id": "PTB-10",
       "requirement": "Inactive or suspended Organization/Branch parent states cannot authorize tenant access.",
-      "status": "PARTIAL_SYNTHETIC",
+      "status": "PASS_SYNTHETIC",
       "evidence": [
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_suspended_user_and_inactive_parent_tenant_states_fail_closed"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_inactive_and_suspended_organization_and_branch_fail_closed",
+          "detail": "Tests inactive and suspended states for both Organization and Branch; each state denies Bootstrap and attendance RLS visibility.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
         }
       ],
-      "remaining_gap": "Inactive Organization and inactive Branch are tested; suspended Organization and suspended Branch states require explicit mapping and tests."
+      "remaining_gap": "No remaining fail-closed parent-state test gap in the disposable fixture. Production Organization/Branch status mutation commands and serialization against in-flight requests remain part of PTB-23."
     },
     {
       "id": "PTB-11",
@@ -244,15 +268,28 @@
       "status": "PARTIAL_SYNTHETIC",
       "evidence": [
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_application_worker_and_readonly_roles_have_only_approved_function_execute"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_public_has_no_execute_on_any_security_definer_identity_or_rbac_function",
+          "detail": "Catalogue-wide effective ACL inspection verifies no PUBLIC EXECUTE on SECURITY DEFINER functions in identity, private_auth, private_identity and security_trial schemas.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
         },
         {
-          "file": "tests/test_trusted_postgres_context_catalog.py",
-          "method": "test_fixture_revokes_public_and_grants_narrow_execute"
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_application_worker_and_readonly_roles_have_only_approved_function_execute",
+          "detail": "Earlier fixture tested worker/readonly function grants; unified fixture does not yet provision those principals."
         }
       ],
-      "remaining_gap": "Worker/readonly denial and PUBLIC revoke statements are checked; explicit effective-ACL inspection for PUBLIC on each function should be added."
+      "remaining_gap": "PUBLIC effective EXECUTE is now checked across every SECURITY DEFINER function in the unified fixture. Worker and readonly principals are not provisioned in this unified fixture, so their effective EXECUTE rights are not revalidated against the current canonical functions."
     },
     {
       "id": "PTB-18",
@@ -284,15 +321,30 @@
       "status": "PARTIAL_SYNTHETIC",
       "evidence": [
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_sqlalchemy_capability_uow_sha256_same_connection_rls_and_pool_reuse",
+          "detail": "Direct hudoorak_app SQLAlchemy UnitOfWork uses one physical connection/transaction, checks capability, RLS and pool reuse.",
+          "workflow_run": 50456836340,
+          "result": "PASS"
         },
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_context_capability_replay_in_a_later_transaction_is_rejected"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_sqlalchemy_capability_uow_through_pgbouncer_transaction_pooler",
+          "detail": "SQLAlchemy UnitOfWork tested through isolated PgBouncer transaction pooling; backend PID and XID remain stable during the request, and the next transaction has no trusted context.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
         }
       ],
-      "remaining_gap": "Backend PID/xid binding is tested through SQLAlchemy connections; the production UnitOfWork, transaction-pooling proxy and real request path do not exist."
+      "remaining_gap": "The SQLAlchemy UnitOfWork now passes through direct PostgreSQL and PgBouncer transaction pooling. FastAPI request-runtime composition, production request middleware/dependency lifecycle, and actual protected repository integration remain absent."
     },
     {
       "id": "PTB-21",
