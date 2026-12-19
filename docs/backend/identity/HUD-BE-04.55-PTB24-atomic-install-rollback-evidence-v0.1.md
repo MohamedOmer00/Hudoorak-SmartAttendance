@@ -5,7 +5,7 @@
 | Project | Hudoorak — SmartAttendance |
 | Workstream | HUD-BE-04 / Gate B |
 | Version | 0.1 |
-| Status | IMPLEMENTED TEST; CI VALIDATION PENDING |
+| Status | PASS_SYNTHETIC — PostgreSQL 18.7 CI VERIFIED |
 | Requirement | PTB-24 |
 | Test | `test_ptb24_atomic_install_failure_rolls_back_function_acl_and_grant` |
 | Environment | Disposable PostgreSQL 18.7 fixture only |
@@ -48,10 +48,11 @@ sequence and must be tested through its actual deployment entry point.
 
 ## 3. Gate disposition
 
-PTB-24 now has an executable synthetic fault-injection test. Its disposition
-may be recorded as `PASS_SYNTHETIC` only after the PostgreSQL 18.7 CI run for
-this branch succeeds. Until then, the test implementation is present but
-validation is pending.
+PTB-24 now has an executable synthetic fault-injection test. GitHub Actions run `50456002868`, job `155684604241`, on commit
+`1865ec4cd9f24c0dbe1cb85fd111e629f7c5e79f` completed successfully on
+PostgreSQL 18.7. The new fault-injection test passed, the direct `hudoorak_app`
+integration suite passed 72/72, and the static catalogue suite passed 11/11.
+The PTB-24 synthetic disposition is therefore `PASS_SYNTHETIC`.
 
 Gate B remains OPEN / BLOCKED. No production identity schema, migration,
 application role, GRANT/REVOKE, RLS policy, or `hudoorak_dev` database was
