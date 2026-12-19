@@ -135,7 +135,7 @@ All PKs below are integer identity columns. Tenant-owned tables carry organizati
 | `study_levels` | id; organization_id; code; name; sort_order >= 0; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
 | `academic_groups` | id; organization_id; study_level_id; specialization_id; cohort_code; group_code; state. Composite FKs to same-organization level and specialization; unique (organization_id,study_level_id,specialization_id,cohort_code,group_code). No academic_term_id. |
 | `student_term_enrollments` | id; organization_id; student_id; academic_term_id; academic_group_id; effective_from; effective_until NULL; enrollment_state; recorded_at. Composite FKs enforce same organization; CHECK effective_until > effective_from; no overlapping effective periods per student/term; retain prior group placements. |
-| `academic_year_freezes` | id; organization_id; student_id; academic_year_id; requested_at; effective_at; resumed_at NULL; state; prior_context_snapshot JSONB versioned. Freeze applies to full academic year; one open freeze per student/year. |
+| `academic_year_freezes` | id; organization_id; student_id; academic_year_id; requested_at; effective_at; resumed_at NULL; state; prior_context_snapshot JSONB versioned. Freeze applies to full academic year; one open freeze per student/year; UNIQUE(organization_id,id). |
 | `academic_freeze_events` | id; organization_id; freeze_id; event_type; actor_user_id FK -> users.id; occurred_at; context JSONB bounded/versioned. Composite same-organization FK to academic_year_freezes and actor FK; append-only. |
 
 Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using `btree_gist` over student_id, academic_term_id and a half-open daterange. The migration preflight must verify extension availability and permissions. If extension installation is not authorized/available, use a documented serialized transaction locking strategy and prove it with concurrent tests; do not silently downgrade to a race-prone SELECT check.
@@ -145,11 +145,11 @@ Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using 
 | Table | Required columns and integrity |
 |---|---|
 | `courses` | id; organization_id; code; name; credit_units NULL; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
-| `course_offerings` | id; organization_id; course_id; academic_term_id; study_level_id; offering_code; state. Composite FKs enforce same organization; UNIQUE(academic_term_id,offering_code). |
+| `course_offerings` | id; organization_id; course_id; academic_term_id; study_level_id; offering_code; state. Composite FKs enforce same organization; UNIQUE(academic_term_id,offering_code), UNIQUE(organization_id,id). |
 | `course_offering_groups` | organization_id; course_offering_id; academic_group_id; composite PK; same-organization composite FKs. |
 | `academic_teaching_assignments` | id; organization_id; course_offering_id; employee_id; valid_from; valid_until NULL; assignment_type. Composite FKs; at most one current primary assignment per offering. |
-| `student_course_enrollments` | id; organization_id; student_id; course_offering_id; enrollment_state; enrolled_at; withdrawn_at NULL; withdrawal_reason NULL. Same-organization FKs; withdrawal is not academic-year freeze; one current enrollment per student/offering. |
-| `student_course_attempts` | id; organization_id; student_course_enrollment_id; attempt_number > 0; attempted_at; attempt_state. UNIQUE(student_course_enrollment_id,attempt_number); append-only. |
+| `student_course_enrollments` | id; organization_id; student_id; course_offering_id; enrollment_state; enrolled_at; withdrawn_at NULL; withdrawal_reason NULL. Same-organization FKs; withdrawal is not academic-year freeze; one current enrollment per student/offering; UNIQUE(organization_id,id). |
+| `student_course_attempts` | id; organization_id; student_course_enrollment_id; attempt_number > 0; attempted_at; attempt_state. UNIQUE(student_course_enrollment_id,attempt_number), UNIQUE(organization_id,id); append-only. |
 | `course_results` | id; organization_id; attempt_id UNIQUE; score NULL; grade_code NULL; result_state; approved_by_employee_id NULL; approved_at NULL. One immutable initial result per attempt. |
 | `course_result_amendments` | id; organization_id; course_result_id; previous_score NULL; new_score NULL; previous_grade_code NULL; new_grade_code NULL; reason; changed_by_user_id; changed_at; approval reference. Same-organization result FK; append-only; correction never overwrites the original result or prior amendment. |
 | `student_progression_decisions` | id; organization_id; student_id; academic_year_id; from_level_id NULL; to_level_id NULL; decision_code; decided_by_user_id; decided_at; reason NULL. Append-only. |
@@ -181,7 +181,7 @@ For dated occurrences, room/doctor/group reservations use half-open `tstzrange` 
 | Table | Required columns and integrity |
 |---|---|
 | `attendance_devices` | id; organization_id; branch_id; device_code; device_kind (camera/mobile/tablet/terminal); attendance_point_type (institution_entry/institution_exit/lecture_room); device_state; approved_at NULL; approved_by_user_id NULL; revoked_at NULL; last_seen_at NULL; timestamps. UNIQUE(organization_id,device_code); UNIQUE(organization_id,branch_id,id); composite branch FK. Only active approved devices may originate automated attendance. Camera is a device_kind, not a parallel camera table. |
-| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; attendance_point_type (institution_entry/institution_exit); event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key NOT NULL; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs, including (organization_id,branch_id,device_id) to the approved device; UNIQUE(organization_id,source,idempotency_key); immutable event record. Device events require an active approved device whose branch and attendance_point_type match the event. Manual events require actor and reason. |
+| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; attendance_point_type (institution_entry/institution_exit); event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key NOT NULL; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs, including (organization_id,branch_id,device_id) to the approved device; UNIQUE(organization_id,source,idempotency_key); UNIQUE(organization_id,id); immutable event record. Device events require an active approved device whose branch and attendance_point_type match the event. Manual events require actor and reason. |
 | `daily_attendance` | id; organization_id; student_id; attendance_date; first_entry_at NULL; last_exit_at NULL; current_presence_state; event_count; updated_at. UNIQUE(organization_id,student_id,attendance_date). This is a rebuildable transactionally maintained projection of attendance_events, not the source of truth. |
 | `attendance_event_reviews` | id; organization_id; attendance_event_id; review_action; reviewer_user_id; reason; reviewed_at. Append-only audit for correction/exception handling; original event is not rewritten. |
 
@@ -201,7 +201,7 @@ Withdrawal is one transaction: lock the student/purpose consent scope; insert th
 | Table | Required columns and integrity |
 |---|---|
 | `audit_events` | id; organization_id NULL for platform-only events; branch_id NULL; actor_user_id NULL for system events; action_code; resource_type; resource_id; occurred_at; correlation_id; metadata JSONB minimal/versioned. Append-only; secrets and biometric payloads forbidden. |
-| `notification_outbox` | id; organization_id; branch_id NULL; recipient_user_id NULL; channel (email/whatsapp); template_code; payload JSONB minimal; idempotency_key unique; delivery_state; attempt_count >= 0; next_attempt_at NULL; provider_message_id NULL; timestamps. Inserted in same transaction as domain action. |
+| `notification_outbox` | id; organization_id; branch_id NULL; recipient_user_id NULL; channel (email/whatsapp); template_code; payload JSONB minimal; idempotency_key unique; UNIQUE(organization_id,id); delivery_state; attempt_count >= 0; next_attempt_at NULL; provider_message_id NULL; timestamps. Inserted in same transaction as domain action. |
 | `notification_delivery_attempts` | id; outbox_id; attempted_at; result_code; provider_message_id NULL; safe_error_code NULL. Append-only; provider secrets and raw sensitive errors forbidden. |
 
 Provider failure never rolls back attendance or academic domain transactions. Provider adapters run asynchronously and use bounded retries, idempotency, redaction, and dead-letter handling.
@@ -235,20 +235,22 @@ All enumerated values are case-sensitive. Unknown values are rejected; adding a 
 
 ## 5. Composite keys and referential integrity matrix
 
-Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organization_id,id)`. At minimum:
+Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organization_id,id)`. At minimum, the following alternate keys are required in addition to each table's primary key:
 
 | Parent | Required alternate key |
 |---|---|
 | branches | (organization_id,id) |
-| students | (organization_id,id) |
-| employees | (organization_id,id) |
+| students, employees | (organization_id,id) |
 | memberships | (organization_id,id), plus (user_id,id) for session ownership |
 | academic_years, academic_terms | (organization_id,id) |
 | specializations, study_levels, academic_groups | (organization_id,id) |
+| student_term_enrollments, academic_year_freezes | (organization_id,id) |
 | courses, course_offerings | (organization_id,id) |
+| student_course_enrollments, student_course_attempts, course_results | (organization_id,id) |
 | rooms, lecture_sessions | (organization_id,id) and (organization_id,branch_id,id) |
 | schedule_plans, schedule_slots | (organization_id,id) and (organization_id,branch_id,id) |
 | attendance_devices | (organization_id,branch_id,id) |
+| attendance_events, notification_outbox | (organization_id,id) |
 | biometric_consents | (student_id,id) |
 
 All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. This includes actor/reviewer references, membership/session ownership, outbox delivery attempts, and association rows. Parent rows are deactivated/ended rather than deleted. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
