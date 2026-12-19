@@ -8,11 +8,16 @@ cookie and is never copied to request.state or logs.
 from __future__ import annotations
 
 from collections.abc import Iterator
+import os
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
+from backend.modules.identity.infrastructure.argon2_password_hasher import PasswordHashingUnavailable
+from backend.modules.identity.infrastructure.password_hasher_runtime import get_process_password_hasher
+from backend.modules.identity.infrastructure.postgres_login import SqlAlchemyPostgresLoginStore
 from backend.modules.identity.domain.errors import (
     DependencyUnavailable,
     Unauthenticated,
@@ -31,6 +36,117 @@ SESSION_COOKIE_NAME = "hudoorak_session"
 CSRF_COOKIE_NAME = "hudoorak_csrf"
 
 router = APIRouter(prefix="/api/identity", tags=["identity-session"])
+
+
+
+class LoginInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    identifier: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+@router.post("/session/login")
+def login(
+    payload: LoginInput,
+    request: Request,
+    response: Response,
+) -> dict[str, object]:
+    """Verify a canonical email/E.164 phone with Argon2id, then issue an opaque Session."""
+    try:
+        normalized_identifier = SqlAlchemyPostgresLoginStore.normalize_identifier(
+            payload.identifier
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Enter a valid email address or international phone number.",
+        ) from None
+
+    store = getattr(request.app.state, "identity_login_store", None)
+    if store is None:
+        session_factory = getattr(request.app.state, "identity_login_session_factory", None)
+        if session_factory is None:
+            from backend.database import SessionLocal
+            session_factory = SessionLocal
+        policy_version = os.getenv("HUDOORAK_SESSION_POLICY_VERSION")
+        if not policy_version:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Identity login policy is not configured.",
+            )
+        try:
+            store = SqlAlchemyPostgresLoginStore(
+                session_factory,
+                session_policy_version=policy_version,
+                idle_seconds=int(os.getenv("HUDOORAK_SESSION_IDLE_SECONDS", "1800")),
+                absolute_seconds=int(os.getenv("HUDOORAK_SESSION_ABSOLUTE_SECONDS", "28800")),
+            )
+        except (TypeError, ValueError):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Identity login policy is invalid.",
+            ) from None
+
+    hasher = getattr(request.app.state, "identity_password_hasher", None)
+    if hasher is None:
+        try:
+            hasher = get_process_password_hasher()
+        except RuntimeError:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Password authentication is not configured.",
+            ) from None
+
+    try:
+        credential = store.lookup(normalized_identifier)
+        if credential is None or credential.account_state != "active":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="The supplied credentials are invalid.",
+            )
+        if not hasher.verify(payload.password, credential.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="The supplied credentials are invalid.",
+            )
+        issued = store.issue_verified_session(credential)
+    except PasswordHashingUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password verification is temporarily unavailable.",
+        ) from None
+    except Unauthenticated:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The supplied credentials are invalid.",
+        ) from None
+    except DependencyUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity persistence is temporarily unavailable.",
+        ) from None
+
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=issued.session_secret,
+        max_age=1800,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=issued.csrf_token,
+        max_age=1800,
+        httponly=False,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return {"authenticated": True, "session_id": str(issued.session_id)}
 
 
 def get_capability_uow(request: Request) -> Iterator[SqlAlchemyCapabilityUnitOfWork]:
