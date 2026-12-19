@@ -1,0 +1,3 @@
+# Identity password-hasher component dependency only.
+# This is not a complete application requirements file or production parameter selection.
+argon2-cffi==25.1.0
