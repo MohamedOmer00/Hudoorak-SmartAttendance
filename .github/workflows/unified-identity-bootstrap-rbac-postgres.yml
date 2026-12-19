@@ -7,6 +7,7 @@ on:
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
       - feature/hudoorak-capability-runtime-rem001
       - test/hudoorak-ptb06-10-17-20-23
+      - feature/hudoorak-ptb09-11-20-21-23-runtime-integration
     paths:
       - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
       - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
