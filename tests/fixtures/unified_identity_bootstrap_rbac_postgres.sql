@@ -2816,3 +2816,12 @@ GRANT USAGE, SELECT ON SEQUENCE
     private_identity.membership_lifecycle_events_event_seq_seq,
     private_identity.account_lifecycle_events_event_seq_seq
 TO hudoorak_security_fn_owner;
+
+GRANT INSERT ON security_trial.role_assignment_events
+    TO hudoorak_security_fn_owner;
+ALTER TABLE security_trial.role_assignment_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security_trial.role_assignment_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_inserts_role_assignment_events
+    ON security_trial.role_assignment_events
+    FOR INSERT TO hudoorak_security_fn_owner
+    WITH CHECK (true);
