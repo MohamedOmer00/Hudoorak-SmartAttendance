@@ -2497,3 +2497,6 @@ GRANT SELECT (organization_id, id, status), UPDATE (status)
     ON tenant.branches TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_identity, security_trial, private_auth
     TO hudoorak_security_fn_owner;
+
+GRANT EXECUTE ON FUNCTION security_trial.current_platform_permission_keys()
+    TO hudoorak_security_fn_owner;
