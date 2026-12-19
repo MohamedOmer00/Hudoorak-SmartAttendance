@@ -181,7 +181,7 @@ For dated occurrences, room/doctor/group reservations use half-open `tstzrange` 
 | Table | Required columns and integrity |
 |---|---|
 | `attendance_devices` | id; organization_id; branch_id; device_code; device_kind (camera/mobile/tablet/terminal); attendance_point_type (institution_entry/institution_exit/lecture_room); device_state; approved_at NULL; approved_by_user_id NULL; revoked_at NULL; last_seen_at NULL; timestamps. UNIQUE(organization_id,device_code); UNIQUE(organization_id,branch_id,id); composite branch FK. Only active approved devices may originate automated attendance. Camera is a device_kind, not a parallel camera table. |
-| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; attendance_point_type (institution_entry/institution_exit); event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key NOT NULL; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs, including (organization_id,branch_id,device_id) to the approved device; UNIQUE(organization_id,source,idempotency_key); UNIQUE(organization_id,id); immutable event record. Device events require an active approved device whose branch and attendance_point_type match the event. Manual events require actor and reason. |
+| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; attendance_point_type (institution_entry/institution_exit); event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key NOT NULL; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs, including (organization_id,branch_id,device_id) to the approved device; UNIQUE(organization_id,source,idempotency_key); UNIQUE(organization_id,id); immutable event record. Device events require an active approved device whose branch and attendance_point_type match the event; this cross-row lifecycle check is performed transactionally with a device-row lock. Manual events require actor and reason. |
 | `daily_attendance` | id; organization_id; student_id; attendance_date; first_entry_at NULL; last_exit_at NULL; current_presence_state; event_count; updated_at. UNIQUE(organization_id,student_id,attendance_date). This is a rebuildable transactionally maintained projection of attendance_events, not the source of truth. |
 | `attendance_event_reviews` | id; organization_id; attendance_event_id; review_action; reviewer_user_id; reason; reviewed_at. Append-only audit for correction/exception handling; original event is not rewritten. |
 
@@ -221,8 +221,10 @@ The following value sets are part of the MVP physical contract and must be imple
 | biometric_consents.action | granted, withdrawn, expired (existing CHECK retained) |
 | attendance_devices.device_kind | camera, mobile, tablet, terminal |
 | attendance_devices.attendance_point_type | institution_entry, institution_exit, lecture_room |
-| attendance_devices.device_state | pending, approved, suspended, revoked |
+| attendance_devices.device_state | pending, approved, suspended, revoked; approved requires approved_at and approved_by_user_id; revoked requires revoked_at |
 | attendance_events.event_type | entry, exit |
+| attendance_events.source | approved_device, manual; approved_device requires device_id; manual requires device_id NULL, recorded_by_user_id and reason NOT NULL |
+| attendance_events.event semantics | entry must pair with institution_entry; exit must pair with institution_exit |
 | attendance_events.attendance_point_type | institution_entry, institution_exit; entry/exit event must match the configured gate point semantics |
 | attendance_events.source | approved_device, manual |
 | attendance_events.verification_state | accepted, rejected, review_required |
