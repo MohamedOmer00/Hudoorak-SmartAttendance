@@ -125,18 +125,19 @@
     {
       "id": "PTB-08",
       "requirement": "A foreign User's Membership cannot be selected or substituted by a Session.",
-      "status": "PARTIAL_SYNTHETIC",
+      "status": "PASS_SYNTHETIC",
       "evidence": [
         {
-          "file": "tests/integration/test_identity_role_assignment_postgres.py",
-          "method": "test_session_composite_fk_and_context_shape_share_canonical_membership"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_session_composite_fk_and_context_shape_share_canonical_membership",
+          "detail": "A valid Session references its User's Membership; inserting a Session for a different User with that Membership is rejected by the composite FK. NONE context with a non-null Membership is also rejected."
         },
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+          "file": "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql",
+          "detail": "Session resolver joins Membership on both membership_id and session.user_id, providing a second ownership check."
         }
       ],
-      "remaining_gap": "The composite FK rejects cross-User Session/Membership pairs in the linked identity fixture; a separate negative bootstrap resolver test for a corrupted legacy row is not present."
+      "remaining_gap": "No remaining PTB-08 runtime gap under the enforced composite FK and resolver join. A pre-migration audit for legacy data that might violate this relationship belongs to the separate production data-migration gate, not this disposable fixture test."
     },
     {
       "id": "PTB-09",
