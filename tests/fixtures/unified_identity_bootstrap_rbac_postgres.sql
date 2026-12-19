@@ -2851,3 +2851,6 @@ CREATE POLICY security_fn_inserts_account_lifecycle_events
     ON private_identity.account_lifecycle_events
     FOR INSERT TO hudoorak_security_fn_owner
     WITH CHECK (true);
+
+GRANT INSERT ON private_identity.membership_lifecycle_events
+    TO hudoorak_security_fn_owner;
