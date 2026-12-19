@@ -297,9 +297,59 @@
     {
       "id": "PTB-21",
       "requirement": "The application adapter binds Session digest as BYTEA and prevents digest leakage to SQL logs and exceptions.",
-      "status": "OPEN",
-      "evidence": [],
-      "remaining_gap": "No production SQLAlchemy Session/bootstrap adapter or application logging path exists to test."
+      "status": "PARTIAL_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "backend/modules/identity/infrastructure/postgres_bootstrap.py",
+          "method": "SqlAlchemyPostgresIdentityBootstrap.bootstrap",
+          "detail": "SHA-256 UTF-8 credential digest is bound as bytes to the BYTEA Bootstrap parameter; database capability is verified on the same SQLAlchemy Connection."
+        },
+        {
+          "file": "backend/modules/identity/infrastructure/capability_uow.py",
+          "method": "SqlAlchemyCapabilityUnitOfWork.bootstrap",
+          "detail": "One pinned Session/Connection/transaction; rollback on Bootstrap failure."
+        },
+        {
+          "file": "backend/database.py",
+          "detail": "SQLAlchemy Engine configured with hide_parameters=True."
+        },
+        {
+          "file": "tests/identity/test_postgres_bootstrap_adapter.py",
+          "tests": [
+            "test_application_engine_hides_bound_parameters",
+            "test_bootstrap_database_error_is_replaced_with_safe_dependency_error"
+          ]
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_sqlalchemy_capability_uow_sha256_same_connection_rls_and_pool_reuse",
+          "pull_request_branch": "feature/hudoorak-capability-runtime-rem001",
+          "commit": "cd625e64ffbb36c21aea5dc79f1337c7442d8a78",
+          "workflow_run": 50456836340,
+          "postgresql": "18.7",
+          "result": "PASS"
+        },
+        {
+          "workflow": "HUD-REM-001 Bootstrap ORM and Capability Adapter",
+          "workflow_run": 50456750436,
+          "commit": "4780dec9eff6bd3a21ae76b467edbe3893342cc1",
+          "result": "PASS",
+          "counts": {
+            "orm": 5,
+            "adapter_unit": 11
+          }
+        },
+        {
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50456836340,
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 72
+          },
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "The session row is manually seeded by the integration test; a canonical session-issuance writer and FastAPI request-runtime composition are not integrated. PostgreSQL server-side parameter logging and external APM/instrumentation redaction are not yet proven. The fixture remains branch-scope-only and is not a production migration."
     },
     {
       "id": "PTB-22",
