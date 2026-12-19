@@ -18,7 +18,7 @@ import psycopg
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 
 from sqlalchemy import create_engine, text
 from unittest.mock import patch
@@ -2511,6 +2511,135 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                                     "WHERE organization_id=1001 AND id=880001"
                                 )
                             )
+
+    def test_membership_suspension_waits_for_inflight_bootstrap_transaction(self) -> None:
+        raw_digest = hashlib.sha256(f"ptb23-{uuid.uuid4().hex}".encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        actor_id = SEED_USERS["grantor"]
+        started = Event()
+        worker_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={
+                "connect_timeout": 5,
+                "application_name": "hudoorak-ptb23-suspension-worker",
+            },
+            hide_parameters=True,
+        )
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,2,'ptb23-concurrency-ci',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": raw_digest,
+                    "csrf": b"r" * 32,
+                    "membership_id": self.membership_id,
+                },
+            )
+
+        def suspend_membership() -> None:
+            started.set()
+            with worker_engine.begin() as worker:
+                worker.execute(
+                    text(
+                        """
+                        SELECT identity.transition_membership_state(
+                            :membership_id,'suspended',:actor_id,'PTB23_CONCURRENT_SUSPENSION'
+                        )
+                        """
+                    ),
+                    {"membership_id": self.membership_id, "actor_id": actor_id},
+                )
+
+        executor = ThreadPoolExecutor(max_workers=1)
+        future = None
+        try:
+            with self.app_engine.connect() as request:
+                with request.begin() as request_tx:
+                    self.assertEqual(len(self._bootstrap(request, raw_digest)), 1)
+                    future = executor.submit(suspend_membership)
+                    self.assertTrue(started.wait(timeout=5))
+
+                    # Observe the actual app worker blocked on the advisory lock
+                    # retained by the in-flight Bootstrap transaction.
+                    deadline = time.monotonic() + 5
+                    waiting_on_advisory_lock = False
+                    while time.monotonic() < deadline:
+                        with self.admin_engine.connect() as admin:
+                            waiting_on_advisory_lock = admin.execute(
+                                text(
+                                    """
+                                    SELECT EXISTS (
+                                        SELECT 1
+                                        FROM pg_catalog.pg_stat_activity
+                                        WHERE application_name='hudoorak-ptb23-suspension-worker'
+                                          AND usename='hudoorak_app'
+                                          AND state='active'
+                                          AND wait_event_type='Lock'
+                                          AND wait_event='advisory'
+                                          AND query ILIKE '%transition_membership_state%'
+                                    )
+                                    """
+                                )
+                            ).scalar_one()
+                        if waiting_on_advisory_lock:
+                            break
+                        time.sleep(0.05)
+
+                    self.assertTrue(
+                        waiting_on_advisory_lock,
+                        "Membership suspension did not wait on the in-flight Bootstrap lock.",
+                    )
+                    request_tx.commit()
+
+            future.result(timeout=5)
+            with self.app_engine.begin() as later_request:
+                self.assertEqual(self._bootstrap(later_request, raw_digest), [])
+                self.assertEqual(self._visible_attendance(later_request), [])
+        finally:
+            if future is not None and not future.done():
+                future.result(timeout=5)
+            executor.shutdown(wait=True)
+            worker_engine.dispose()
+
+            with self.admin_engine.connect() as admin:
+                current_state = admin.execute(
+                    text("SELECT membership_state FROM identity.memberships WHERE membership_id=:id"),
+                    {"id": self.membership_id},
+                ).scalar_one()
+                admin.rollback()
+            if current_state == "suspended":
+                with self.app_engine.begin() as app:
+                    app.execute(
+                        text(
+                            """
+                            SELECT identity.transition_membership_state(
+                                :membership_id,'active',:actor_id,'PTB23_TEST_CLEANUP'
+                            )
+                            """
+                        ),
+                        {"membership_id": self.membership_id, "actor_id": actor_id},
+                    )
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
 
     def test_application_cannot_read_identity_or_insert_private_capability(self) -> None:
         with self.app_engine.connect() as connection:
