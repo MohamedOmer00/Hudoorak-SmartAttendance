@@ -625,8 +625,8 @@ class LectureSessionOffering(G3Base):
             name="fk_g3_session_offering_session", ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["organization_id", "schedule_slot_id", "course_offering_id"],
-            ["academic.schedule_slot_course_offerings.organization_id", "academic.schedule_slot_course_offerings.schedule_slot_id", "academic.schedule_slot_course_offerings.course_offering_id"],
+            ["organization_id", "schedule_slot_id", "course_offering_id", "study_level_id"],
+            ["academic.schedule_slot_course_offerings.organization_id", "academic.schedule_slot_course_offerings.schedule_slot_id", "academic.schedule_slot_course_offerings.course_offering_id", "academic.schedule_slot_course_offerings.study_level_id"],
             name="fk_g3_session_offering_planned_offering", ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(["organization_id", "course_offering_id", "study_level_id"], ["academic.course_offerings.organization_id", "academic.course_offerings.course_offering_id", "academic.course_offerings.study_level_id"], name="fk_g3_session_offering_level", ondelete="RESTRICT"),
@@ -648,8 +648,8 @@ class LectureSessionGroup(G3Base):
             name="fk_g3_session_group_session", ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["organization_id", "schedule_slot_id", "academic_group_id"],
-            ["academic.schedule_slot_groups.organization_id", "academic.schedule_slot_groups.schedule_slot_id", "academic.schedule_slot_groups.academic_group_id"],
+            ["organization_id", "schedule_slot_id", "academic_group_id", "study_level_id"],
+            ["academic.schedule_slot_groups.organization_id", "academic.schedule_slot_groups.schedule_slot_id", "academic.schedule_slot_groups.academic_group_id", "academic.schedule_slot_groups.study_level_id"],
             name="fk_g3_session_group_planned_group", ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(["organization_id", "academic_group_id", "study_level_id"], ["academic.academic_groups.organization_id", "academic.academic_groups.academic_group_id", "academic.academic_groups.study_level_id"], name="fk_g3_session_group_level", ondelete="RESTRICT"),
@@ -935,6 +935,7 @@ class ScheduleSlotCourseOffering(G3Base):
         ForeignKeyConstraint(["organization_id", "schedule_slot_id", "study_level_id"], ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id", "academic.schedule_slots.study_level_id"], name="fk_g3_slot_offering_slot_level", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "course_offering_id", "study_level_id"], ["academic.course_offerings.organization_id", "academic.course_offerings.course_offering_id", "academic.course_offerings.study_level_id"], name="fk_g3_slot_offering_course_level", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "schedule_slot_id", "course_offering_id", name="uq_g3_slot_course_offering"),
+        UniqueConstraint("organization_id", "schedule_slot_id", "course_offering_id", "study_level_id", name="uq_g3_slot_course_offering_level"),
         {"schema": "academic"},
     )
     organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
