@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
-from sqlalchemy.schema import CreateSchema
 
 from tests.persistence_contract.models import G3Base
 
@@ -33,6 +32,8 @@ def _validated_test_url():
         )
     if url.username != "postgres":
         raise RuntimeError("G3 fixture provisioning requires the disposable CI/local postgres test role.")
+    if os.environ.get("HUDOORAK_G3_ALLOW_RESET") != "YES":
+        raise RuntimeError("Set HUDOORAK_G3_ALLOW_RESET=YES only for a disposable G3 database; reset is refused by default.")
     return url
 
 
