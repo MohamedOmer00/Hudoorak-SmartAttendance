@@ -2197,6 +2197,20 @@ DECLARE
     v_new_version BIGINT;
     v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM pg_catalog.pg_locks
+         WHERE locktype = 'advisory'
+           AND pid = pg_catalog.pg_backend_pid()
+           AND classid = 20261215::OID
+           AND objid = 77001::OID
+           AND objsubid = 2
+           AND mode = 'ExclusiveLock'
+           AND granted
+    ) THEN
+        RETURN;
+    END IF;
+
     IF session_user <> 'hudoorak_app'
        OR p_target_user_id IS NULL
        OR p_new_state NOT IN ('active','suspended','disabled')
@@ -2281,6 +2295,20 @@ DECLARE
     v_new_version BIGINT;
     v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM pg_catalog.pg_locks
+         WHERE locktype = 'advisory'
+           AND pid = pg_catalog.pg_backend_pid()
+           AND classid = 20261215::OID
+           AND objid = 77001::OID
+           AND objsubid = 2
+           AND mode = 'ExclusiveLock'
+           AND granted
+    ) THEN
+        RETURN;
+    END IF;
+
     IF session_user <> 'hudoorak_app'
        OR p_target_user_id IS NULL
        OR p_new_password_hash IS NULL
@@ -2368,6 +2396,20 @@ DECLARE
     v_old_status TEXT;
     v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM pg_catalog.pg_locks
+         WHERE locktype = 'advisory'
+           AND pid = pg_catalog.pg_backend_pid()
+           AND classid = 20261215::OID
+           AND objid = 77001::OID
+           AND objsubid = 2
+           AND mode = 'ExclusiveLock'
+           AND granted
+    ) THEN
+        RETURN;
+    END IF;
+
     IF session_user <> 'hudoorak_app'
        OR p_organization_id IS NULL
        OR p_new_status NOT IN ('active','inactive','suspended')
@@ -2428,6 +2470,20 @@ DECLARE
     v_old_status TEXT;
     v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM pg_catalog.pg_locks
+         WHERE locktype = 'advisory'
+           AND pid = pg_catalog.pg_backend_pid()
+           AND classid = 20261215::OID
+           AND objid = 77001::OID
+           AND objsubid = 2
+           AND mode = 'ExclusiveLock'
+           AND granted
+    ) THEN
+        RETURN;
+    END IF;
+
     IF session_user <> 'hudoorak_app'
        OR p_organization_id IS NULL OR p_branch_id IS NULL
        OR p_new_status NOT IN ('active','inactive','suspended')
