@@ -5,8 +5,14 @@ import hashlib
 import unittest
 from uuid import UUID
 
-from backend.modules.identity.domain.errors import Unauthenticated, ValidationFailed
+from backend.modules.identity.domain.errors import (
+    DependencyUnavailable,
+    Unauthenticated,
+    ValidationFailed,
+)
 from backend.modules.identity.domain.value_objects import SessionCredential
+from backend.database import engine as application_engine
+from sqlalchemy.exc import SQLAlchemyError
 from backend.modules.identity.infrastructure.capability_uow import (
     SqlAlchemyCapabilityUnitOfWork,
 )
@@ -48,14 +54,17 @@ class FakeResult:
 
 
 class FakeConnection:
-    def __init__(self, bootstrap_row=None, capability_row=None):
+    def __init__(self, bootstrap_row=None, capability_row=None, error=None):
         self.bootstrap_row = bootstrap_row
         self.capability_row = capability_row
+        self.error = error
         self.calls = []
 
     def execute(self, statement, params=None):
         sql = str(statement)
         self.calls.append((sql, params))
+        if self.error is not None:
+            raise self.error
         if "identity.resolve_session_bootstrap" in sql:
             return FakeResult(self.bootstrap_row)
         if "private_auth.current_request_context" in sql:
@@ -128,6 +137,27 @@ def capability_row():
 
 
 class SessionDigestTests(unittest.TestCase):
+    def test_application_engine_hides_bound_parameters(self):
+        self.assertTrue(application_engine.hide_parameters)
+
+    def test_bootstrap_database_error_is_replaced_with_safe_dependency_error(self):
+        credential = SessionCredential("opaque-session-secret")
+        digest = hashlib.sha256(credential.value.encode("utf-8")).digest()
+        connection = FakeConnection(
+            error=SQLAlchemyError(f"driver failure with sensitive digest {digest.hex()}")
+        )
+        session = FakeSession(connection)
+        session.begin()
+
+        with self.assertRaises(DependencyUnavailable) as caught:
+            SqlAlchemyPostgresIdentityBootstrap().bootstrap(session, credential)
+
+        self.assertEqual(
+            str(caught.exception),
+            "Identity persistence is temporarily unavailable.",
+        )
+        self.assertNotIn(credential.value, str(caught.exception))
+        self.assertNotIn(digest.hex(), str(caught.exception))
     def test_digest_matches_utf8_sha256_and_is_32_bytes(self):
         credential = SessionCredential("opaque-session-secret")
         digest = Sha256SessionDigestAdapter().digest(credential)
