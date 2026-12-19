@@ -5327,6 +5327,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         "/api/v1/admin/attendance/points",
                         json={"code": "CI-POINT-01", "name": "Capability UoW Point"},
                         cookies={SESSION_COOKIE_NAME: raw_secret},
+                        headers={"X-CSRF-Token": csrf},
                     )
                 self.assertEqual(actual_route.status_code, 200, actual_route.text)
                 self.assertEqual(actual_route.json()["attendance_point_id"], "ptb20-same-uow-point")
