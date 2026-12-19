@@ -1146,7 +1146,7 @@ INSERT INTO private_auth.deployment_gate(singleton, generation_id, admission_sta
 VALUES (TRUE, '70000000-0000-0000-0000-000000000001', 'active');
 
 GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_owner;
-GRANT USAGE ON SCHEMA identity, private_auth TO hudoorak_context_fn_owner;
+GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT CREATE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_executor;
