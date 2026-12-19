@@ -111,3 +111,14 @@ def _install_append_only_guards(engine):
             BEFORE UPDATE OR DELETE ON academic.course_results
             FOR EACH ROW EXECUTE FUNCTION academic.reject_append_only_mutation()
         """))
+        for table_name in (
+            "student_progression_decisions",
+            "lecture_attendance_scores",
+            "freeze_term_contexts",
+            "freeze_course_contexts",
+        ):
+            conn.execute(text(f"""
+                CREATE TRIGGER trg_g3_{table_name}_append_only
+                BEFORE UPDATE OR DELETE ON academic.{table_name}
+                FOR EACH ROW EXECUTE FUNCTION academic.reject_append_only_mutation()
+            """))
