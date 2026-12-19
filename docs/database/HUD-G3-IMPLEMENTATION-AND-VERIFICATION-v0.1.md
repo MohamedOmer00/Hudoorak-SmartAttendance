@@ -7,7 +7,7 @@
 | Revision | 0.1 |
 | Date | 2026-12-19 |
 | Implementation branch | \`feature/hud-g3-persistence-contract-postgres\` |
-| Status | IMPLEMENTATION SLICE CREATED — EXACT-HEAD CI AND REMAINING CONTRACT COVERAGE PENDING |
+| Status | IMPLEMENTATION SLICE CREATED — 20 TEST CASES AUTHORED; EXACT-HEAD CI AND REMAINING CONTRACT COVERAGE PENDING |
 | Database target | Disposable PostgreSQL 18.7 only |
 
 ## 1. Purpose and boundaries
@@ -40,7 +40,7 @@ The fixture deliberately contains no \`tenant.organizations\` or \`tenant.branch
 
 ## 3. Current automated contract checks
 
-The test module currently covers:
+The test module currently contains 20 pytest test cases covering:
 - catalog evidence for legacy INTEGER keys, UUID identity keys, composite candidate keys, foreign-key names, partial unique indexes, and exclusion constraints;
 - optional Student Branch assignment and rejection of cross-Organization Branch references;
 - Membership scope ownership and Session-to-Membership ownership;
@@ -74,7 +74,7 @@ Append-only triggers for attempts/results and PostgreSQL GiST exclusion constrai
 | G3-08 | CI and evidence | 🟡 | Fail-closed PostgreSQL 18.7 workflow added; it must complete successfully on the exact final G3 head before any task is marked complete |
 | G3-09 | Implementation review/migration decision | ☐ | No Alembic revision is proposed in this package. A separate disposable migration/rehearsal work package is not yet ready for approval |
 
-A yellow status means the artifact or test was authored, not that it has passed. No task is marked complete solely because a file exists.
+A yellow status means the artifact or test was authored, not that it has passed. No task is marked complete solely because a file exists. The 20 test cases have not yet been reported as passing on the exact final G3 head.
 
 ## 5. Explicitly deferred from this implementation slice
 
@@ -105,3 +105,8 @@ No production DB connection, production preflight, schema creation, DDL, GRANT/R
 ## 7. Exit rule
 
 G3 remains IN PROGRESS until all nine work items have their required evidence, the complete suite passes against the exact final branch head, and the implementation/migration review is documented. A synthetic pass is not production authorization and cannot close Identity Gate B.
+
+
+## 8. Branch integration arrangement
+
+The G3 implementation branch is stacked on the accepted G2 branch. Any G3 review pull request must therefore target `feature/hud-g2-physical-erd`, not `main`, so that the G2 changes are not duplicated in the G3 review diff. PR #44 remains the separate G2 review to `main`. Neither pull request authorizes a merge by itself.
