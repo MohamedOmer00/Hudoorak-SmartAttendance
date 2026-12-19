@@ -21,9 +21,9 @@ from tests.persistence_contract.models import (
 )
 from tests.persistence_contract.scheduling import assert_session_capacity
 from tests.persistence_contract.support import (
-    ATTEMPT, COURSE_ENROLLMENT, EMPLOYEE, END, GROUP, GROUP_2, LECTURE,
+    ATTEMPT, COURSE_ENROLLMENT, EMPLOYEE, EMPLOYEE_3, END, GROUP, GROUP_2, LECTURE,
     MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, START, SPECIALIZATION, STUDENT,
-    TERM, TERM_ENROLLMENT, USER, USER_2, YEAR, seed_core, uid,
+    TERM, TERM_ENROLLMENT, USER, USER_2, USER_3, YEAR, seed_core, uid,
 )
 
 
@@ -46,6 +46,16 @@ def _add_second_employee(session: Session) -> UUID:
     ))
     session.flush()
     return uid(202)
+
+
+def _add_third_employee(session: Session) -> UUID:
+    from tests.persistence_contract.models import IdentityEmployee
+    session.add(IdentityEmployee(
+        employee_id=EMPLOYEE_3, organization_id=ORG, user_id=USER_3,
+        employee_reference="EMP-3", employment_state="active",
+    ))
+    session.flush()
+    return EMPLOYEE_3
 
 
 def test_catalog_proves_public_compatibility_and_composite_constraints(g3_engine):
@@ -436,6 +446,7 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
     seed_core(g3_engine)
     with Session(g3_engine) as session:
         _add_second_employee(session)
+        _add_third_employee(session)
         session.commit()
     barrier = Barrier(2)
 
