@@ -987,6 +987,10 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
+    PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+        pg_catalog.hashtextextended('hudoorak:identity:lifecycle', 20261215)
+    );
+
     SELECT m.user_id INTO v_user_id
     FROM identity.memberships AS m
     WHERE m.membership_id = p_membership_id;
@@ -1354,6 +1358,12 @@ BEGIN
        AND s.idle_expires_at > pg_catalog.clock_timestamp()
        AND s.absolute_expires_at > pg_catalog.clock_timestamp();
     IF NOT FOUND THEN RETURN; END IF;
+
+    -- Shared lifecycle gate: ordinary Bootstrap can proceed concurrently, while
+    -- global User/Organization/Branch state transitions take the exclusive gate.
+    PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+        pg_catalog.hashtextextended('hudoorak:identity:lifecycle', 20261215)
+    );
 
     -- Global lock order: User -> Organization -> Branch -> Membership -> Session.
     PERFORM pg_catalog.pg_advisory_xact_lock(
