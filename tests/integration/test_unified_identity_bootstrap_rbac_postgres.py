@@ -2721,6 +2721,96 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     WHERE user_id='60000000-0000-0000-0000-000000000001'
                 """))
 
+    def test_ptb24_atomic_install_failure_rolls_back_function_acl_and_grant(self) -> None:
+        """A failed SECURITY DEFINER install must leave no callable partial object.
+
+        This disposable synthetic installer probe exercises PostgreSQL's
+        transactional DDL/ACL behavior with the candidate create -> owner ->
+        PUBLIC revoke -> narrow app grant ordering. It is not a production
+        migration or a substitute for deployment testing.
+        """
+        function_name = "private_auth.ptb24_atomic_install_probe()"
+        raw_admin_url = ADMIN_URL.replace("postgresql+psycopg://", "postgresql://", 1)
+
+        create_sql = """
+            CREATE FUNCTION private_auth.ptb24_atomic_install_probe()
+            RETURNS boolean
+            LANGUAGE sql
+            SECURITY DEFINER
+            SET search_path = pg_catalog, pg_temp
+            AS 'SELECT true'
+        """
+        install_statements = (
+            create_sql,
+            "ALTER FUNCTION private_auth.ptb24_atomic_install_probe() "
+            "OWNER TO hudoorak_context_fn_owner",
+            "REVOKE ALL ON FUNCTION private_auth.ptb24_atomic_install_probe() FROM PUBLIC",
+            "GRANT EXECUTE ON FUNCTION private_auth.ptb24_atomic_install_probe() TO hudoorak_app",
+        )
+
+        with psycopg.connect(raw_admin_url, autocommit=True) as admin:
+            # Inject failure after CREATE, owner assignment, PUBLIC revoke and
+            # the intended application grant. PostgreSQL must roll back all
+            # preceding DDL/ACL operations in the transaction.
+            with self.assertRaises(psycopg.errors.UndefinedObject):
+                with admin.transaction():
+                    for statement in install_statements:
+                        admin.execute(statement)
+                    admin.execute(
+                        "GRANT EXECUTE ON FUNCTION "
+                        "private_auth.ptb24_atomic_install_probe() "
+                        "TO hudoorak_ptb24_missing_role"
+                    )
+
+            absent = admin.execute(
+                "SELECT pg_catalog.to_regprocedure(%s)",
+                (function_name,),
+            ).fetchone()[0]
+            self.assertIsNone(
+                absent,
+                "Failed installation left a partially created function.",
+            )
+
+            # Positive control: the same ordered installer statements commit
+            # successfully and expose only the intended app grant.
+            with admin.transaction():
+                for statement in install_statements:
+                    admin.execute(statement)
+
+            try:
+                row = admin.execute(
+                    """
+                    SELECT
+                        pg_catalog.pg_get_userbyid(p.proowner),
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_app', p.oid, 'EXECUTE'
+                        ),
+                        EXISTS (
+                            SELECT 1
+                            FROM pg_catalog.aclexplode(
+                                COALESCE(
+                                    p.proacl,
+                                    pg_catalog.acldefault('f', p.proowner)
+                                )
+                            ) a
+                            WHERE a.grantee = 0
+                              AND a.privilege_type = 'EXECUTE'
+                        )
+                    FROM pg_catalog.pg_proc p
+                    WHERE p.oid = pg_catalog.to_regprocedure(%s)
+                    """,
+                    (function_name,),
+                ).fetchone()
+                self.assertIsNotNone(row)
+                self.assertEqual(row[0], "hudoorak_context_fn_owner")
+                self.assertTrue(row[1], "The intended app grant was not installed.")
+                self.assertFalse(row[2], "PUBLIC retained EXECUTE on the function.")
+            finally:
+                admin.execute(
+                    "DROP FUNCTION IF EXISTS "
+                    "private_auth.ptb24_atomic_install_probe()"
+                )
+
     def test_bootstrap_security_definer_owner_search_path_and_execute_grants(self) -> None:
         with psycopg.connect(ADMIN_URL.replace("postgresql+psycopg://","postgresql://",1)) as admin:
             row=admin.execute("""
