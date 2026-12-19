@@ -148,16 +148,16 @@ def seed_core(engine, *, room_capacity: int = 40) -> dict:
         session.flush()
         session.add(ScheduleSlot(
             schedule_slot_id=SCHEDULE_SLOT, organization_id=ORG,
-            schedule_plan_id=SCHEDULE_PLAN, branch_id=BRANCH, academic_term_id=TERM,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=BRANCH, academic_term_id=TERM, study_level_id=LEVEL,
             weekday=0, local_start=time(9, 0), local_end=time(10, 0),
             valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
             responsible_employee_id=EMPLOYEE, room_id=ROOM, slot_state="active",
         ))
         session.flush()
         session.add_all([
-            ScheduleSlotCourseOffering(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, course_offering_id=OFFERING),
-            ScheduleSlotCourseOffering(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, course_offering_id=OFFERING_2),
-            ScheduleSlotGroup(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, academic_group_id=GROUP),
+            ScheduleSlotCourseOffering(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, course_offering_id=OFFERING, study_level_id=LEVEL),
+            ScheduleSlotCourseOffering(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, course_offering_id=OFFERING_2, study_level_id=LEVEL),
+            ScheduleSlotGroup(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, academic_group_id=GROUP, study_level_id=LEVEL),
             CourseOfferingGroup(organization_id=ORG, course_offering_id=OFFERING, academic_group_id=GROUP),
             CourseOfferingGroup(organization_id=ORG, course_offering_id=OFFERING_2, academic_group_id=GROUP),
             StudentCourseEnrollment(
