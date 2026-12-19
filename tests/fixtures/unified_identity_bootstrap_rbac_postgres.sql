@@ -2658,3 +2658,8 @@ CREATE POLICY security_fn_manages_organizations ON tenant.organizations
 CREATE POLICY security_fn_manages_branches ON tenant.branches
     FOR UPDATE TO hudoorak_security_fn_owner
     USING (true) WITH CHECK (true);
+
+CREATE POLICY security_fn_reads_organizations ON tenant.organizations
+    FOR SELECT TO hudoorak_security_fn_owner USING (true);
+CREATE POLICY security_fn_reads_branches ON tenant.branches
+    FOR SELECT TO hudoorak_security_fn_owner USING (true);
