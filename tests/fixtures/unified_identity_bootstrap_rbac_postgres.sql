@@ -1196,6 +1196,8 @@ ALTER TABLE identity.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.users FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_users ON identity.users
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_users ON identity.users
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 CREATE POLICY security_fn_reads_users ON identity.users
     FOR SELECT TO hudoorak_security_fn_owner USING (true);
 
@@ -1212,16 +1214,22 @@ ALTER TABLE identity.sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.sessions FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_sessions ON identity.sessions
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_sessions ON identity.sessions
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE tenant.organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant.organizations FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_organizations ON tenant.organizations
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_organizations ON tenant.organizations
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE tenant.branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant.branches FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_branches ON tenant.branches
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_branches ON tenant.branches
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE private_auth.deployment_gate ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private_auth.deployment_gate FORCE ROW LEVEL SECURITY;
