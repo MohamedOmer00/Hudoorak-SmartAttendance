@@ -64,10 +64,17 @@ def login(
 
     store = getattr(request.app.state, "identity_login_store", None)
     if store is None:
+        if getattr(request.app.state, "identity_uow_factory", None) is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="PostgreSQL Identity login is not configured.",
+            )
         session_factory = getattr(request.app.state, "identity_login_session_factory", None)
         if session_factory is None:
-            from backend.database import SessionLocal
-            session_factory = SessionLocal
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Identity login persistence is not configured.",
+            )
         policy_version = os.getenv("HUDOORAK_SESSION_POLICY_VERSION")
         if not policy_version:
             raise HTTPException(
