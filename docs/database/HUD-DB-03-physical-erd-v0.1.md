@@ -243,7 +243,7 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | academic_years, academic_terms | (organization_id,id) |
 | specializations, study_levels, academic_groups | (organization_id,id) |
 | courses, course_offerings | (organization_id,id) |
-| rooms, lecture_sessions, attendance_devices | (organization_id,id) and (organization_id,branch_id,id) |
+| rooms, lecture_sessions | (organization_id,id) and (organization_id,branch_id,id) |\n| attendance_devices | (organization_id,branch_id,id) |
 | biometric_consents | (student_id,id) |
 
 All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. This includes actor/reviewer references, membership/session ownership, outbox delivery attempts, and association rows. Parent rows are deactivated/ended rather than deleted. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
