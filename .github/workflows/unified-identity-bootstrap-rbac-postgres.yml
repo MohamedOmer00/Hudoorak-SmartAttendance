@@ -109,7 +109,7 @@ jobs:
           app_password = os.environ["HUDOORAK_UNIFIED_TEST_APP_PASSWORD"]
           libpq_url = admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
 
-          owner_roles = (
+          no_login_roles = (
               "hudoorak_identity_owner",
               "hudoorak_tenant_owner",
               "hudoorak_security_owner",
@@ -121,6 +121,8 @@ jobs:
               "hudoorak_context_cleanup_fn_owner",
               "hudoorak_context_cleanup_executor",
               "hudoorak_restore_operator",
+              "hudoorak_worker",
+              "hudoorak_readonly",
           )
           restore_admin_url = os.environ["HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL"]
           clusters = (
@@ -140,7 +142,7 @@ jobs:
                           f"Refusing role provisioning outside disposable database {expected_database}."
                       )
 
-                  for role in owner_roles:
+                  for role in no_login_roles:
                       connection.execute(
                           sql.SQL(
                               "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
