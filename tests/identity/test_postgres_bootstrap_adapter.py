@@ -34,6 +34,7 @@ CONTEXT = BootstrapSessionContext(
     organization_id=17,
     branch_id=23,
     context_version=4,
+    context_kind="tenant_membership",
 )
 
 
@@ -129,11 +130,12 @@ def bootstrap_row():
         "resolved_organization_id": 17,
         "resolved_branch_id": 23,
         "resolved_context_version": 4,
+        "resolved_context_kind": "tenant_membership",
     }
 
 
 def capability_row():
-    return {"scope_type": "branch", "organization_id": 17, "branch_id": 23}
+    return {"context_kind": "tenant_membership", "scope_type": "branch", "organization_id": 17, "branch_id": 23}
 
 
 class SessionDigestTests(unittest.TestCase):
@@ -213,20 +215,42 @@ class PostgreSQLBootstrapAdapterTests(unittest.TestCase):
                 session, SessionCredential("opaque-session-secret")
             )
 
-    def test_organization_scope_is_not_misrepresented_as_supported(self):
+    def test_organization_scope_is_supported_without_a_branch_identifier(self):
         row = bootstrap_row()
         row["resolved_scope_type"] = "organization"
         row["resolved_branch_id"] = None
         connection = FakeConnection(
             row,
-            {"scope_type": "organization", "organization_id": 17, "branch_id": None},
+            {"context_kind": "tenant_membership", "scope_type": "organization",
+             "organization_id": 17, "branch_id": None},
         )
         session = FakeSession(connection)
         session.begin()
-        with self.assertRaises(ValidationFailed):
-            SqlAlchemyPostgresIdentityBootstrap().bootstrap(
-                session, SessionCredential("opaque-session-secret")
-            )
+        result = SqlAlchemyPostgresIdentityBootstrap().bootstrap(
+            session, SessionCredential("opaque-session-secret")
+        )
+        self.assertEqual(result.scope_type, "organization")
+        self.assertIsNone(result.branch_id)
+
+    def test_account_only_context_has_no_tenant_scope(self):
+        row = bootstrap_row()
+        row["resolved_membership_id"] = None
+        row["resolved_scope_type"] = None
+        row["resolved_organization_id"] = None
+        row["resolved_branch_id"] = None
+        row["resolved_context_kind"] = "account_only"
+        capability = {"context_kind": "account_only", "scope_type": None,
+                      "organization_id": None, "branch_id": None}
+        connection = FakeConnection(row, capability)
+        session = FakeSession(connection)
+        session.begin()
+        result = SqlAlchemyPostgresIdentityBootstrap().bootstrap(
+            session, SessionCredential("opaque-session-secret")
+        )
+        self.assertEqual(result.context_kind, "account_only")
+        self.assertIsNone(result.membership_id)
+        self.assertIsNone(result.organization_id)
+        self.assertIsNone(result.branch_id)
 
 
 class CapabilityUnitOfWorkTests(unittest.TestCase):
