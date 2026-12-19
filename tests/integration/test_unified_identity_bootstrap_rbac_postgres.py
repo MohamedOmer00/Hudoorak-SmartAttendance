@@ -4140,7 +4140,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     ).scalars().all()
                     self.assertEqual(visible, ["unified-branch-one"])
 
-            bootstrap_log_text = "\\n".join(bootstrap_logs.output)
+            bootstrap_log_text = "\n".join(bootstrap_logs.output)
             self.assertNotIn(raw_secret, bootstrap_log_text)
             self.assertNotIn(digest.hex(), bootstrap_log_text)
             self.assertNotIn(repr(digest), bootstrap_log_text)
@@ -4156,7 +4156,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertNotIn(digest.hex(), str(database_error.exception))
                 self.assertNotIn(repr(digest), str(database_error.exception))
                 self.assertNotIn(raw_secret, str(database_error.exception))
-                error_log_text = "\\n".join(error_logs.output)
+                error_log_text = "\n".join(error_logs.output)
                 self.assertNotIn(digest.hex(), error_log_text)
                 self.assertNotIn(repr(digest), error_log_text)
                 connection.rollback()
