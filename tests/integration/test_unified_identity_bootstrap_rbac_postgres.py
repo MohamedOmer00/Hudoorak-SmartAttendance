@@ -2845,11 +2845,20 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(uow.connection.execute(text("SELECT session_user")).scalar_one(), EXPECTED_APP_LOGIN)
                 self.assertIs(uow.session.connection(), uow.connection)
                 backend_pid = uow.connection.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                backend_xid = uow.connection.execute(text("SELECT pg_current_xact_id()::text")).scalar_one()
                 self.assertEqual(
                     uow.session.execute(
                         text("SELECT event_label FROM app_data.attendance_records ORDER BY event_label")
                     ).scalars().all(),
                     ["unified-branch-one"],
+                )
+                self.assertEqual(
+                    uow.connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                    backend_pid,
+                )
+                self.assertEqual(
+                    uow.connection.execute(text("SELECT pg_current_xact_id()::text")).scalar_one(),
+                    backend_xid,
                 )
 
             # PgBouncer may hand the client a backend for a later transaction,
