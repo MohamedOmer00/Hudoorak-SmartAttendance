@@ -26,11 +26,12 @@ from backend.modules.identity.domain.value_objects import SessionCredential
 class BootstrapSessionContext:
     session_id: UUID
     user_id: UUID
-    membership_id: UUID
-    scope_type: str
-    organization_id: int
-    branch_id: int
+    membership_id: UUID | None
+    scope_type: str | None
+    organization_id: int | None
+    branch_id: int | None
     context_version: int
+    context_kind: str
 
 
 class Sha256SessionDigestAdapter:
@@ -57,13 +58,14 @@ class SqlAlchemyPostgresIdentityBootstrap:
             resolved_scope_type,
             resolved_organization_id,
             resolved_branch_id,
-            resolved_context_version
+            resolved_context_version,
+            resolved_context_kind
         FROM identity.resolve_session_bootstrap(:session_secret_digest)
         """
     )
     _CAPABILITY_SQL = text(
         """
-        SELECT scope_type, organization_id, branch_id
+        SELECT context_kind, scope_type, organization_id, branch_id
         FROM private_auth.current_request_context()
         """
     )
@@ -105,19 +107,33 @@ class SqlAlchemyPostgresIdentityBootstrap:
             context = BootstrapSessionContext(
                 session_id=self._uuid(row["resolved_session_id"]),
                 user_id=self._uuid(row["resolved_user_id"]),
-                membership_id=self._uuid(row["resolved_membership_id"]),
-                scope_type=str(row["resolved_scope_type"]),
-                organization_id=int(row["resolved_organization_id"]),
-                branch_id=int(row["resolved_branch_id"]),
+                membership_id=(self._uuid(row["resolved_membership_id"]) if row["resolved_membership_id"] is not None else None),
+                scope_type=(str(row["resolved_scope_type"]) if row["resolved_scope_type"] is not None else None),
+                organization_id=(int(row["resolved_organization_id"]) if row["resolved_organization_id"] is not None else None),
+                branch_id=(int(row["resolved_branch_id"]) if row["resolved_branch_id"] is not None else None),
                 context_version=int(row["resolved_context_version"]),
+                context_kind=str(row["resolved_context_kind"]),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValidationFailed("PostgreSQL Bootstrap returned an invalid context.") from exc
 
-        # The disposable Bootstrap fixture currently supports branch scope only.
-        # Organization scope is deliberately left for REM-003.
-        if context.scope_type != "branch" or context.branch_id <= 0:
-            raise ValidationFailed("The current Bootstrap contract supports branch scope only.")
+        if context.context_kind == "tenant_membership":
+            if (
+                context.membership_id is None
+                or context.organization_id is None
+                or context.scope_type not in {"organization", "branch"}
+                or (context.scope_type == "branch" and (context.branch_id is None or context.branch_id <= 0))
+                or (context.scope_type == "organization" and context.branch_id is not None)
+            ):
+                raise ValidationFailed("PostgreSQL returned an invalid tenant Membership scope.")
+        elif context.context_kind == "account_only":
+            if any(value is not None for value in (
+                context.membership_id, context.scope_type,
+                context.organization_id, context.branch_id,
+            )):
+                raise ValidationFailed("Account-only capability must not contain tenant scope.")
+        else:
+            raise ValidationFailed("The selected Session context kind is not supported.")
 
         try:
             capability = connection.execute(self._CAPABILITY_SQL).mappings().one_or_none()
@@ -130,22 +146,24 @@ class SqlAlchemyPostgresIdentityBootstrap:
 
         try:
             capability_scope = (
-                str(capability["scope_type"]),
-                int(capability["organization_id"]),
-                int(capability["branch_id"]),
+                str(capability["context_kind"]),
+                (str(capability["scope_type"]) if capability["scope_type"] is not None else None),
+                (int(capability["organization_id"]) if capability["organization_id"] is not None else None),
+                (int(capability["branch_id"]) if capability["branch_id"] is not None else None),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValidationFailed("PostgreSQL capability context is malformed.") from exc
 
         expected_scope = (
-            context.scope_type,
-            context.organization_id,
-            context.branch_id,
+            context.context_kind, context.scope_type,
+            context.organization_id, context.branch_id,
         )
         if capability_scope != expected_scope:
             raise ValidationFailed("Bootstrap result and database capability do not match.")
 
-        # No app.user_id, app.membership_id, app.organization_id or app.branch_id
+        # Account-only contexts authorize self-owned account endpoints only.
+        # They never satisfy tenant RLS predicates. No app.user_id, app.membership_id,
+        # app.organization_id or app.branch_id
         # GUC is set here. The DB-issued app.request_context_id is only a locator.
         return context
 
