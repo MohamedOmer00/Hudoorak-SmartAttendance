@@ -1949,7 +1949,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     text("""
                         INSERT INTO private_auth.request_contexts (
                             capability_id, backend_pid, transaction_id,
-                            deployment_generation, session_id, user_id,
+                            deployment_generation, context_kind, session_id, user_id,
                             membership_id, scope_type, organization_id,
                             branch_id, issued_at
                         )
@@ -1958,7 +1958,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                             650000000 + generated.row_number::integer,
                             (6500000000000000000::numeric
                                 + generated.row_number)::text::xid8,
-                            :generation, :session_id, :user_id,
+                            :generation, 'tenant_membership', :session_id, :user_id,
                             :membership_id, :scope_type, :organization_id,
                             :branch_id,
                             pg_catalog.clock_timestamp()-INTERVAL '48 hours'
@@ -1981,7 +1981,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text("""
                     INSERT INTO private_auth.request_contexts (
                         capability_id, backend_pid, transaction_id,
-                        deployment_generation, session_id, user_id,
+                        deployment_generation, context_kind, session_id, user_id,
                         membership_id, scope_type, organization_id,
                         branch_id, issued_at
                     )
@@ -1990,7 +1990,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         660000000 + generated.row_number::integer,
                         (6600000000000000000::numeric
                             + generated.row_number)::text::xid8,
-                        :generation, :session_id, :user_id,
+                        :generation, 'tenant_membership', :session_id, :user_id,
                         :membership_id, :scope_type, :organization_id,
                         :branch_id, pg_catalog.clock_timestamp()
                     FROM pg_catalog.generate_series(1, :recent_count)
