@@ -1,93 +1,103 @@
 # HUD-DB-06 — G2 Physical Design Review Report
 
-**Version:** 0.1  
-**Reviewed ref:** `feature/hud-db-g2-physical-erd`  
-**Reviewed commit:** `5967765b288d85dbf545d67e81d06399413f840b`  
-**Decision:** NOT APPROVED — BLOCKED pending schema reconciliation  
-**Scope:** Documentation and source-model review only. No database connection or mutation.
+**Version:** 0.2 — source reconciliation review  
+**Reviewed design branch:** `feature/hud-db-g2-physical-erd`  
+**Baseline source branch:** `feature/hud-aca-005-integration-and-enrollment-domain`  
+**Baseline source commit:** `3bb848a0c509c535acb5d0be52bc732719583b20`  
+**Decision:** DESIGN CANDIDATE REVISED — INTERNAL CHECKS PENDING; NOT APPROVED  
+**Scope:** Repository source inspection and design-document review only. No live database connection.
 
-## 1. Executive decision
+## 1. Executive result
 
-The proposed physical model is a useful domain-level draft, but it is not yet safe to approve as the implementation baseline. The current source models demonstrate material incompatibilities with the proposal. In particular, existing primary keys are integers, existing table names are plural, the current Organization/Branch/Student models do not yet have the proposed User/Membership/Employee relationships, and biometric tables already exist but are not represented in the table catalogue.
+The first G2 draft had material mismatches with the current source schema. The correction package now aligns existing table names and integer keys, explicitly separates the legacy SQLite attendance script from the canonical MVP attendance model, includes the existing biometric tables, and records the source Alembic revision chain.
 
-Do not generate Alembic revisions or modify ORM models from HUD-DB-03 v0.1 until the blocking findings below are resolved.
+This removes the original source-compatibility blockers at the **design-document level**. It does not mean G2 is approved: the revised candidate still requires internal consistency checks, current-head CI verification, independent database/security review, and project-owner approval. No DDL, ORM model, Alembic revision, data, role, grant, RLS policy, or production configuration was changed.
 
-## 2. Verified source evidence
+## 2. Source evidence verified
 
-The following files were read from `feature/hud-aca-005-integration-and-enrollment-domain`:
+Files inspected at the baseline source commit:
 
 - `backend/database.py`: SQLAlchemy engine defaults to SQLite `attendance.db`; DATABASE_URL can override; one shared declarative Base and SessionLocal.
-- `backend/models/organization.py`: table `organizations`, integer primary key, unique code, status; no timezone column in the current model.
-- `backend/models/branch.py`: table `branches`, integer primary key, integer organization_id FK, branch code unique per organization.
-- `backend/models/student.py`: table `students`, integer primary key, integer organization_id and nullable integer branch_id; branch FK references `branches.id` alone, not a composite organization-aware key; student_code unique per organization.
-- `backend/models/biometric_consent.py`: table `biometric_consents`, integer primary key, student FK, purpose/action/policy/source/recorded_at.
-- `backend/models/face_embedding.py`: table `face_embeddings`, integer primary key, student and consent FKs, embedding bytes, model metadata, active/normalization flags.
-- `migrations/env.py`: Alembic metadata imports `backend.models`; migration script location is `migrations`.
+- `backend/models/organization.py`: `organizations`, integer PK, unique code, status and timestamps; no timezone column.
+- `backend/models/branch.py`: `branches`, integer PK, organization_id FK, unique (organization_id,code).
+- `backend/models/student.py`: `students`, integer PK, organization_id and nullable branch_id; current branch FK targets branches.id only; unique (organization_id,student_code).
+- `backend/models/biometric_consent.py`: `biometric_consents`, integer PK, student FK, purpose/action/policy/source/recorded_at.
+- `backend/models/face_embedding.py`: `face_embeddings`, integer PK, student and consent FKs, binary embedding, model metadata, active/normalization flags.
+- `backend/models/__init__.py`: registers the five ORM models with shared metadata.
+- `attendance.py`: creates a SQLite `attendance` table directly with student_name/date/time and UNIQUE(student_name,attendance_date); it is not an ORM model and is not in Alembic revisions.
+- `migrations/env.py`: imports backend.models and uses shared Base metadata.
+- `migrations/versions/195917a1974c_create_organization_branch_student_.py`: initial organization/branch/student revision.
+- `migrations/versions/e24deb8c7079_add_biometric_consent_and_face_.py`: second revision, down_revision 195917a1974c.
 
-This is source-code evidence, not a live PostgreSQL catalog inventory. No live database was accessed.
+The source Alembic graph is a single linear chain with declared source head `e24deb8c7079`. This is not a live database head check. No database catalog or alembic_version table was queried.
 
-## 3. Blocking findings
+The inspected source tree contains no authoritative ORM/Alembic model for approved devices, cameras, institution entry/exit events, daily attendance, or lecture attendance. These are new MVP physical domains in HUD-DB-03 v0.2, not existing tables.
 
-| ID | Severity | Finding | Required resolution |
+## 3. Findings and correction status
+
+| ID | Original finding | Correction in v0.2 | Status |
 |---|---|---|---|
-| G2-R01 | BLOCKER | HUD-DB-03 proposes UUID PKs, but current Organization, Branch, Student and biometric models use integer PKs. | Choose a safe additive migration strategy or explicitly retain integer IDs for MVP. No blanket UUID conversion. |
-| G2-R02 | BLOCKER | HUD-DB-03 uses singular table names (`organization`, `branch`, `student`) while current models use plural names (`organizations`, `branches`, `students`). | Preserve current table names unless an approved rename migration plan proves necessary. |
-| G2-R03 | BLOCKER | Current Student.branch_id references Branch.id without enforcing that Student.organization_id equals Branch.organization_id. The proposal describes composite ownership FKs but does not provide migration sequencing for existing rows. | Add organization-aware unique keys/FKs in an expand-and-validate plan; preflight existing mismatches before constraints. |
-| G2-R04 | BLOCKER | Existing biometric consent and face embedding tables are missing from the physical catalogue and traceability matrix. | Add both tables, consent lifecycle, immediate template deletion on withdrawal, retention, access controls, and indexes to the physical model. |
-| G2-R05 | BLOCKER | The model does not include the existing attendance table and full institution entry/exit, daily attendance, approved device/camera, and attendance audit lifecycle required by MVP. | Reconcile actual attendance model/migrations and add the complete attendance/device domain to the ERD. |
-| G2-R06 | BLOCKER | Proposed User, Employee, Membership, RoleAssignment and IdentitySession are new domains with no current ORM models evidenced here. | Define additive identity migration and explicit mapping/linkage rules; do not silently replace existing Student identities. |
-| G2-R07 | BLOCKER | The ERD is not a complete physical specification: some table rows omit FKs, nullability, delete actions, composite keys, and exact uniqueness; some references are described only as service checks. | Produce a complete data dictionary and constraint matrix for every table and relationship before DDL. |
-| G2-R08 | BLOCKER | Effective-dated enrollment, membership and room-overlap rules are described but not fully enforceable yet; a partial unique active row does not prevent overlapping historical periods. | Specify PostgreSQL exclusion constraints or transaction-safe locking/trigger approach and tests. |
-| G2-R09 | BLOCKER | RLS is described at a high level but the exact table inventory, tenant context mechanism, policies, role grants and bypass behavior are not designed table-by-table. | Provide policy matrix and app-role test plan; production approval remains separate under Gate B. |
-| G2-R10 | BLOCKER | Existing Alembic revision graph and current database heads were not fully inspected in this review. | Inventory exact revision files, current head(s), dependencies, and SQLite/PostgreSQL compatibility before migration authoring. |
+| G2-R01 | UUID proposal conflicted with integer PKs | Existing PKs retained; new tables use integer identity PKs | RESOLVED IN DESIGN |
+| G2-R02 | Singular names conflicted with plural source tables | Existing names preserved; all new names plural snake_case | RESOLVED IN DESIGN |
+| G2-R03 | Student.branch_id did not enforce same Organization | Composite Branch key/FK plus zero-mismatch preflight and staged replacement specified | RESOLVED IN DESIGN; DATA PREFLIGHT PENDING |
+| G2-R04 | Biometric tables missing from catalogue | Existing consent/template tables mapped; same-student composite FK and withdrawal lifecycle specified | RESOLVED IN DESIGN; DATA VALIDATION PENDING |
+| G2-R05 | Attendance/device/camera domain ambiguous | Legacy script table classified as noncanonical; new approved-device, event, daily projection and lecture attendance tables specified | RESOLVED IN DESIGN; OWNER/DB REVIEW PENDING |
+| G2-R06 | New identity domains had no additive plan | users/employees/memberships/roles/sessions introduced additively; Student.user_id nullable | RESOLVED IN DESIGN |
+| G2-R07 | Data dictionary/constraints incomplete | Table catalogues, key rules, indexes, delete/nullability and composite ownership rules expanded | INTERNAL CONSISTENCY CHECK PENDING |
+| G2-R08 | Effective periods and schedule concurrency under-specified | Exclusion constraints with btree_gist or proven serialized locks specified | DESIGN SPECIFIED; IMPLEMENTATION TESTS PENDING |
+| G2-R09 | RLS too high-level | Table-class policy matrix, trusted transaction-local context, branch semantics and negative tests specified | DESIGN SPECIFIED; GATE B TESTS PENDING |
+| G2-R10 | Alembic graph not inspected | Both source revisions and linear dependency chain verified | RESOLVED FOR SOURCE; LIVE DB HEAD PENDING |
 
-## 4. Confirmed MVP design choices to retain
+## 4. Additional design safeguards identified
 
-- PostgreSQL 18.7 is the target runtime database; SQLite may remain for isolated tests only.
-- Keep current `public` schema compatibility; no tenant-schema move.
-- Retain existing integer PKs for existing MVP tables unless a compelling, separately approved migration proves otherwise. New-table PK strategy should be consistent with the chosen integration strategy and must not force a destructive rewrite.
-- Preserve current table names and add columns/tables in an additive, reversible sequence.
-- User account, Student, Employee and Membership remain separate concepts.
-- Student and Employee may link to one User; no automatic merge by name or contact similarity.
-- Organization is the tenant boundary; Branch is subordinate to Organization.
-- Student home branch remains optional.
-- AcademicGroup is not owned by AcademicTerm.
-- StudentTermEnrollment is the authoritative term/group placement with retained history.
-- Shared lecture remains one actual session and one attendance record per student/session.
-- Institution entry/exit attendance and lecture attendance are distinct event domains.
-- Biometric consent and face embeddings remain separate restricted records; withdrawal removes active templates immediately while retaining minimal consent audit.
-- Outbox notification intent is committed with the domain transaction; provider delivery is asynchronous.
+1. `face_embeddings(student_id,consent_id)` must not be allowed to pair a student's template with another student's consent. A composite FK to `biometric_consents(student_id,id)` is included.
+2. Legacy `attendance` stores names and enforces one row per name/day. It cannot safely become the canonical event ledger or be auto-imported by name.
+3. A daily attendance row is a rebuildable projection; immutable attendance_events are the source of truth for multiple entry/exit cycles.
+4. Device revocation blocks new automated events but does not erase historical events.
+5. Missing Organization timezone is not silently filled with a guessed value; time-sensitive operations remain blocked until a verified IANA zone is configured.
+6. Branch NULL is not a wildcard and is not interpreted as access to all branches.
+7. G2 design does not claim RLS is deployed, that live production data has been inventoried, or that Gate B is closed.
 
-## 5. Required G2 correction package
+## 5. Required verification before G2 approval
 
-Before approval, update HUD-DB-03/04/05 to include:
+| Check | Required evidence | Current status |
+|---|---|---|
+| Document cross-consistency | Same table names, PK types, FKs, indexes, RLS classes and decisions across HUD-DB-03/04/05 | PENDING |
+| Source compatibility | All existing table/column/constraint facts trace to inspected source files | PASS BY SOURCE REVIEW; recheck on current PR base |
+| Branch ownership | Composite unique/FK plan and zero-mismatch preflight query design | DESIGN SPECIFIED; data not inspected |
+| Biometric ownership | Same-student consent/template composite FK and withdrawal transaction | DESIGN SPECIFIED; data not inspected |
+| Attendance semantics | Multiple entry/exit, immutable events, daily projection, no invented checkout, lecture attendance distinct | DESIGN SPECIFIED |
+| Constraint coverage | PK/FK/UNIQUE/CHECK/nullability/delete/index matrix for every table | PENDING INTERNAL AUDIT |
+| Concurrency | Effective period and reservation conflict mechanisms, including btree_gist dependency/fallback | DESIGN SPECIFIED; tests pending implementation phase |
+| RLS | Table classes, branch/organization scope, account-only denial, least privilege | DESIGN SPECIFIED; real-role tests remain Gate B |
+| Alembic source graph | Two revisions and one source head identified | PASS |
+| Live database state | Read-only catalog + alembic_version inventory on authorized target | NOT PERFORMED; not part of this source-only review |
+| CI | Current PR head workflow completion and result | PENDING |
+| Independent review | Database and security review | PENDING |
+| Owner approval | Explicit G2 design approval | PENDING |
 
-1. Existing-to-target table mapping, preserving current physical names and IDs.
-2. Full current attendance, institution entry/exit, daily log, approved device/camera, and lecture attendance structures.
-3. Biometric consent and face embedding tables with restrictive access and deletion lifecycle.
-4. User/Employee/Membership/RoleAssignment/IdentitySession additive introduction and legacy Student linkage.
-5. Exact PK/FK, composite tenant FK, UNIQUE, CHECK, partial index, delete/update action and nullability matrix.
-6. Explicit PostgreSQL enforcement for non-overlapping effective periods and room/doctor/group schedule conflicts.
-7. Table-by-table RLS inventory and policy matrix, including account-only denial and branch-scope semantics.
-8. Alembic revision graph and existing data preflight requirements; no revision generation until this review is cleared.
-9. Migration sequence: expand, backfill, validate, constrain, switch application reads/writes, and contract only in a separately approved later step.
-10. Test matrix covering current data compatibility, cross-organization/branch FK rejection, concurrency, rollback, and SQLite-only test isolation.
-
-## 6. Gate status
+## 6. Gate separation
 
 | Gate | Status |
 |---|---|
-| Domain decisions and logical model | BASELINE |
-| Physical design completeness | BLOCKED |
-| Existing schema compatibility | BLOCKED |
-| Attendance/biometric reconciliation | BLOCKED |
-| RLS policy design | BLOCKED |
-| Alembic graph and migration preflight | BLOCKED |
-| Physical DDL authorization | NOT GRANTED |
-| Production Gate B | OPEN / BLOCKED |
+| Product/logical decisions (G1/G2 inputs) | BASELINE |
+| G2 source schema reconciliation | DESIGN REVISED |
+| G2 physical design completeness | PENDING INTERNAL REVIEW |
+| G2 independent DB/security review | PENDING |
+| G2 project-owner approval | PENDING |
+| ORM/Alembic implementation | NOT AUTHORIZED |
+| Database migration execution | NOT AUTHORIZED |
+| Production Gate B | OPEN / BLOCKED — separate gate |
 
-## 7. Review conclusion
+## 7. Safety and scope record
 
-G2 is **not approved** at this revision. The correct next action is to revise the physical design using the verified existing schema as the compatibility baseline, then re-run the design review. This is a design correction, not a request for the project owner to manually perform code or database work.
+- No ORM model or Alembic file was created or modified.
+- No database connection or live catalog inspection was performed.
+- No DDL, extension, role, grant, RLS, schema, or data mutation occurred.
+- No legacy attendance row was imported or changed.
+- No rebase or merge to `main` occurred.
+- PR #46 remains a draft review vehicle; this report does not constitute a PR approval or merge request.
 
-No Alembic files, ORM models, database objects, records, roles, grants, RLS policies, or `main` branch content were changed during this review.
+## 8. Review conclusion
+
+The initial incompatibilities have been addressed in the design candidate. G2 is **not yet approved**. The next work is an internal cross-document/constraint audit, current-head CI verification, and independent design review. If those checks pass, the candidate can be presented for project-owner approval. Only after actual G2 approval may the database implementation phase begin; production Gate B remains separately blocked until its own evidence and sign-offs are complete.
