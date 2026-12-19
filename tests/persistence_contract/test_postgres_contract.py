@@ -22,7 +22,7 @@ from tests.persistence_contract.models import (
 from tests.persistence_contract.scheduling import assert_session_capacity
 from tests.persistence_contract.support import (
     ATTEMPT, COURSE_ENROLLMENT, COURSE_2, EMPLOYEE, EMPLOYEE_2, EMPLOYEE_3, END, GROUP, GROUP_2, LECTURE,
-    MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, START, SPECIALIZATION, STUDENT,
+    LEVEL, MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, START, SPECIALIZATION, STUDENT,
     TERM, TERM_ENROLLMENT, USER, USER_2, USER_3, YEAR, seed_core, uid,
 )
 
@@ -416,7 +416,7 @@ def test_group_overlap_is_rejected_but_adjacent_slots_are_allowed(g3_engine):
         session.flush()
         session.add(LectureSessionGroup(
             organization_id=ORG, lecture_session_id=uid(2002), academic_group_id=GROUP,
-            study_level_id=uid(501), scheduled_start_at=START, scheduled_end_at=END,
+            study_level_id=LEVEL, scheduled_start_at=START, scheduled_end_at=END,
         ))
         with pytest.raises(IntegrityError):
             session.flush()
@@ -430,7 +430,7 @@ def test_group_overlap_is_rejected_but_adjacent_slots_are_allowed(g3_engine):
         session.flush()
         session.add(LectureSessionGroup(
             organization_id=ORG, lecture_session_id=uid(2004), academic_group_id=GROUP,
-            study_level_id=uid(501), scheduled_start_at=adjacent_start, scheduled_end_at=adjacent_end,
+            study_level_id=LEVEL, scheduled_start_at=adjacent_start, scheduled_end_at=adjacent_end,
         ))
         session.commit()
 
@@ -503,7 +503,7 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
                 barrier.wait(timeout=10)
                 conn.execute(insert(LectureSession).values(
                     lecture_session_id=uid(2400 + number), organization_id=ORG,
-                    study_level_id=uid(501), responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
+                    study_level_id=LEVEL, responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
                     room_id=ROOM, scheduled_start_at=START, scheduled_end_at=END,
                     session_state="scheduled",
                 ))
