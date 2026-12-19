@@ -4,8 +4,8 @@
 |---|---|
 | Project | Hudoorak SmartAttendance |
 | Work item | HUD-ACA-005 |
-| Version | 1.0 |
-| Status | APPROVED — functional integration contract; physical database decisions remain tracked |
+| Version | 1.1 |
+| Status | APPROVED FUNCTIONAL MVP BASELINE — logical integration reconciled; physical schema and identity Gate B remain unapproved |
 | Approval | Project owner approval in conversation, 2026-12-19 |
 | Implementation branch | feature/hud-aca-005-integration-and-enrollment-domain |
 | Depends on | HUD-BE-04.41, HUD-BE-04.46, HUD-BE-04.47, HUD-BE-04.51, HUD-03.9, HUD-03.9.1, HUD-03.19, HUD-ACA-004 |
@@ -165,20 +165,35 @@ HUD-ACA-004 remains the binding functional contract for scheduling:
 
 Names are logical domain names. Physical table names and schemas are subject to ERD and database approval.
 
-## 9. Decisions still open for technical design
+## 9. G1 reconciliation — MVP decision adjudication
 
-These items do not reverse the approved functional decisions. They must be resolved or explicitly isolated before production migrations:
+The owner authorized functional adjudication of the MVP decisions. The following items are resolved at the functional/logical level. This does not pre-approve their physical SQL representation, indexes, foreign keys, or migrations.
 
-1. Physical relationship between Student, Organization, and Branch.
-2. Exact AcademicGroup ownership and validity constraints across specialization, level, and term.
-3. Full enrollment state vocabulary and how course withdrawal is represented without conflating it with year freeze.
-4. Authoritative academic calendar source and institution timezone configuration.
-5. Physical Room fields, branch composite foreign keys, and indexes.
-6. Current `public` schema compatibility versus the `tenant` prototype schema; no schema move is authorized.
-7. Exact permission identifiers for schedule preparation, review, approval, and publication.
-8. Whether a shared lecture may have multiple responsible doctors; HUD-ACA-004's current release contract assigns one responsible doctor per slot.
-9. Provider and operational policy for email/WhatsApp delivery.
-10. Formal identity/security/database Gate B approval and production RBAC allowlist.
+| ID | MVP decision | Status and physical boundary |
+|---|---|---|
+| T-001 | `Student` is owned by `Organization`; `Branch` affiliation is optional. A student’s term-specific academic placement is represented by `StudentTermEnrollment`, not by Membership. | RESOLVED functionally; physical keys/FKs deferred. |
+| T-002 | `AcademicGroup` is a durable academic group defined by `StudyLevel`, `Specialization`, and cohort/context. It is not owned by `AcademicTerm`. Each `StudentTermEnrollment` records the group applicable to that student in that term. The pilot uses one group per level/specialization/cohort context and no A/B sections. | RESOLVED functionally; physical uniqueness/effective-dating constraints deferred. |
+| T-003 | Course withdrawal is independent of academic-year freeze. Each course attempt/result is preserved append-only; a retake creates a new `StudentCourseAttempt` and never overwrites a previous failure or result. Outstanding courses remain outstanding until a later passing attempt. Administrative progression decisions are distinct from course-registration eligibility. | RESOLVED functionally; exact status codes and persistence deferred. |
+| T-004 | `Organization` owns the academic calendar and IANA timezone. A `Branch` may override calendar/timezone only through an explicit institutional policy. The resolved effective timezone must be explicit; never infer it from the server or browser. | RESOLVED functionally; configuration and persistence deferred. |
+| T-005 | Each `Room` belongs to one `Organization` and one `Branch`; room code is unique within that branch; capacity is a positive integer. Unavailable/maintenance rooms and conflicting/capacity-exceeding reservations are rejected. Shared-course participants are counted by unique student identity. | RESOLVED functionally; composite FK/index implementation deferred. |
+| T-006 | Preserve the current `public` schema compatibility baseline for the MVP. Do not move to `tenant`, create shadow identity tables, or duplicate Organization/Branch records as part of G1. | RESOLVED as compatibility policy; any future schema move requires a separate approved migration plan. |
+| T-007 | Authorization is deny-by-default and enforced server-side on every protected action. The authenticated User and one permitted active Membership determine Organization/Branch scope. Caller-supplied user, actor, membership, organization, branch, or role identifiers are untrusted. | RESOLVED as a security rule; formal Gate B proof/approval remains open. |
+| T-008 | One responsible doctor, one time, and one room per actual lecture session in the MVP. A shared lecture is one session linked to multiple CourseOfferings of the same StudyLevel; attendance is unique per student/session. | RESOLVED functionally; physical constraints and service tests deferred. |
+| T-009 | Email and WhatsApp are required notification channels. Domain actions persist durable notification intent in an outbox; provider adapters are separate, and delivery failure does not roll back the underlying academic/attendance transaction. Provider, credentials, consent, and SLA remain deployment configuration. | RESOLVED functionally; provider selection/configuration deferred. |
+| T-010 | Identity Gate B and production RBAC/security approval. | OPEN / BLOCKED. Synthetic and unit tests do not replace current-head integration evidence, deployment controls, or Security/Database/Operations sign-off. |
+
+### 9.1 Academic course and progression contract
+
+- `StudentCourseEnrollment` represents the student's enrollment in a term-specific `CourseOffering`; withdrawal changes that enrollment's lifecycle without freezing the academic year.
+- `StudentCourseAttempt` is append-only. Each retry is a new attempt; prior results remain queryable and immutable through ordinary operations.
+- `CourseResult` belongs to one attempt and records the result and its authorized academic approval metadata.
+- `OutstandingCourse` is a derived/maintained academic projection of requirements not yet passed; it is not a destructive replacement of earlier attempts.
+- `StudentProgressionDecision` records the authorized administrative decision to progress/repeat. `CourseRegistrationEligibility` is a separate rule outcome and prevents registration in the next level while required prior courses remain outstanding.
+- Enrollment eligibility and administrative promotion are not interchangeable.
+
+### 9.2 Gate B remains a hard security boundary
+
+No tenant access is permitted without a verified identity context and exactly one valid active Membership for the requested tenant scope. Account-only context does not authorize tenant data. Cross-Organization and unauthorized cross-Branch access must be denied at application and database boundaries. Session issuance must follow real credential verification; raw session secrets must never be stored or logged. Session rotation/revocation, CSRF, lifecycle authorization/concurrency, current-head PostgreSQL/RLS/PgBouncer/FastAPI tests, migration/rollback preflight, operational monitoring/recovery, and formal Security/Database/Operations approvals remain required before Gate B can close.
 
 ## 10. Compatibility and migration safeguards
 
