@@ -18,10 +18,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        return
     if bind.dialect.name != "postgresql":
         raise RuntimeError(
-            "The gate attendance persistence migration is PostgreSQL-only. "
-            "Keep the local SQLite prototype at its existing revision."
+            "This migration supports PostgreSQL or the local SQLite no-op path."
         )
 
     # These composite candidate keys let child rows prove tenant and branch scope.
@@ -211,6 +212,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        return
     # Preserve the audit schema itself; other modules may own additional objects.
     op.drop_index(
         "ix_audit_events_target", table_name="audit_events", schema="audit"

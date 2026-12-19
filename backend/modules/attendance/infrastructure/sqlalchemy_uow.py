@@ -1,20 +1,31 @@
-"""PostgreSQL adapters for gate attendance persistence."""
+"""Database adapters for PostgreSQL and the local SQLite gate prototype."""
 from __future__ import annotations
 
 from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.models import Student
 from backend.models.audit_event import AuditEvent
+from backend.models.local_gate_audit_event import LocalGateAuditEvent
 from backend.models.gate_attendance import GateAttendanceEvent, GateAttendanceState
 from backend.modules.attendance.application.ports import StudentIdentity
 from backend.modules.attendance.domain.errors import ConflictError
 from backend.modules.attendance.domain.gate_event import (
     GateEvent, GateEventResult, GateEventType, GateState, IdempotencyRecord,
 )
+
+
+def _insert_for_session(session: Session, model):
+    dialect_name = session.get_bind().dialect.name
+    if dialect_name == "postgresql":
+        return pg_insert(model)
+    if dialect_name == "sqlite":
+        return sqlite_insert(model)
+    raise RuntimeError(f"Unsupported attendance database dialect: {dialect_name}")
 
 
 def _database_id(value: str) -> int:
@@ -76,7 +87,7 @@ class SqlAlchemyGateAttendanceRepository:
         # Unique PK serializes concurrent first-row creation. FOR UPDATE serializes
         # all later transitions for this student/branch.
         self.session.execute(
-            pg_insert(GateAttendanceState)
+            _insert_for_session(self.session, GateAttendanceState)
             .values(
                 organization_id=key[0], branch_id=key[1],
                 student_id=key[2], state=GateState.OUTSIDE.value,
@@ -85,15 +96,15 @@ class SqlAlchemyGateAttendanceRepository:
                 index_elements=["organization_id", "branch_id", "student_id"]
             )
         )
-        row = self.session.scalar(
-            select(GateAttendanceState)
-            .where(
-                GateAttendanceState.organization_id == key[0],
-                GateAttendanceState.branch_id == key[1],
-                GateAttendanceState.student_id == key[2],
-            )
-            .with_for_update()
+        state_query = select(GateAttendanceState).where(
+            GateAttendanceState.organization_id == key[0],
+            GateAttendanceState.branch_id == key[1],
+            GateAttendanceState.student_id == key[2],
         )
+        if self.session.get_bind().dialect.name == "postgresql":
+            state_query = state_query.with_for_update()
+        # SQLite writers are serialized by BEGIN IMMEDIATE in the unit of work.
+        row = self.session.scalar(state_query)
         if row is None:
             raise RuntimeError("The locked gate-state row could not be loaded.")
         self._locked_rows[key] = row
@@ -144,10 +155,14 @@ class SqlAlchemyIdempotencyRepository:
 
     def get(self, event_id: str) -> IdempotencyRecord | None:
         # A unique index cannot lock a key while its row does not exist yet.
-        self.session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:event_key, 0))"),
-            {"event_key": event_id},
-        )
+        dialect_name = self.session.get_bind().dialect.name
+        if dialect_name == "postgresql":
+            self.session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:event_key, 0))"),
+                {"event_key": event_id},
+            )
+        elif dialect_name != "sqlite":
+            raise RuntimeError(f"Unsupported attendance database dialect: {dialect_name}")
         row = self.session.get(GateAttendanceEvent, event_id)
         if row is None:
             return None
@@ -195,8 +210,13 @@ class SqlAlchemyAuditWriter:
         if "event_id" not in safe_metadata:
             raise ValueError("Gate audit event requires a target event identifier.")
 
+        audit_model = (
+            AuditEvent
+            if self.session.get_bind().dialect.name == "postgresql"
+            else LocalGateAuditEvent
+        )
         self.session.add(
-            AuditEvent(
+            audit_model(
                 organization_id=_database_id(safe_metadata["organization_id"]),
                 branch_id=_database_id(safe_metadata["branch_id"]),
                 actor_type=actor_type,
@@ -220,6 +240,15 @@ class SqlAlchemyGateAttendanceUnitOfWork:
 
     def __enter__(self) -> "SqlAlchemyGateAttendanceUnitOfWork":
         self._transaction = self.session.begin()
+        try:
+            if self.session.get_bind().dialect.name == "sqlite":
+                # Acquire SQLite's reserved write lock before the first read.
+                # This serializes gate transitions and exact event retries.
+                self.session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        except Exception:
+            self._transaction.rollback()
+            self.session.close()
+            raise
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> bool:

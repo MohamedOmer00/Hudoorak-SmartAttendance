@@ -2,19 +2,21 @@ from __future__ import annotations
 
 import os
 import secrets
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
-from backend.models import Branch, Organization, Student
+from backend.models import Branch, Organization, Student, GateAttendanceEvent, GateAttendanceState
 
 router = APIRouter(prefix="/api/local-admin", tags=["Local administration"])
+KHARTOUM_TZ = timezone(timedelta(hours=2), name="Africa/Khartoum")
 _basic = HTTPBasic(auto_error=False)
 
 
@@ -224,3 +226,115 @@ def change_student_status(
     db.commit()
     db.refresh(row)
     return {"id": row.id, "status": row.status}
+
+
+
+@router.get("/attendance/daily")
+def list_daily_attendance(
+    day: date | None = Query(default=None),
+    organization_id: int | None = Query(default=None, gt=0),
+    branch_id: int | None = Query(default=None, gt=0),
+    _: str = Depends(require_local_admin),
+    db: Session = Depends(_session),
+):
+    """Return gate movements for one Khartoum-local calendar day."""
+    local_tz = KHARTOUM_TZ
+    selected_day = day or datetime.now(local_tz).date()
+    start_local = datetime.combine(selected_day, time.min, tzinfo=local_tz)
+    end_local = datetime.combine(selected_day, time.max, tzinfo=local_tz)
+    # SQLite stores DateTime(timezone=True) as UTC-naive values in this prototype.
+    start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+    end_utc = end_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+    stmt = (
+        select(GateAttendanceEvent, Student)
+        .join(
+            Student,
+            and_(
+                Student.id == GateAttendanceEvent.student_id,
+                Student.organization_id == GateAttendanceEvent.organization_id,
+                Student.branch_id == GateAttendanceEvent.branch_id,
+            ),
+        )
+        .where(
+            GateAttendanceEvent.occurred_at >= start_utc,
+            GateAttendanceEvent.occurred_at <= end_utc,
+        )
+        .order_by(GateAttendanceEvent.occurred_at.desc())
+    )
+    if organization_id is not None:
+        stmt = stmt.where(GateAttendanceEvent.organization_id == organization_id)
+    if branch_id is not None:
+        stmt = stmt.where(GateAttendanceEvent.branch_id == branch_id)
+
+    rows = db.execute(stmt).all()
+    return {
+        "day": selected_day.isoformat(),
+        "timezone": "Africa/Khartoum",
+        "count": len(rows),
+        "events": [
+            {
+                "event_id": event.event_id,
+                "student_id": event.student_id,
+                "student_code": student.student_code,
+                "student_name": student.full_name,
+                "organization_id": event.organization_id,
+                "branch_id": event.branch_id,
+                "event_type": event.event_type,
+                "occurred_at": (
+                    event.occurred_at.replace(tzinfo=timezone.utc)
+                    if event.occurred_at.tzinfo is None
+                    else event.occurred_at
+                ).astimezone(local_tz).isoformat(),
+                "device_id": event.device_id,
+                "attendance_point_id": event.attendance_point_id,
+            }
+            for event, student in rows
+        ],
+    }
+
+
+@router.get("/attendance/states")
+def list_gate_states(
+    organization_id: int = Query(gt=0),
+    branch_id: int = Query(gt=0),
+    _: str = Depends(require_local_admin),
+    db: Session = Depends(_session),
+):
+    """Return the current inside/outside projection for active students in a branch."""
+    rows = db.execute(
+        select(Student, GateAttendanceState)
+        .outerjoin(
+            GateAttendanceState,
+            and_(
+                GateAttendanceState.student_id == Student.id,
+                GateAttendanceState.organization_id == Student.organization_id,
+                GateAttendanceState.branch_id == Student.branch_id,
+            ),
+        )
+        .where(
+            Student.organization_id == organization_id,
+            Student.branch_id == branch_id,
+            Student.status == "active",
+        )
+        .order_by(Student.full_name)
+    ).all()
+
+    return [
+        {
+            "student_id": student.id,
+            "student_code": student.student_code,
+            "student_name": student.full_name,
+            "state": state.state if state is not None else "OUTSIDE",
+            "last_event_at": (
+                (
+                    state.last_event_at.replace(tzinfo=timezone.utc)
+                    if state.last_event_at.tzinfo is None
+                    else state.last_event_at
+                ).astimezone(KHARTOUM_TZ).isoformat()
+                if state and state.last_event_at else None
+            ),
+            "last_event_id": state.last_event_id if state else None,
+        }
+        for student, state in rows
+    ]
