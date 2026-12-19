@@ -36,6 +36,7 @@ on:
       - "tests/test_unified_identity_bootstrap_rbac_catalog.py"
       - ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml"
       - "docs/backend/identity/HUD-BE-04.5*.md"
+      - "docs/security/HUD-REM-001-PTB-09-11-20-21-23-IMPLEMENTATION-STATUS.md"
   pull_request:
     branches:
       - feature/hudoorak-bootstrap-identity-contract-reconciliation
