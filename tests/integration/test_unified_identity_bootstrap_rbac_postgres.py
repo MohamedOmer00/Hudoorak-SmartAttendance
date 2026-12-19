@@ -1123,7 +1123,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     def test_role_assignment_event_journal_preserves_state_provenance(self) -> None:
         with self.app_engine.begin() as connection:
             assignment_id=self._request_and_activate(connection,ROLE["doctor"])
-        with self.app_engine.connect() as connection:
+        # Lifecycle journal is intentionally not readable by the app login;
+        # inspect the committed append-only record through the isolated admin verifier.
+        with self.admin_engine.connect() as connection:
             events=connection.execute(
                 text(
                     """
@@ -1751,7 +1753,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertEqual(str(event[0]), self.membership_id)
             self.assertEqual(str(event[1]), self.user_id)
             self.assertEqual(event[2:4], ("active", "suspended"))
-            self.assertEqual(str(event[4]), SEED_USERS["grantor"])
+            # The authenticated session owner is the actor recorded by the
+            # database capability; a caller-supplied grantor ID is never trusted.
+            self.assertEqual(str(event[4]), self.user_id)
             self.assertEqual(event[5], "JOURNAL_TEST")
 
             with self.assertRaises(DBAPIError):
@@ -2426,6 +2430,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 })
 
     def test_bootstrap_then_rls_read_then_roleassignment_write_in_one_transaction(self) -> None:
+        assignment_id = None
         with self.app_engine.begin() as connection:
             resolved = self._bootstrap(connection, bytes.fromhex("a1"*32))
             self.assertEqual(len(resolved),1)
@@ -2446,11 +2451,17 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 "assignment":assignment_id,"role":ROLE["doctor"],"policy":POLICY_VERSION,
                 "actor":SEED_USERS["grantor"],"correlation":new_id()
             })
-            count=connection.execute(
+            self.assertIsNotNone(assignment_id)
+
+        # The app role cannot read the protected audit journal; verify the
+        # trigger-generated event after commit through the isolated admin role.
+        with self.admin_engine.connect() as verifier:
+            count = verifier.execute(
                 text("SELECT count(*) FROM security_trial.role_assignment_events WHERE assignment_id=:id"),
-                {"id":assignment_id}
+                {"id": assignment_id},
             ).scalar_one()
-            self.assertEqual(count,1)
+            self.assertEqual(count, 1)
+            verifier.rollback()
 
     def test_forged_gucs_without_private_capability_return_no_rows(self) -> None:
         with self.app_engine.begin() as connection:
