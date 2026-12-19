@@ -21,8 +21,11 @@ BRANCH = 10
 STUDENT = 100
 USER = UUID("00000000-0000-0000-0000-000000000001")
 USER_2 = UUID("00000000-0000-0000-0000-000000000002")
+USER_3 = UUID("00000000-0000-0000-0000-000000000003")
 MEMBERSHIP = UUID("00000000-0000-0000-0000-000000000101")
 EMPLOYEE = UUID("00000000-0000-0000-0000-000000000201")
+EMPLOYEE_2 = UUID("00000000-0000-0000-0000-000000000202")
+EMPLOYEE_3 = UUID("00000000-0000-0000-0000-000000000203")
 YEAR = UUID("00000000-0000-0000-0000-000000000301")
 TERM = UUID("00000000-0000-0000-0000-000000000401")
 LEVEL = UUID("00000000-0000-0000-0000-000000000501")
@@ -66,6 +69,7 @@ def seed_core(engine, *, room_capacity: int = 40) -> dict:
             PublicStudent(id=200, organization_id=2, branch_id=20, student_code="S-200", full_name="Other Tenant Student", status="active"),
             IdentityUser(user_id=USER, account_state="active", credential_version=1),
             IdentityUser(user_id=USER_2, account_state="active", credential_version=1),
+            IdentityUser(user_id=USER_3, account_state="active", credential_version=1),
         ])
         session.flush()
         session.add_all([
