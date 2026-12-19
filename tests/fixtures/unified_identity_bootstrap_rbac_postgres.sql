@@ -1270,9 +1270,15 @@ GRANT INSERT (capability_id, backend_pid, transaction_id, deployment_generation,
 GRANT SELECT (singleton, generation_id, admission_state)
     ON private_auth.deployment_gate TO hudoorak_bootstrap_fn_owner, hudoorak_context_fn_owner;
 GRANT SELECT, INSERT, UPDATE ON private_auth.deployment_gate TO hudoorak_restore_operator;
-GRANT SELECT (capability_id, backend_pid, transaction_id, deployment_generation, scope_type,
-              organization_id, branch_id)
+GRANT SELECT (capability_id, backend_pid, transaction_id, deployment_generation, context_kind,
+              session_id, user_id, membership_id, scope_type, organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_context_fn_owner;
+GRANT SELECT (session_id, user_id, credential_version, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason)
+    ON identity.sessions TO hudoorak_context_fn_owner;
+GRANT SELECT (user_id, account_state, credential_version) ON identity.users TO hudoorak_context_fn_owner;
+GRANT SELECT (membership_id, user_id, membership_state, ended_at) ON identity.memberships TO hudoorak_context_fn_owner;
+GRANT SELECT (organization_id, status) ON tenant.organizations TO hudoorak_context_fn_owner;
+GRANT SELECT (organization_id, id, status) ON tenant.branches TO hudoorak_context_fn_owner;
 GRANT SELECT (capability_id, issued_at) ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
 GRANT DELETE ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
 GRANT DELETE ON private_auth.request_contexts TO hudoorak_restore_operator;
@@ -1443,28 +1449,75 @@ REVOKE ALL ON FUNCTION identity.resolve_session_bootstrap(BYTEA) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.resolve_session_bootstrap(BYTEA) TO hudoorak_app;
 
 CREATE FUNCTION private_auth.current_request_context()
-RETURNS TABLE (scope_type TEXT, organization_id INTEGER, branch_id INTEGER)
+RETURNS TABLE (context_kind TEXT, scope_type TEXT, organization_id INTEGER, branch_id INTEGER)
 LANGUAGE SQL
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT c.scope_type, c.organization_id, c.branch_id
+    SELECT c.context_kind, c.scope_type, c.organization_id, c.branch_id
       FROM private_auth.request_contexts AS c
       JOIN private_auth.deployment_gate AS g
-        ON g.singleton IS TRUE
-       AND g.admission_state = 'active'
+        ON g.singleton IS TRUE AND g.admission_state = 'active'
        AND g.generation_id = c.deployment_generation
+      JOIN identity.sessions AS s
+        ON s.session_id = c.session_id AND s.user_id = c.user_id
+       AND s.revoked_at IS NULL AND s.revocation_reason IS NULL
+       AND s.idle_expires_at > pg_catalog.clock_timestamp()
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+      JOIN identity.users AS u
+        ON u.user_id = c.user_id AND u.account_state = 'active'
+       AND u.credential_version = s.credential_version
+      LEFT JOIN identity.memberships AS m
+        ON m.user_id = c.user_id AND m.membership_id = c.membership_id
+       AND m.membership_state = 'active' AND m.ended_at IS NULL
+      LEFT JOIN tenant.organizations AS o
+        ON o.organization_id = c.organization_id AND o.status = 'active'
+      LEFT JOIN tenant.branches AS b
+        ON b.organization_id = c.organization_id AND b.id = c.branch_id
+       AND b.status = 'active'
      WHERE c.capability_id::TEXT =
                NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
        AND c.backend_pid = pg_catalog.pg_backend_pid()
        AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+       AND (
+           (c.context_kind = 'account_only' AND c.membership_id IS NULL
+            AND c.scope_type IS NULL AND c.organization_id IS NULL AND c.branch_id IS NULL)
+           OR
+           (c.context_kind = 'tenant_membership' AND m.membership_id IS NOT NULL
+            AND o.organization_id IS NOT NULL
+            AND ((c.scope_type = 'branch' AND b.id IS NOT NULL)
+                 OR (c.scope_type = 'organization' AND c.branch_id IS NULL)))
+       )
      LIMIT 1
 $function$;
 
 ALTER FUNCTION private_auth.current_request_context() OWNER TO hudoorak_context_fn_owner;
 REVOKE ALL ON FUNCTION private_auth.current_request_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_request_context() TO hudoorak_app;
+
+CREATE FUNCTION private_auth.current_account_context()
+RETURNS TABLE (user_id UUID, session_id UUID)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT c.user_id, c.session_id
+      FROM private_auth.request_contexts AS c
+      JOIN private_auth.current_request_context() AS trusted
+        ON trusted.context_kind = 'account_only'
+     WHERE c.context_kind = 'account_only'
+       AND c.capability_id::TEXT =
+           NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
+       AND c.backend_pid = pg_catalog.pg_backend_pid()
+       AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+     LIMIT 1
+$function$;
+
+ALTER FUNCTION private_auth.current_account_context() OWNER TO hudoorak_context_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.current_account_context() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private_auth.current_account_context() TO hudoorak_app;
 
 
 -- Test-only cleanup proof. The 24-hour threshold and 10-row hard ceiling
@@ -1579,9 +1632,12 @@ CREATE POLICY exact_selected_branch_attendance ON app_data.attendance_records
     USING (
         EXISTS (
             SELECT 1 FROM private_auth.current_request_context() AS trusted
-            WHERE trusted.scope_type = 'branch'
+            WHERE trusted.context_kind = 'tenant_membership'
               AND trusted.organization_id = attendance_records.organization_id
-              AND trusted.branch_id = attendance_records.branch_id
+              AND (
+                  (trusted.scope_type = 'branch' AND trusted.branch_id = attendance_records.branch_id)
+                  OR trusted.scope_type = 'organization'
+              )
         )
     );
 
