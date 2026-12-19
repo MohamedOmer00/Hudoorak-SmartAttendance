@@ -105,6 +105,13 @@ def login(
             ) from None
 
     try:
+        throttle = store.begin_login_attempt(normalized_identifier)
+        if throttle.is_blocked:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many login attempts. Try again later.",
+                headers={"Retry-After": str(max(1, throttle.retry_after_seconds))},
+            )
         credential = store.lookup(normalized_identifier)
         if credential is None or credential.account_state != "active":
             raise HTTPException(
@@ -116,7 +123,7 @@ def login(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="The supplied credentials are invalid.",
             )
-        issued = store.issue_verified_session(credential)
+        issued = store.issue_verified_session(credential, normalized_identifier)
     except PasswordHashingUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
