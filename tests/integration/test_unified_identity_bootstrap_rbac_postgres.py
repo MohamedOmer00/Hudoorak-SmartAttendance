@@ -21,12 +21,15 @@ from pathlib import Path
 from threading import Barrier
 
 from sqlalchemy import create_engine, text
+from unittest.mock import patch
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from backend.modules.identity.domain.errors import DependencyUnavailable
 from backend.modules.identity.domain.value_objects import SessionCredential
+from backend.modules.identity.infrastructure.postgres_bootstrap import SqlAlchemyPostgresIdentityBootstrap
 from backend.modules.identity.infrastructure.capability_uow import (
     SqlAlchemyCapabilityUnitOfWorkFactory,
 )
@@ -4101,6 +4104,31 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(factory)
         backend_pid = None
         try:
+            # Force a real PostgreSQL error inside the Bootstrap adapter. The
+            # adapter must expose only a generic dependency failure, while
+            # SQLAlchemy's engine log must hide the bound BYTEA digest.
+            failed_bootstrap = SqlAlchemyPostgresIdentityBootstrap()
+            failed_factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+                factory, bootstrap_adapter=failed_bootstrap
+            )
+            with patch.object(
+                SqlAlchemyPostgresIdentityBootstrap,
+                "_BOOTSTRAP_SQL",
+                text("SELECT CAST(:session_secret_digest AS integer)"),
+            ):
+                with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as failed_logs:
+                    with self.assertRaises(DependencyUnavailable) as failed_error:
+                        with failed_factory() as failed_uow:
+                            failed_uow.bootstrap(SessionCredential(raw_secret))
+            self.assertEqual(
+                str(failed_error.exception),
+                "Identity persistence is temporarily unavailable.",
+            )
+            self.assertNotIn(raw_secret, str(failed_error.exception))
+            self.assertNotIn(digest.hex(), str(failed_error.exception))
+            failed_log_text = "\\n".join(failed_logs.output)
+            self.assertNotIn(raw_secret, failed_log_text)
+            self.assertNotIn(digest.hex(), failed_log_text)
             with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as bootstrap_logs:
                 with uow_factory() as uow:
                     context = uow.bootstrap(SessionCredential(raw_secret))
