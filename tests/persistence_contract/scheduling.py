@@ -121,7 +121,7 @@ def validate_schedule_plan(connection: Connection, schedule_plan_id: UUID) -> No
     # plan-publication transactions from validating the same roster snapshot
     # and publishing conflicting slots concurrently.
     connection.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended('hudoorak:schedule-publish:' || :org_id::text, 0))"),
+        text("SELECT pg_advisory_xact_lock(hashtextextended('hudoorak:schedule-publish:' || CAST(:org_id AS text), 0))"),
         {"org_id": organization_id},
     )
     rows = connection.execute(
