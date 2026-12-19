@@ -246,7 +246,8 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | memberships | (organization_id,id), plus (user_id,id) for session ownership |
 | academic_years, academic_terms | (organization_id,id) |
 | specializations, study_levels, academic_groups | (organization_id,id) |
-| student_term_enrollments | (organization_id,id) and (organization_id,student_id,id) |\n| academic_year_freezes | (organization_id,id) |
+| student_term_enrollments | (organization_id,id) and (organization_id,student_id,id) |
+| academic_year_freezes | (organization_id,id) |
 | courses, course_offerings | (organization_id,id) |
 | student_course_enrollments, student_course_attempts, course_results | (organization_id,id) |
 | rooms, lecture_sessions | (organization_id,id) and (organization_id,branch_id,id) |
