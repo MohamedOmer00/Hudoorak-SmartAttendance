@@ -118,12 +118,16 @@ The following test-oriented implementation slice has now been added:
 
 ### Verified CI
 
-- ORM/adapter workflow run **50250533321**: success. It compiled the implementation and ran 5 ORM tests plus 9 digest/adapter/UnitOfWork tests; all passed.
-- Disposable PostgreSQL workflow run **50250947559**: in progress at the latest check. Runs **50250759331** and **50250845137** were cancelled because corrective commits updated the integration test before its PostgreSQL step started. Do not count either cancelled run as a test result.
+- ORM/adapter workflow run **50456750436** on commit `4780dec9eff6bd3a21ae76b467edbe3893342cc1`: success. It compiled the implementation and ran **5 ORM contract tests + 11 digest/adapter/UnitOfWork unit tests**; all 16 passed.
+- Unified disposable PostgreSQL workflow run **50456836340** on commit `cd625e64ffbb36c21aea5dc79f1337c7442d8a78`: success on PostgreSQL **18.7** and PgBouncer **1.26.1**. Static catalogue tests **11/11** and PostgreSQL integration tests **72/72** passed.
+- The live SQLAlchemy test runs as a direct `hudoorak_app` LOGIN, manually seeds a canonical `identity.sessions` row, computes the SHA-256 digest, binds it as BYTEA to Bootstrap, verifies the DB-issued capability on the same Session/Connection/transaction, forges legacy identity GUCs, checks branch RLS, and verifies pool reuse clears the context.
+- The same integration test enables SQLAlchemy echo with `hide_parameters=True`, asserts that the raw credential and digest do not appear in successful Bootstrap logs, injects a real PostgreSQL error through the Bootstrap adapter, verifies the generic dependency error, and checks that the digest is absent from engine logs and StatementError text.
+- Earlier runs **50250759331**, **50250845137**, **50456738433**, **50456738453**, **50456750449**, **50456764801**, **50456784558**, and **50456797375** were cancelled during rapid corrective pushes. They are not counted as evidence.
 
 ### Remaining limitations
 
-- The real PostgreSQL integration test is not yet confirmed successful; its run must finish before claiming T05/T06/T07 or GUC-spoofing acceptance. The test manually seeds an `identity.sessions` row, so it does not yet prove a production session-issuance writer.
+- The real PostgreSQL SQLAlchemy Bootstrap/Capability UnitOfWork integration test now passes, including digest redaction assertions. It manually seeds an `identity.sessions` row, so it does **not** prove a canonical session-issuance writer, credential rotation service, or complete login/session lifecycle.
+- `hide_parameters=True` protects SQLAlchemy engine logs and StatementError rendering for the configured application Engine. PostgreSQL server-side parameter logging, external APM/instrumentation, tracing exporters, and independently constructed production Engines have not been audited end-to-end; production deployment must preserve redaction at every logging layer.
 - No Alembic production migration has been created. The accepted `tenant.*` schema still needs a separate data migration/synchronization plan from the prototype's existing `public.organizations` and `public.branches`.
 - FastAPI runtime composition is not wired. The existing API dependency still expects the older session-authenticator/membership-adapter pattern; it must be replaced with the capability-bound UnitOfWork after a tested credential extraction policy and FastAPI lifecycle version are selected.
 - The existing legacy `sqlalchemy_uow.py` GUC binder remains in the branch for earlier prototype/test history. It is not the REM-001 security boundary and must not be used by the new capability runtime.
