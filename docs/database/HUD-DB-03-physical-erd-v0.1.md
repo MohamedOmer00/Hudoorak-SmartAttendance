@@ -134,7 +134,7 @@ All PKs below are integer identity columns. Tenant-owned tables carry organizati
 | `specializations` | id; organization_id; code; name; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
 | `study_levels` | id; organization_id; code; name; sort_order >= 0; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
 | `academic_groups` | id; organization_id; study_level_id; specialization_id; cohort_code; group_code; state. Composite FKs to same-organization level and specialization; unique (organization_id,study_level_id,specialization_id,cohort_code,group_code). No academic_term_id. |
-| `student_term_enrollments` | id; organization_id; student_id; academic_term_id; academic_group_id; effective_from; effective_until NULL; enrollment_state; recorded_at. Composite FKs enforce same organization; CHECK effective_until > effective_from; no overlapping effective periods per student/term; retain prior group placements. |
+| `student_term_enrollments` | id; organization_id; student_id; academic_term_id; academic_group_id; effective_from; effective_until NULL; enrollment_state; recorded_at. Composite FKs enforce same organization; CHECK effective_until > effective_from; no overlapping effective periods per student/term; retain prior group placements; UNIQUE(organization_id,id) and UNIQUE(organization_id,student_id,id). |
 | `academic_year_freezes` | id; organization_id; student_id; academic_year_id; requested_at; effective_at; resumed_at NULL; state; prior_context_snapshot JSONB versioned. Freeze applies to full academic year; one open freeze per student/year; UNIQUE(organization_id,id). |
 | `academic_freeze_events` | id; organization_id; freeze_id; event_type; actor_user_id FK -> users.id; occurred_at; context JSONB bounded/versioned. Composite same-organization FK to academic_year_freezes and actor FK; append-only. |
 
@@ -150,7 +150,7 @@ Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using 
 | `academic_teaching_assignments` | id; organization_id; course_offering_id; employee_id; valid_from; valid_until NULL; assignment_type. Composite FKs; at most one current primary assignment per offering. |
 | `student_course_enrollments` | id; organization_id; student_id; course_offering_id; enrollment_state; enrolled_at; withdrawn_at NULL; withdrawal_reason NULL. Same-organization FKs; withdrawal is not academic-year freeze; one current enrollment per student/offering; UNIQUE(organization_id,id). |
 | `student_course_attempts` | id; organization_id; student_course_enrollment_id; attempt_number > 0; attempted_at; attempt_state. UNIQUE(student_course_enrollment_id,attempt_number), UNIQUE(organization_id,id); append-only. |
-| `course_results` | id; organization_id; attempt_id UNIQUE; score NULL; grade_code NULL; result_state; approved_by_employee_id NULL; approved_at NULL. One immutable initial result per attempt. |
+| `course_results` | id; organization_id; attempt_id UNIQUE; score NULL; grade_code NULL; result_state; approved_by_employee_id NULL; approved_at NULL. One immutable initial result per attempt; UNIQUE(organization_id,id). |
 | `course_result_amendments` | id; organization_id; course_result_id; previous_score NULL; new_score NULL; previous_grade_code NULL; new_grade_code NULL; reason; changed_by_user_id; changed_at; approval reference. Same-organization result FK; append-only; correction never overwrites the original result or prior amendment. |
 | `student_progression_decisions` | id; organization_id; student_id; academic_year_id; from_level_id NULL; to_level_id NULL; decision_code; decided_by_user_id; decided_at; reason NULL. Append-only. |
 | `course_registration_eligibilities` | id; organization_id; student_id; academic_term_id; target_level_id; eligibility_state; evaluated_at; rule_version. Versioned evaluation; outstanding-course list is initially a view/query projection, not a duplicate authoritative table. |
@@ -246,7 +246,7 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | memberships | (organization_id,id), plus (user_id,id) for session ownership |
 | academic_years, academic_terms | (organization_id,id) |
 | specializations, study_levels, academic_groups | (organization_id,id) |
-| student_term_enrollments, academic_year_freezes | (organization_id,id) |
+| student_term_enrollments | (organization_id,id) and (organization_id,student_id,id) |\n| academic_year_freezes | (organization_id,id) |
 | courses, course_offerings | (organization_id,id) |
 | student_course_enrollments, student_course_attempts, course_results | (organization_id,id) |
 | rooms, lecture_sessions | (organization_id,id) and (organization_id,branch_id,id) |
