@@ -2154,7 +2154,7 @@ FOR EACH ROW EXECUTE FUNCTION private_identity.reject_lifecycle_event_mutation()
 CREATE FUNCTION security_trial.current_platform_permission_keys()
 RETURNS TABLE (permission_key TEXT)
 LANGUAGE SQL
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
