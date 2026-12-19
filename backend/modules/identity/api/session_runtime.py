@@ -203,6 +203,58 @@ CapabilityUow = Annotated[
     Depends(get_capability_uow),
 ]
 
+def get_platform_lifecycle_uow(
+    request: Request,
+) -> Iterator[SqlAlchemyCapabilityUnitOfWork]:
+    """Acquire the exclusive global lifecycle gate before Bootstrap and authorization."""
+    factory = getattr(request.app.state, "identity_uow_factory", None)
+    if not isinstance(factory, SqlAlchemyCapabilityUnitOfWorkFactory):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity request runtime is not configured.",
+        )
+    credential = request.cookies.get(SESSION_COOKIE_NAME)
+    if not credential:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication is required.",
+        )
+
+    try:
+        with factory() as uow:
+            # Bootstrap itself takes the shared form of this lock. Holding the
+            # exclusive form first drains in-flight capabilities and prevents new
+            # ones until the state transition commits.
+            uow.connection.execute(
+                text(
+                    "SELECT pg_advisory_xact_lock("
+                    "pg_catalog.hashtextextended('hudoorak:identity:lifecycle', 20261215))"
+                )
+            )
+            uow.bootstrap(SessionCredential(credential))
+            yield uow
+    except Unauthenticated as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The session is invalid or no longer eligible.",
+        ) from exc
+    except ValidationFailed as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The identity context is not permitted.",
+        ) from exc
+    except DependencyUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity persistence is temporarily unavailable.",
+        ) from exc
+
+
+PlatformLifecycleUow = Annotated[
+    SqlAlchemyCapabilityUnitOfWork,
+    Depends(get_platform_lifecycle_uow),
+]
+
 
 @router.get("/session/context")
 def read_session_context(uow: CapabilityUow) -> dict[str, object]:
