@@ -256,3 +256,20 @@ Four expected failures expose unresolved boundaries:
 The context probes set candidate transaction-local `app.organization_id` and `app.branch_id` values solely to test the proposed DB-02 predicate contract. This does not prove that FastAPI authenticates a User, validates a Membership, or establishes trusted context. The existing BRANCH-only audit/hold policies still do not select a tenant, and the other tenant tables currently have no corresponding tenant RLS policies.
 
 The evidence does not justify changing GRANTs or RLS yet. First complete the trusted request-context/Membership contract and expand TISO coverage for write operations, connection-pool reuse, forged scope, audit/hold authorization and the SQL-injection threat boundary. PR #9 is Draft, open and unmerged; the user's local Windows database has not yet been run through this suite. RG-04 remains BLOCKED.
+
+
+## 17. Current identity runtime integration evidence and production boundary — 2026-12-19
+
+The later identity runtime integration branch `feature/hudoorak-ptb09-11-20-21-23-runtime-integration-v2` now has a verified synthetic PostgreSQL 18.7/PgBouncer test slice. On its current head `093061b59e6d89270c81ee9381d955cdb315a506`, CI run [50483263184](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50483263184) passed 8 FastAPI login/session tests, 31 Argon2id tests, 11 Attendance session-binding tests and 88 PostgreSQL/RLS/PgBouncer integration tests. This includes Organization-scope/account-only context, verified-login session issuance, digest-only persistence, lifecycle authorization and concurrency cases.
+
+This synthetic fixture evidence does not resolve the production inventory findings in Sections 15–16. In particular:
+
+- It does not prove that every existing production tenant-bearing object in `public`, `audit`, `identity`, `tenant`, or any other deployed schema has an approved RLS policy and exact grant boundary.
+- It does not prove that legacy Student/Attendance, audit and retention tables are wired to the same authoritative production request context as the new canonical identity fixture.
+- It does not authorize modifying the existing BRANCH-only policies or adding grants/RLS policies in any actual database.
+- It does not prove complete role grants/effective privileges for production worker, readonly, migrator, owner and runtime principals.
+- It does not replace a fresh read-only target inventory, positive/negative tests as the actual production non-owner app login, or formal Security/Database review.
+
+The current production closure artifacts and owners are tracked in [HUD-G1 Gate B Production Evidence Register](../security/HUD-G1-GATE-B-EVIDENCE-REGISTER.md). Until its GB-01..GB-07 acceptance criteria are satisfied, Gate B remains OPEN / BLOCKED. The existing preflight script is a read-only inventory tool only; a successful run is not itself a security pass.
+
+No production schema, role, grant, RLS policy, migration, or data was changed by this addendum.
