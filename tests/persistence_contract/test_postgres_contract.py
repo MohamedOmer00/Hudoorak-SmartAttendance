@@ -13,14 +13,21 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from tests.persistence_contract.models import (
-    AcademicGroup, AcademicRoom, AcademicYearFreeze, CourseOffering,
-    CourseResult, FreezeTermContext, IdentityMembership, IdentitySession,
-    IdentityUser, LectureAttendance, LectureSession, LectureSessionGroup,
-    LectureSessionOffering, PublicStudent, StudentCourseAttempt,
-    SchedulePlan, ScheduleSlot, StudentCourseEnrollment, StudentIdentityLink, StudentTermEnrollment,
-    StudyLevel,
+    AcademicGroup, AcademicRoom, AcademicTeachingAssignment, AcademicTerm,
+    AcademicYearFreeze, AttendanceCourseContext, AttendanceScoringPolicy,
+    AttendanceScoringRule, BranchCalendarOverride, CourseOffering, CourseResult,
+    FreezeCourseContext, FreezeTermContext, IdentityMembership, IdentitySession,
+    IdentityUser, IdentityUserContact, LectureAttendance, LectureAttendanceScore,
+    LectureSession, LectureSessionGroup, LectureSessionOffering,
+    NotificationOutbox, OrganizationCalendarSettings, PublicStudent,
+    SchedulePlan, ScheduleSlot, ScheduleSlotGroup, StudentCourseAttempt,
+    StudentCourseEnrollment, StudentIdentityLink, StudentProgressionDecision,
+    StudentTermEnrollment, StudyLevel,
 )
-from tests.persistence_contract.scheduling import assert_session_capacity
+from tests.persistence_contract.scheduling import (
+    assert_session_capacity, assert_term_within_year, publish_schedule_plan,
+    validate_iana_timezone_name, validate_schedule_plan,
+)
 from tests.persistence_contract.support import (
     ATTEMPT, COURSE_ENROLLMENT, COURSE_2, EMPLOYEE, EMPLOYEE_2, EMPLOYEE_3, END, GROUP, GROUP_2, LECTURE,
     LEVEL, MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, SCHEDULE_PLAN, SCHEDULE_SLOT, START, SPECIALIZATION, STUDENT,
