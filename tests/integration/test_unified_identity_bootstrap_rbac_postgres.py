@@ -26,6 +26,14 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.modules.identity.api.session_runtime import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    router as identity_session_router,
+)
 
 from backend.modules.identity.domain.errors import DependencyUnavailable
 from backend.modules.identity.domain.value_objects import SessionCredential
@@ -1816,7 +1824,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     @classmethod
     def _seed_unified_bootstrap_rows(cls) -> None:
         with cls.admin_engine.begin() as connection:
-            connection.execute(text("INSERT INTO tenant.branches(id,organization_id,status) VALUES (880001,1001,'active'),(880002,1001,'active')"))
+            connection.execute(text("INSERT INTO tenant.branches(id,organization_id,status) VALUES (880001,1001,'active'),(880002,1001,'active'),(880003,1002,'active')"))
             connection.execute(
                 text("INSERT INTO identity.users(user_id,account_state,credential_version) VALUES (:u,'active',1)"),
                 {"u": "60000000-0000-0000-0000-000000000001"},
@@ -1826,7 +1834,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     (membership_id,user_id,organization_id,scope_type,branch_id,membership_state)
                 VALUES
                     ('60000000-0000-0000-0000-000000000101','60000000-0000-0000-0000-000000000001',1001,'branch',880001,'active'),
-                    ('60000000-0000-0000-0000-000000000102','60000000-0000-0000-0000-000000000001',1001,'branch',880002,'active')
+                    ('60000000-0000-0000-0000-000000000102','60000000-0000-0000-0000-000000000001',1001,'branch',880002,'active'),
+                    ('60000000-0000-0000-0000-000000000103','60000000-0000-0000-0000-000000000001',1001,'organization',NULL,'active')
             """))
             connection.execute(text("""
                 INSERT INTO identity.sessions
@@ -1841,11 +1850,19 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     ('60000000-0000-0000-0000-000000000202','60000000-0000-0000-0000-000000000001',
                      decode(repeat('b2',32),'hex'),decode(repeat('c2',32),'hex'),1,
                      'tenant_membership','60000000-0000-0000-0000-000000000102',2,'ci-policy-v1',
+                     clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1),
+                    ('60000000-0000-0000-0000-000000000203','60000000-0000-0000-0000-000000000001',
+                     decode(repeat('c3',32),'hex'),decode(repeat('c3',32),'hex'),1,
+                     'tenant_membership','60000000-0000-0000-0000-000000000103',3,'ci-policy-v1',
+                     clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1),
+                    ('60000000-0000-0000-0000-000000000204','60000000-0000-0000-0000-000000000001',
+                     decode(repeat('d4',32),'hex'),decode(repeat('d4',32),'hex'),1,
+                     'none',NULL,4,'ci-policy-v1',
                      clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1)
             """))
             connection.execute(text("""
                 INSERT INTO app_data.attendance_records(organization_id,branch_id,event_label)
-                VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two')
+                VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two'),(1002,880003,'unified-other-organization')
             """))
 
     def _bootstrap(self, connection, digest: bytes):
@@ -1940,7 +1957,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     text("""
                         INSERT INTO private_auth.request_contexts (
                             capability_id, backend_pid, transaction_id,
-                            deployment_generation, session_id, user_id,
+                            deployment_generation, context_kind, session_id, user_id,
                             membership_id, scope_type, organization_id,
                             branch_id, issued_at
                         )
@@ -1949,7 +1966,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                             650000000 + generated.row_number::integer,
                             (6500000000000000000::numeric
                                 + generated.row_number)::text::xid8,
-                            :generation, :session_id, :user_id,
+                            :generation, 'tenant_membership', :session_id, :user_id,
                             :membership_id, :scope_type, :organization_id,
                             :branch_id,
                             pg_catalog.clock_timestamp()-INTERVAL '48 hours'
@@ -1972,7 +1989,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text("""
                     INSERT INTO private_auth.request_contexts (
                         capability_id, backend_pid, transaction_id,
-                        deployment_generation, session_id, user_id,
+                        deployment_generation, context_kind, session_id, user_id,
                         membership_id, scope_type, organization_id,
                         branch_id, issued_at
                     )
@@ -1981,7 +1998,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         660000000 + generated.row_number::integer,
                         (6600000000000000000::numeric
                             + generated.row_number)::text::xid8,
-                        :generation, :session_id, :user_id,
+                        :generation, 'tenant_membership', :session_id, :user_id,
                         :membership_id, :scope_type, :organization_id,
                         :branch_id, pg_catalog.clock_timestamp()
                     FROM pg_catalog.generate_series(1, :recent_count)
@@ -4595,6 +4612,121 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"session_id": session_id},
                 )
 
+
+
+
+    def test_organization_scope_bootstrap_and_rls_cover_all_branches_in_organization(self) -> None:
+        with self.app_engine.begin() as app:
+            rows = self._bootstrap(app, bytes.fromhex("c3" * 32))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["resolved_context_kind"], "tenant_membership")
+            self.assertEqual(rows[0]["resolved_scope_type"], "organization")
+            self.assertIsNone(rows[0]["resolved_branch_id"])
+            self.assertEqual(
+                self._visible_attendance(app),
+                ["unified-branch-one", "unified-branch-two"],
+            )
+            trusted = app.execute(
+                text("SELECT context_kind, scope_type FROM private_auth.current_request_context()")
+            ).one()
+            self.assertEqual(trusted, ("tenant_membership", "organization"))
+
+        # The same Organization-scoped Membership must not see another Organization.
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE tenant.organizations SET status='active' WHERE organization_id=1002")
+            )
+        with self.app_engine.begin() as app:
+            self.assertEqual(self._bootstrap(app, bytes.fromhex("c3" * 32))[0]["resolved_scope_type"], "organization")
+            self.assertEqual(self._visible_attendance(app), ["unified-branch-one", "unified-branch-two"])
+
+    def test_account_only_none_context_cannot_authorize_tenant_rows(self) -> None:
+        with self.app_engine.begin() as app:
+            rows = self._bootstrap(app, bytes.fromhex("d4" * 32))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["resolved_context_kind"], "account_only")
+            self.assertIsNone(rows[0]["resolved_membership_id"])
+            self.assertIsNone(rows[0]["resolved_organization_id"])
+            self.assertIsNone(rows[0]["resolved_branch_id"])
+            self.assertEqual(self._visible_attendance(app), [])
+            account = app.execute(
+                text("SELECT user_id, session_id FROM private_auth.current_account_context()")
+            ).one()
+            self.assertEqual(str(account.user_id), "60000000-0000-0000-0000-000000000001")
+            self.assertEqual(str(account.session_id), "60000000-0000-0000-0000-000000000204")
+
+    def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
+
+        raw_secret = "ptb20-fastapi-organization-cookie"
+        csrf_token = "ptb20-csrf-proof"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(csrf_token.encode("utf-8")).digest()
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest, csrf_token_digest=:csrf WHERE session_id=:id"),
+                {"digest": digest, "csrf": csrf_digest, "id": "60000000-0000-0000-0000-000000000203"},
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(
+                bind=self.pooler_engine,
+                autoflush=False,
+                expire_on_commit=False,
+            )
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        with TestClient(app) as client:
+            response = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            payload = response.json()
+            self.assertEqual(payload["context_kind"], "tenant_membership")
+            self.assertEqual(payload["scope_type"], "organization")
+            self.assertEqual(payload["organization_id"], 1001)
+            self.assertIsNone(payload["branch_id"])
+            self.assertEqual(payload["membership_id"], "60000000-0000-0000-0000-000000000103")
+
+            rotation = client.post(
+                "/api/identity/session/rotate",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+                headers={"X-CSRF-Token": csrf_token},
+            )
+            self.assertEqual(rotation.status_code, 200, rotation.text)
+            self.assertEqual(rotation.json()["secret_version"], 2)
+            new_secret = rotation.cookies.get(SESSION_COOKIE_NAME)
+            new_csrf = rotation.cookies.get(CSRF_COOKIE_NAME)
+            self.assertTrue(new_secret)
+            self.assertTrue(new_csrf)
+
+            refreshed = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+            )
+            self.assertEqual(refreshed.status_code, 200, refreshed.text)
+            stale = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+            )
+            self.assertEqual(stale.status_code, 401)
+
+            logout = client.post(
+                "/api/identity/session/revoke",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+                headers={"X-CSRF-Token": new_csrf},
+            )
+            self.assertEqual(logout.status_code, 200, logout.text)
+            after_logout = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+            )
+            self.assertEqual(after_logout.status_code, 401)
 
 if __name__ == "__main__":
     unittest.main()
