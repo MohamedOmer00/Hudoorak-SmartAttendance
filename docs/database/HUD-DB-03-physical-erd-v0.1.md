@@ -113,8 +113,8 @@ All PKs below are integer identity columns. Tenant-owned tables carry organizati
 
 | Table | Required columns and integrity |
 |---|---|
-| `users` | id PK; email_normalized NULL; phone_e164 NULL; password_hash NULL only for explicitly supported federated/account states; account_state NOT NULL; email_verified_at NULL; phone_verified_at NULL; created_at/updated_at. Partial unique indexes on non-null normalized email and phone. Application requires at least one verified login identifier before password login. |
-| `employees` | id PK; organization_id FK; nullable branch_id; nullable user_id; employee_number; employment_state; hired_at NULL; timestamps. UNIQUE(organization_id,employee_number), UNIQUE(organization_id,id), composite branch FK, FK user_id -> users.id RESTRICT. A person may have both a Student and Employee record. |
+| `users` | id PK; password_hash NULL only for explicitly supported federated/account states; account_state NOT NULL; created_at/updated_at. No email or phone values are duplicated on this row; contacts are stored in user_contacts. Application requires at least one verified active login contact before password login. |
+| `user_contacts` | id PK; user_id FK -> users.id; contact_type (email/phone); value_normalized; verified_at NULL; is_primary; contact_state; created_at. Partial UNIQUE(contact_type,value_normalized) for active contacts; partial UNIQUE(user_id,contact_type) where is_primary and active; lookup index (user_id,contact_type,contact_state). No plaintext OTP. |\n| `employees` | id PK; organization_id FK; nullable branch_id; nullable user_id; employee_number; employment_state; hired_at NULL; timestamps. UNIQUE(organization_id,employee_number), UNIQUE(organization_id,id), composite branch FK, FK user_id -> users.id RESTRICT. A person may have both a Student and Employee record. |
 | `memberships` | id PK; user_id; organization_id; nullable branch_id; scope_type; membership_state; started_at; ended_at NULL; created_at. CHECK organization scope iff branch_id IS NULL and branch scope iff branch_id IS NOT NULL; CHECK ended_at > started_at when ended. Composite branch ownership FK. Reactivation creates a new membership row; ended rows are retained. |
 | `role_assignments` | id PK; organization_id; membership_id; role_code; assigned_by_user_id NULL; valid_from; valid_until NULL; revoked_at NULL. Composite FK to membership in same organization; time-window CHECK; role allowlist is controlled by application/reference data. |
 | `permissions` | code PK (text); description; controlled catalogue, read-only to runtime app role. |
@@ -231,7 +231,7 @@ All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history
 | Student code within organization | UNIQUE students(organization_id,student_code) — existing |
 | Student status listing | students(organization_id,status) — existing |
 | Student branch ownership | FK index students(organization_id,branch_id) |
-| User login | Partial unique users(email_normalized) WHERE NOT NULL; same for phone_e164 |
+| User login | Partial unique user_contacts(contact_type,value_normalized) WHERE contact_state='active'; partial unique primary contact per user/type; verified-contact lookup |
 | One active Student/Employee per user/org | Partial unique (organization_id,user_id) WHERE user_id IS NOT NULL AND active |
 | Membership scope lookup | (user_id,organization_id,membership_state); partial unique active exact scope |
 | Session validation | UNIQUE(secret_digest); (user_id,expires_at); (membership_id,revoked_at) |
@@ -275,7 +275,7 @@ The API resolves verified credentials, User, exactly one active Membership, and 
 
 | Table class | Tables | Runtime policy |
 |---|---|---|
-| Global identity | users, identity_sessions | User may read/update only own permitted account fields and own sessions. No tenant-row access from account-only context. Password/session secret fields are never returned by ordinary read paths. |
+| Global identity | users, user_contacts, identity_sessions | User may read/update only own permitted account fields, own verified contacts, and own sessions. No tenant-row access from account-only context. Password/session secret fields are never returned by ordinary read paths. |
 | Tenant identity | students, employees, memberships, role_assignments | organization_id must equal trusted context. Branch-scoped memberships are restricted to their exact branch; organization-scoped memberships require explicit permission. A Student with NULL branch is not implicitly visible to every branch. |
 | Controlled catalogue | permissions, role_permissions | Runtime app role read-only; writes through controlled deployment/admin workflow only. |
 | Academic tenant data | academic_years, academic_terms, specializations, study_levels, academic_groups, student_term_enrollments, academic_year_freezes, academic_freeze_events, courses, course_offerings, course_offering_groups, academic_teaching_assignments, student_course_enrollments, student_course_attempts, course_results, student_progression_decisions, course_registration_eligibilities | Organization policy on every table; branch scope further limited through validated relationship joins and server authorization. |
