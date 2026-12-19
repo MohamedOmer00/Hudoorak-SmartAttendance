@@ -24,14 +24,16 @@ These statuses never mean production approval. The SQL fixture and test roles ar
 
 ## 2. Current evidence summary
 
-The unified trusted-context / RLS / RoleAssignment prototype is covered by **72 PostgreSQL direct-login integration tests and 11 static catalogue checks** in GitHub Actions run **50456002868**, job **155684604241**, commit `1865ec4cd9f24c0dbe1cb85fd111e629f7c5e79f`, against PostgreSQL 18.7. The application assertions use a direct `hudoorak_app` LOGIN; they do not use `SET ROLE`. Both suites completed successfully (83/83 total).
+The unified trusted-context / RLS / RoleAssignment prototype is covered by **72 PostgreSQL direct-login integration tests and 11 static catalogue checks** in GitHub Actions run **50456002868** (initial proof) and the latest adapter-enabled run **50456836340**, job **155687217465**, commit `cd625e64ffbb36c21aea5dc79f1337c7442d8a78`, against PostgreSQL 18.7. The application assertions use a direct `hudoorak_app` LOGIN; they do not use `SET ROLE`. The latest suites completed successfully (83/83 total).
 
-PTB-24 was subsequently implemented as a fault-injection test in PR **#37** and passed in that same run: after the function is created, ownership changed, PUBLIC privileges revoked and the intended application grant applied, an injected invalid-role grant aborts the transaction; the test verifies the function no longer exists. A positive control then verifies the successful install's owner and ACL. This is synthetic transactional DDL/ACL evidence, not production-installer approval.
+The SQLAlchemy capability adapter was exercised against the disposable PostgreSQL fixture in run **50456836340**. It binds the SHA-256 digest as BYTEA, uses the same pinned Session/Connection/transaction, verifies the database-issued capability, rejects forged legacy GUCs, and proves SQLAlchemy engine logs and StatementError text hide the digest. The adapter maps database failures to a generic dependency error. The separate ORM/adapter workflow run **50456750436** also passed 5 ORM tests and 11 adapter/UnitOfWork unit tests. Session issuance and FastAPI runtime composition remain unintegrated.
+
+PTB-24 was implemented as a fault-injection test in PR **#37** and passed in PostgreSQL 18.7 CI run **50456462442**: after the function is created, ownership changed, PUBLIC privileges revoked and the intended application grant applied, an injected invalid-role grant aborts the transaction; the test verifies the function no longer exists. A positive control then verifies the successful install's owner and ACL. This is synthetic transactional DDL/ACL evidence, not production-installer approval.
 
 Across the 24 PTB requirements, the current disposition is:
-- 15 PASS_SYNTHETIC;
-- 8 PARTIAL_SYNTHETIC;
-- 1 OPEN (PTB-21).
+- 14 PASS_SYNTHETIC;
+- 9 PARTIAL_SYNTHETIC;
+- 1 OPEN (PTB-21 remains OPEN only for the production/session-issuance and FastAPI integration gaps; the SQLAlchemy adapter proof is PARTIAL_SYNTHETIC).
 
 The exact case-by-case map, method names, CI evidence and remaining gaps are in the machine-readable file.
 
