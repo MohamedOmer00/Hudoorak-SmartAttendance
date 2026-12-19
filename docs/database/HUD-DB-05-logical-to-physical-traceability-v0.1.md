@@ -57,7 +57,7 @@
 | SchedulePlan | schedule_plans | same-org Branch/Term FKs; preparer/approver distinct | Approval workflow |
 | ScheduleSlot | schedule_slots | plan FK; weekday/time/date checks | Recurrence template |
 | Slot offering/group/doctor/room | slot_course_offerings, slot_groups, slot_doctors, slot_rooms | composite PK or one-to-one slot PK; same-org FKs | One doctor and room per slot in MVP |
-| Actual LectureSession | lecture_sessions | same-org Branch/slot FK; ends_at > starts_at | One real occurrence |
+| Actual LectureSession | lecture_sessions | same-org Branch/slot/doctor/room FKs; ends_at > starts_at | One real occurrence snapshots exactly one responsible doctor and one room |
 | Shared lecture offerings | lecture_session_offerings | composite PK; same-org offering FK | Multiple offerings only at same StudyLevel |
 | Lecture attendance | lecture_attendances | UNIQUE(lecture_session_id,student_id); same-org FKs | One record per student/session; no lecture checkout |
 | Room/doctor/group conflict | room_reservations, doctor_reservations, group_reservations | active half-open range exclusion or serialized lock | Transaction-safe overlap protection |
@@ -68,10 +68,10 @@
 | Logical entity | Physical table(s) | Keys / integrity | Notes |
 |---|---|---|---|
 | Approved device/camera | attendance_devices | same-org Branch FK; UNIQUE(org,device_code); approval/revocation lifecycle | Camera is a device kind; no duplicate camera table |
-| Institution entry/exit | attendance_events | same-org Student/Branch/Device FKs; event type; idempotency unique key | Immutable event stream; multiple entry/exit cycles/day |
+| Institution entry/exit | attendance_events | same-org Student/Branch/Device FKs; gate point type; non-null idempotency key unique by organization/source | Immutable event stream; multiple entry/exit cycles/day |
 | Daily attendance log | daily_attendance | UNIQUE(org,student,local_date) | Rebuildable projection from events; never source of truth |
 | Manual exception/review | attendance_event_reviews | same-org event FK; reviewer/reason/time | Append-only; original event preserved |
-| Biometric consent | biometric_consents | Existing table; same-student composite parent key | Consent history retained |
+| Biometric consent | biometric_consents | Existing table; same-student composite parent key | Consent history retained; unregistered duplicate class in backend/biometric_consent.py must not be imported into metadata |
 | Face template | face_embeddings | Existing table; composite same-student consent FK | Restricted service access; immediate deletion on withdrawal |
 | Audit | audit_events | tenant scope + actor + correlation + timestamp | Append-only; redacted metadata |
 | Notification intent | notification_outbox | tenant scope + unique idempotency key | Same transaction as domain event |
