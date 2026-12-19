@@ -164,6 +164,23 @@ def test_session_context_and_revocation_pairs_are_checked(g3_engine):
             session.flush()
 
 
+def test_session_revocation_timestamp_and_reason_must_be_paired(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(IdentitySession(
+            session_id=uid(1203), user_id=USER,
+            session_secret_digest=b"d" * 32, csrf_token_digest=b"e" * 32,
+            credential_version=1, selected_context_kind="none",
+            selected_membership_id=None, context_version=0,
+            session_policy_version="g3-test-v1",
+            issued_at=START, last_activity_at=START,
+            idle_expires_at=END, absolute_expires_at=END,
+            revoked_at=END, revocation_reason=None,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
 def test_student_identity_link_uses_tenant_qualified_student_reference(g3_engine):
     seed_core(g3_engine)
     with Session(g3_engine) as session:
