@@ -2645,3 +2645,16 @@ GRANT EXECUTE ON FUNCTION private_auth.verify_current_csrf_digest(BYTEA)
     TO hudoorak_app;
 GRANT EXECUTE ON FUNCTION private_auth.current_session_identity()
     TO hudoorak_security_fn_owner;
+
+
+-- Narrow RLS policies for the lifecycle SECURITY DEFINER owner. Grants alone
+-- are insufficient because these canonical tables FORCE ROW LEVEL SECURITY.
+CREATE POLICY security_fn_manages_users ON identity.users
+    FOR UPDATE TO hudoorak_security_fn_owner
+    USING (true) WITH CHECK (true);
+CREATE POLICY security_fn_manages_organizations ON tenant.organizations
+    FOR UPDATE TO hudoorak_security_fn_owner
+    USING (true) WITH CHECK (true);
+CREATE POLICY security_fn_manages_branches ON tenant.branches
+    FOR UPDATE TO hudoorak_security_fn_owner
+    USING (true) WITH CHECK (true);
