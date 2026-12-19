@@ -21,13 +21,21 @@ on:
   pull_request:
     branches:
       - feature/hudoorak-bootstrap-identity-contract-reconciliation
+      - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
     paths:
+      - "backend/database.py"
+      - "backend/modules/identity/infrastructure/bootstrap_models.py"
+      - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
+      - "backend/modules/identity/infrastructure/capability_uow.py"
+      - "tests/identity/test_bootstrap_sqlalchemy_models.py"
+      - "tests/identity/test_postgres_bootstrap_adapter.py"
       - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
       - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
       - "tests/contracts/identity_role_assignment_postgres_contracts.json"
       - "tests/test_unified_identity_bootstrap_rbac_catalog.py"
       - ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml"
       - "docs/backend/identity/HUD-BE-04.5*.md"
+      - "docs/security/HUD-REM-001-IMPLEMENTATION-READINESS.md"
 
 permissions:
   contents: read
