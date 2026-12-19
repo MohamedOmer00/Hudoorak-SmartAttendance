@@ -2091,6 +2091,9 @@ BEGIN
         pg_catalog.gen_random_uuid(), p_user_id, p_session_id, 'login_succeeded'
     );
 
+    DELETE FROM identity.login_attempt_throttles
+     WHERE identifier_digest = p_identifier_digest;
+
     RETURN QUERY
     SELECT p_session_id,
            v_now + pg_catalog.make_interval(secs => p_idle_seconds),
