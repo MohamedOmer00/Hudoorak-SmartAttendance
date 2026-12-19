@@ -91,6 +91,11 @@ PERMISSION = {
     "credentials": "ORG-IDENTITY-CREDENTIAL-RESET",
     "organizations": "ORG-TENANT-ORGANIZATION-MANAGE",
     "branches": "ORG-TENANT-BRANCH-MANAGE",
+    "platform_users": "PLATFORM-USER-MANAGE",
+    "platform_credentials": "PLATFORM-CREDENTIAL-RESET",
+    "platform_organizations": "PLATFORM-ORGANIZATION-MANAGE",
+    "platform_branches": "PLATFORM-BRANCH-MANAGE",
+    "platform_memberships": "PLATFORM-MEMBERSHIP-MANAGE",
 }
 SEED_USERS = {
     "target_a": "10000000-0000-0000-0000-000000000001",
@@ -261,6 +266,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 (PERMISSION["credentials"], "identity.credentials.reset", "identity_credential", "reset", "ORGANIZATION"),
                 (PERMISSION["organizations"], "tenant.organizations.manage", "organization", "manage", "ORGANIZATION"),
                 (PERMISSION["branches"], "tenant.branches.manage", "branch", "manage", "ORGANIZATION"),
+                (PERMISSION["platform_users"], "platform.users.manage", "identity_user", "manage", "PLATFORM"),
+                (PERMISSION["platform_credentials"], "platform.credentials.reset", "identity_credential", "reset", "PLATFORM"),
+                (PERMISSION["platform_organizations"], "platform.organizations.manage", "organization", "manage", "PLATFORM"),
+                (PERMISSION["platform_branches"], "platform.branches.manage", "branch", "manage", "PLATFORM"),
+                (PERMISSION["platform_memberships"], "platform.memberships.manage", "membership", "manage", "PLATFORM"),
             ]
             for item in permissions:
                 connection.execute(
@@ -1893,6 +1903,29 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 INSERT INTO app_data.attendance_records(organization_id,branch_id,event_label)
                 VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two'),(1002,880003,'unified-other-organization')
             """))
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO security_trial.platform_admin_grants
+                        (user_id,permission_key,grant_state,granted_by_user_id,reason_code)
+                    VALUES
+                        (:user,:users,'active',:grantor,'CI_PLATFORM_ADMIN'),
+                        (:user,:credentials,'active',:grantor,'CI_PLATFORM_ADMIN'),
+                        (:user,:organizations,'active',:grantor,'CI_PLATFORM_ADMIN'),
+                        (:user,:branches,'active',:grantor,'CI_PLATFORM_ADMIN'),
+                        (:user,:memberships,'active',:grantor,'CI_PLATFORM_ADMIN')
+                    """
+                ),
+                {
+                    "user": "60000000-0000-0000-0000-000000000001",
+                    "grantor": SEED_USERS["security"],
+                    "users": "platform.users.manage",
+                    "credentials": "platform.credentials.reset",
+                    "organizations": "platform.organizations.manage",
+                    "branches": "platform.branches.manage",
+                    "memberships": "platform.memberships.manage",
+                },
+            )
 
     def _bootstrap(self, connection, digest: bytes):
         return connection.execute(
