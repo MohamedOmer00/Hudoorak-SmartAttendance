@@ -41,6 +41,7 @@ on:
       - feature/hudoorak-bootstrap-identity-contract-reconciliation
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
       - feature/hudoorak-capability-runtime-rem001
+      - test/hudoorak-ptb06-10-17-20-23
     paths:
       - "backend/database.py"
       - "backend/main.py"
