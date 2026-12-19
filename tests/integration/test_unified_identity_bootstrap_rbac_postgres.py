@@ -2618,7 +2618,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(self._visible_attendance(later_request), [])
         finally:
             if future is not None and not future.done():
-                future.result(timeout=5)
+                try:
+                    future.result(timeout=10)
+                except BaseException:
+                    # Preserve the original test failure; cleanup below still runs.
+                    pass
             executor.shutdown(wait=True)
             worker_engine.dispose()
 
@@ -2641,6 +2645,10 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         {"membership_id": self.membership_id, "actor_id": actor_id},
                     )
             with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
                 admin.execute(
                     text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
                     {"session_id": session_id},
