@@ -567,11 +567,13 @@ class LectureSession(G3Base):
             name="fk_g3_lecture_schedule_slot_scope", ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(["organization_id", "study_level_id"], ["academic.study_levels.organization_id", "academic.study_levels.study_level_id"], name="fk_g3_lecture_study_level", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "schedule_slot_id", "study_level_id"], ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id", "academic.schedule_slots.study_level_id"], name="fk_g3_lecture_slot_level", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "responsible_employee_id"], ["identity.employees.organization_id", "identity.employees.employee_id"], name="fk_g3_lecture_employee", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "branch_id", "room_id"], ["academic.rooms.organization_id", "academic.rooms.branch_id", "academic.rooms.room_id"], name="fk_g3_lecture_room_branch", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "replacement_for_session_id"], ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id"], name="fk_g3_lecture_replacement_same_org", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", name="uq_g3_lecture_org_id"),
         UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", name="uq_g3_lecture_slot_tuple"),
+        UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", "study_level_id", name="uq_g3_lecture_slot_level_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", name="uq_g3_lecture_level_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_scope_time"),
         UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_schedule_context_time"),
@@ -885,9 +887,11 @@ class ScheduleSlot(G3Base):
     __tablename__ = "schedule_slots"
     __table_args__ = (
         ForeignKeyConstraint(["organization_id", "schedule_plan_id", "branch_id", "academic_term_id"], ["academic.schedule_plans.organization_id", "academic.schedule_plans.schedule_plan_id", "academic.schedule_plans.branch_id", "academic.schedule_plans.academic_term_id"], name="fk_g3_slot_plan_scope", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "study_level_id"], ["academic.study_levels.organization_id", "academic.study_levels.study_level_id"], name="fk_g3_slot_study_level", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "branch_id", "room_id"], ["academic.rooms.organization_id", "academic.rooms.branch_id", "academic.rooms.room_id"], name="fk_g3_slot_room_branch", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "responsible_employee_id"], ["identity.employees.organization_id", "identity.employees.employee_id"], name="fk_g3_slot_employee", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "schedule_slot_id", "schedule_plan_id", "branch_id", name="uq_g3_slot_plan_branch"),
+        UniqueConstraint("organization_id", "schedule_slot_id", "study_level_id", name="uq_g3_slot_level"),
         UniqueConstraint("organization_id", "schedule_slot_id", name="uq_g3_slot_org_id"),
         CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_g3_slot_weekday"),
         CheckConstraint("local_start < local_end", name="ck_g3_slot_time"),
@@ -914,6 +918,7 @@ class ScheduleSlot(G3Base):
     schedule_plan_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     branch_id: Mapped[int] = mapped_column(Integer, nullable=False)
     academic_term_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    study_level_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     weekday: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     local_start: Mapped[object] = mapped_column(Time, nullable=False)
     local_end: Mapped[object] = mapped_column(Time, nullable=False)
@@ -927,25 +932,29 @@ class ScheduleSlot(G3Base):
 class ScheduleSlotCourseOffering(G3Base):
     __tablename__ = "schedule_slot_course_offerings"
     __table_args__ = (
-        ForeignKeyConstraint(["organization_id", "schedule_slot_id"], ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id"], name="fk_g3_slot_offering_slot", ondelete="RESTRICT"),
-        ForeignKeyConstraint(["organization_id", "course_offering_id"], ["academic.course_offerings.organization_id", "academic.course_offerings.course_offering_id"], name="fk_g3_slot_offering_course", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "schedule_slot_id", "study_level_id"], ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id", "academic.schedule_slots.study_level_id"], name="fk_g3_slot_offering_slot_level", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "course_offering_id", "study_level_id"], ["academic.course_offerings.organization_id", "academic.course_offerings.course_offering_id", "academic.course_offerings.study_level_id"], name="fk_g3_slot_offering_course_level", ondelete="RESTRICT"),
+        UniqueConstraint("organization_id", "schedule_slot_id", "course_offering_id", name="uq_g3_slot_course_offering"),
         {"schema": "academic"},
     )
     organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     schedule_slot_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     course_offering_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    study_level_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
 
 
 class ScheduleSlotGroup(G3Base):
     __tablename__ = "schedule_slot_groups"
     __table_args__ = (
-        ForeignKeyConstraint(["organization_id", "schedule_slot_id"], ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id"], name="fk_g3_slot_group_slot", ondelete="RESTRICT"),
-        ForeignKeyConstraint(["organization_id", "academic_group_id"], ["academic.academic_groups.organization_id", "academic.academic_groups.academic_group_id"], name="fk_g3_slot_group_group", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "schedule_slot_id", "study_level_id"], ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id", "academic.schedule_slots.study_level_id"], name="fk_g3_slot_group_slot_level", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "academic_group_id", "study_level_id"], ["academic.academic_groups.organization_id", "academic.academic_groups.academic_group_id", "academic.academic_groups.study_level_id"], name="fk_g3_slot_group_group_level", ondelete="RESTRICT"),
+        UniqueConstraint("organization_id", "schedule_slot_id", "academic_group_id", "study_level_id", name="uq_g3_slot_group_level"),
         {"schema": "academic"},
     )
     organization_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     schedule_slot_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     academic_group_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    study_level_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
 
 
 class AttendanceCourseContext(G3Base):
