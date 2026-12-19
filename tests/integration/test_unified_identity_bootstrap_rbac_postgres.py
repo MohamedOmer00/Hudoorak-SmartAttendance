@@ -4655,6 +4655,58 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertEqual(str(account.user_id), "60000000-0000-0000-0000-000000000001")
             self.assertEqual(str(account.session_id), "60000000-0000-0000-0000-000000000204")
 
+
+    def test_account_only_endpoint_is_self_owned_and_rejects_tenant_context(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        account_secret = "ptb11-account-only-cookie"
+        account_digest = hashlib.sha256(account_secret.encode("utf-8")).digest()
+        branch_secret = "ptb11-tenant-cookie"
+        branch_digest = hashlib.sha256(branch_secret.encode("utf-8")).digest()
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest WHERE session_id=:id"),
+                {"digest": account_digest, "id": "60000000-0000-0000-0000-000000000204"},
+            )
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest WHERE session_id=:id"),
+                {"digest": branch_digest, "id": "60000000-0000-0000-0000-000000000201"},
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(bind=self.pooler_engine, autoflush=False, expire_on_commit=False)
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        try:
+            with TestClient(app) as client:
+                own = client.get(
+                    "/api/identity/session/account-context",
+                    cookies={SESSION_COOKIE_NAME: account_secret},
+                )
+                self.assertEqual(own.status_code, 200, own.text)
+                self.assertEqual(own.json()["user_id"], "60000000-0000-0000-0000-000000000001")
+                self.assertEqual(own.json()["session_id"], "60000000-0000-0000-0000-000000000204")
+
+                tenant = client.get(
+                    "/api/identity/session/account-context",
+                    cookies={SESSION_COOKIE_NAME: branch_secret},
+                )
+                self.assertEqual(tenant.status_code, 403)
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("UPDATE identity.sessions SET session_secret_digest=decode(repeat('d4',32),'hex') WHERE session_id=:id"),
+                    {"id": "60000000-0000-0000-0000-000000000204"},
+                )
+                admin.execute(
+                    text("UPDATE identity.sessions SET session_secret_digest=decode(repeat('a1',32),'hex') WHERE session_id=:id"),
+                    {"id": "60000000-0000-0000-0000-000000000201"},
+                )
+
     def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
         if self.pooler_engine is None:
             self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
