@@ -8,7 +8,9 @@
 | Date | 2026-12-19 |
 | Status | OPEN / BLOCKED — evidence register prepared; production evidence and accountable approvals not yet supplied |
 | Identity implementation branch | `feature/hudoorak-ptb09-11-20-21-23-runtime-integration-v2` |
-| Current identity code-evidence head | `093061b59e6d89270c81ee9381d955cdb315a506` |
+| Runtime code-evidence commit | `03dda104109758fb21cba819500601209470b06b` |
+| Latest feature documentation/CI head | `577f4c538f65eacf97757249da66b31126008fcb` |
+| Latest exact-head CI run | [50484257864](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50484257864) — SUCCESS |
 | Related PR | #41 (Draft, unmerged) |
 
 ## 1. Purpose and decision rule
@@ -24,6 +26,8 @@ It separates three different forms of proof:
 A row may be marked `PASS` only when its stated acceptance evidence is attached or referenced and independently reviewable. Do not convert missing/hidden catalog visibility into a pass. Do not connect to a production database, execute DDL, change grants/RLS, or run migrations as part of this document-only preparation.
 
 ## 2. Evidence currently established
+
+The code-evidence revision is `03dda104109758fb21cba819500601209470b06b`; subsequent commits up to documentation/CI head `577f4c538f65eacf97757249da66b31126008fcb` updated only the evidence/readiness documentation and workflow path filters. The exact latest head passed [CI run 50484257864](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50484257864): 8 FastAPI, 31 Argon2id, 11 Attendance session-binding and 88 PostgreSQL/RLS/PgBouncer tests.
 
 | ID | Area | Evidence available | Current disposition |
 |---|---|---|---|
