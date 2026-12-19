@@ -4,8 +4,12 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from backend.database import engine
+from backend.database import DATABASE_URL, SessionLocal, engine
 from backend.recognition import FaceRecognizer
+from backend.modules.identity.api.session_runtime import router as identity_session_router
+from backend.modules.identity.infrastructure.capability_uow import (
+    SqlAlchemyCapabilityUnitOfWorkFactory,
+)
 from backend.modules.attendance.api import (
     admin_router as attendance_admin_router,
     router as gate_attendance_router,
@@ -62,6 +66,19 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+app.state.identity_uow_factory = (
+    SqlAlchemyCapabilityUnitOfWorkFactory(SessionLocal)
+    if DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://"))
+    else None
+)
+
+# Pre-auth login uses the same PostgreSQL application login, but is deliberately
+# unavailable in the SQLite prototype until the canonical Identity schema exists.
+app.state.identity_login_session_factory = (
+    SessionLocal if app.state.identity_uow_factory is not None else None
+)
+
+app.include_router(identity_session_router)
 app.include_router(gate_attendance_router)
 app.include_router(attendance_admin_router)
 

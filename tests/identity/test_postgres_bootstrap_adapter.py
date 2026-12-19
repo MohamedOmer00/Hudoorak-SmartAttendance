@@ -21,6 +21,9 @@ from backend.modules.identity.infrastructure.postgres_bootstrap import (
     Sha256SessionDigestAdapter,
     SqlAlchemyPostgresIdentityBootstrap,
 )
+from backend.modules.identity.infrastructure.session_lifecycle import (
+    SqlAlchemyPostgresSessionLifecycle,
+)
 
 
 SESSION_ID = UUID("10000000-0000-0000-0000-000000000001")
@@ -34,6 +37,7 @@ CONTEXT = BootstrapSessionContext(
     organization_id=17,
     branch_id=23,
     context_version=4,
+    context_kind="tenant_membership",
 )
 
 
@@ -129,11 +133,12 @@ def bootstrap_row():
         "resolved_organization_id": 17,
         "resolved_branch_id": 23,
         "resolved_context_version": 4,
+        "resolved_context_kind": "tenant_membership",
     }
 
 
 def capability_row():
-    return {"scope_type": "branch", "organization_id": 17, "branch_id": 23}
+    return {"context_kind": "tenant_membership", "scope_type": "branch", "organization_id": 17, "branch_id": 23}
 
 
 class SessionDigestTests(unittest.TestCase):
@@ -213,20 +218,42 @@ class PostgreSQLBootstrapAdapterTests(unittest.TestCase):
                 session, SessionCredential("opaque-session-secret")
             )
 
-    def test_organization_scope_is_not_misrepresented_as_supported(self):
+    def test_organization_scope_is_supported_without_a_branch_identifier(self):
         row = bootstrap_row()
         row["resolved_scope_type"] = "organization"
         row["resolved_branch_id"] = None
         connection = FakeConnection(
             row,
-            {"scope_type": "organization", "organization_id": 17, "branch_id": None},
+            {"context_kind": "tenant_membership", "scope_type": "organization",
+             "organization_id": 17, "branch_id": None},
         )
         session = FakeSession(connection)
         session.begin()
-        with self.assertRaises(ValidationFailed):
-            SqlAlchemyPostgresIdentityBootstrap().bootstrap(
-                session, SessionCredential("opaque-session-secret")
-            )
+        result = SqlAlchemyPostgresIdentityBootstrap().bootstrap(
+            session, SessionCredential("opaque-session-secret")
+        )
+        self.assertEqual(result.scope_type, "organization")
+        self.assertIsNone(result.branch_id)
+
+    def test_account_only_context_has_no_tenant_scope(self):
+        row = bootstrap_row()
+        row["resolved_membership_id"] = None
+        row["resolved_scope_type"] = None
+        row["resolved_organization_id"] = None
+        row["resolved_branch_id"] = None
+        row["resolved_context_kind"] = "account_only"
+        capability = {"context_kind": "account_only", "scope_type": None,
+                      "organization_id": None, "branch_id": None}
+        connection = FakeConnection(row, capability)
+        session = FakeSession(connection)
+        session.begin()
+        result = SqlAlchemyPostgresIdentityBootstrap().bootstrap(
+            session, SessionCredential("opaque-session-secret")
+        )
+        self.assertEqual(result.context_kind, "account_only")
+        self.assertIsNone(result.membership_id)
+        self.assertIsNone(result.organization_id)
+        self.assertIsNone(result.branch_id)
 
 
 class CapabilityUnitOfWorkTests(unittest.TestCase):
@@ -276,6 +303,71 @@ class CapabilityUnitOfWorkTests(unittest.TestCase):
             self.assertIs(bootstrap.session_seen, session)
             self.assertIs(uow.connection, session.connection())
 
+
+
+class SessionRotationAdapterTests(unittest.TestCase):
+    def test_rotation_binds_only_sha256_digests_and_returns_new_opaque_tokens(self):
+        class Result:
+            def mappings(self):
+                return self
+
+            def one_or_none(self):
+                return {
+                    "rotated_session_id": SESSION_ID,
+                    "rotated_secret_version": 2,
+                }
+
+        class RotationSession:
+            def __init__(self):
+                self.params = None
+
+            def in_transaction(self):
+                return True
+
+            def execute(self, statement, params):
+                self.params = params
+                return Result()
+
+        session = RotationSession()
+        current = SessionCredential("current-secret")
+        result = SqlAlchemyPostgresSessionLifecycle().rotate(
+            session, current, "current-csrf"
+        )
+        self.assertEqual(result.session_id, SESSION_ID)
+        self.assertEqual(result.secret_version, 2)
+        self.assertNotEqual(result.session_secret, current.value)
+        self.assertEqual(
+            session.params["current_secret_digest"],
+            hashlib.sha256(b"current-secret").digest(),
+        )
+        self.assertEqual(
+            session.params["current_csrf_digest"],
+            hashlib.sha256(b"current-csrf").digest(),
+        )
+        self.assertEqual(len(session.params["new_secret_digest"]), 32)
+        self.assertEqual(len(session.params["new_csrf_digest"]), 32)
+        self.assertNotIn(current.value, repr(session.params))
+        self.assertNotIn(result.session_secret, repr(result))
+        self.assertNotIn(result.csrf_token, repr(result))
+
+    def test_rotation_requires_active_transaction_and_csrf_proof(self):
+        class InactiveSession:
+            def in_transaction(self):
+                return False
+
+        with self.assertRaises(RuntimeError):
+            SqlAlchemyPostgresSessionLifecycle().rotate(
+                InactiveSession(), SessionCredential("secret"), "csrf"
+            )
+
+        class ActiveSession:
+            def in_transaction(self):
+                return True
+
+        with self.assertRaises(ValidationFailed):
+            SqlAlchemyPostgresSessionLifecycle().rotate(
+                ActiveSession(), SessionCredential("secret"), " "
+            )
 
 if __name__ == "__main__":
     unittest.main()

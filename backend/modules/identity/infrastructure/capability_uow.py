@@ -10,9 +10,13 @@ from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.modules.identity.domain.errors import ValidationFailed
+from backend.modules.identity.domain.errors import (
+    DependencyUnavailable,
+    ValidationFailed,
+)
 from backend.modules.identity.domain.value_objects import SessionCredential
 from backend.modules.identity.infrastructure.postgres_bootstrap import (
     BootstrapSessionContext,
@@ -39,12 +43,21 @@ class SqlAlchemyCapabilityUnitOfWork:
     def __enter__(self) -> "SqlAlchemyCapabilityUnitOfWork":
         if self._state != "new":
             raise RuntimeError("A capability UnitOfWork instance cannot be reused.")
-        session = self._session_factory()
+        session: Session | None = None
         try:
+            session = self._session_factory()
             transaction = session.begin()
             connection = session.connection()
+        except SQLAlchemyError:
+            if session is not None:
+                session.close()
+            self._state = "closed"
+            raise DependencyUnavailable(
+                "Identity persistence is temporarily unavailable."
+            ) from None
         except Exception:
-            session.close()
+            if session is not None:
+                session.close()
             self._state = "closed"
             raise
         self._session = session
@@ -107,7 +120,15 @@ class SqlAlchemyCapabilityUnitOfWork:
         if self._context is None:
             raise RuntimeError("Cannot commit a capability UnitOfWork before Bootstrap.")
         assert self._transaction is not None
-        self._transaction.commit()
+        try:
+            self._transaction.commit()
+        except SQLAlchemyError:
+            if self._transaction.is_active:
+                self._transaction.rollback()
+            self._state = "failed"
+            raise DependencyUnavailable(
+                "Identity persistence is temporarily unavailable."
+            ) from None
         self._state = "committed"
 
     def rollback(self) -> None:
@@ -120,7 +141,15 @@ class SqlAlchemyCapabilityUnitOfWork:
         try:
             if self._state == "active" and self._transaction is not None:
                 if exc_type is None and self._context is not None:
-                    self._transaction.commit()
+                    try:
+                        self._transaction.commit()
+                    except SQLAlchemyError:
+                        if self._transaction.is_active:
+                            self._transaction.rollback()
+                        self._state = "failed"
+                        raise DependencyUnavailable(
+                            "Identity persistence is temporarily unavailable."
+                        ) from None
                     self._state = "committed"
                 else:
                     self._transaction.rollback()

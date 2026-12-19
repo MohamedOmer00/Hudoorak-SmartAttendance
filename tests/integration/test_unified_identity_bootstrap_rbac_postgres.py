@@ -26,6 +26,14 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.modules.identity.api.session_runtime import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    router as identity_session_router,
+)
 
 from backend.modules.identity.domain.errors import DependencyUnavailable
 from backend.modules.identity.domain.value_objects import SessionCredential
@@ -33,6 +41,11 @@ from backend.modules.identity.infrastructure.postgres_bootstrap import SqlAlchem
 from backend.modules.identity.infrastructure.capability_uow import (
     SqlAlchemyCapabilityUnitOfWorkFactory,
 )
+from backend.modules.identity.infrastructure.argon2_password_hasher import (
+    Argon2idPasswordHasher,
+    Argon2idPasswordHasherConfig,
+)
+from backend.modules.identity.infrastructure.postgres_login import SqlAlchemyPostgresLoginStore
 
 
 ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL")
@@ -70,6 +83,14 @@ PERMISSION = {
     "supervisor": "SUPERVISOR-GATE-READ",
     "device": "BRANCH-DEVICE-MANAGE",
     "student": "STUDENT-ATTENDANCE-READ",
+    "points": "BRANCH-ATTENDANCE-POINT-MANAGE",
+    "gate_correct": "BRANCH-GATE-CORRECT",
+    "gate_manual": "BRANCH-GATE-MANUAL",
+    "retention": "BRANCH-RETENTION-HOLD-MANAGE",
+    "users": "ORG-IDENTITY-USER-MANAGE",
+    "credentials": "ORG-IDENTITY-CREDENTIAL-RESET",
+    "organizations": "ORG-TENANT-ORGANIZATION-MANAGE",
+    "branches": "ORG-TENANT-BRANCH-MANAGE",
 }
 SEED_USERS = {
     "target_a": "10000000-0000-0000-0000-000000000001",
@@ -232,6 +253,14 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 (PERMISSION["supervisor"], "gate.events.read.branch", "gate_events", "read", "BRANCH"),
                 (PERMISSION["device"], "attendance.devices.manage", "attendance_device", "manage", "BRANCH"),
                 (PERMISSION["student"], "student.attendance.read_self", "student_attendance", "read", "SELF"),
+                (PERMISSION["points"], "attendance.points.manage", "attendance_point", "manage", "BRANCH"),
+                (PERMISSION["gate_correct"], "attendance.gate.correct", "gate_state", "correct", "BRANCH"),
+                (PERMISSION["gate_manual"], "attendance.gate.manual", "gate_event", "manual", "BRANCH"),
+                (PERMISSION["retention"], "retention.holds.manage", "retention_hold", "manage", "BRANCH"),
+                (PERMISSION["users"], "identity.users.manage", "identity_user", "manage", "ORGANIZATION"),
+                (PERMISSION["credentials"], "identity.credentials.reset", "identity_credential", "reset", "ORGANIZATION"),
+                (PERMISSION["organizations"], "tenant.organizations.manage", "organization", "manage", "ORGANIZATION"),
+                (PERMISSION["branches"], "tenant.branches.manage", "branch", "manage", "ORGANIZATION"),
             ]
             for item in permissions:
                 connection.execute(
@@ -294,6 +323,14 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 (ROLE["institution_admin"], PERMISSION["profile"]),
                 (ROLE["branch_admin"], PERMISSION["profile"]),
                 (ROLE["branch_admin"], PERMISSION["device"]),
+                (ROLE["branch_admin"], PERMISSION["points"]),
+                (ROLE["branch_admin"], PERMISSION["gate_correct"]),
+                (ROLE["branch_admin"], PERMISSION["gate_manual"]),
+                (ROLE["branch_admin"], PERMISSION["retention"]),
+                (ROLE["institution_admin"], PERMISSION["users"]),
+                (ROLE["institution_admin"], PERMISSION["credentials"]),
+                (ROLE["institution_admin"], PERMISSION["organizations"]),
+                (ROLE["institution_admin"], PERMISSION["branches"]),
                 (ROLE["doctor"], PERMISSION["profile"]),
                 (ROLE["doctor"], PERMISSION["doctor"]),
                 (ROLE["supervisor"], PERMISSION["profile"]),
@@ -1816,7 +1853,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     @classmethod
     def _seed_unified_bootstrap_rows(cls) -> None:
         with cls.admin_engine.begin() as connection:
-            connection.execute(text("INSERT INTO tenant.branches(id,organization_id,status) VALUES (880001,1001,'active'),(880002,1001,'active')"))
+            connection.execute(text("INSERT INTO tenant.branches(id,organization_id,status) VALUES (880001,1001,'active'),(880002,1001,'active'),(880003,1002,'active')"))
             connection.execute(
                 text("INSERT INTO identity.users(user_id,account_state,credential_version) VALUES (:u,'active',1)"),
                 {"u": "60000000-0000-0000-0000-000000000001"},
@@ -1826,7 +1863,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     (membership_id,user_id,organization_id,scope_type,branch_id,membership_state)
                 VALUES
                     ('60000000-0000-0000-0000-000000000101','60000000-0000-0000-0000-000000000001',1001,'branch',880001,'active'),
-                    ('60000000-0000-0000-0000-000000000102','60000000-0000-0000-0000-000000000001',1001,'branch',880002,'active')
+                    ('60000000-0000-0000-0000-000000000102','60000000-0000-0000-0000-000000000001',1001,'branch',880002,'active'),
+                    ('60000000-0000-0000-0000-000000000103','60000000-0000-0000-0000-000000000001',1001,'organization',NULL,'active')
             """))
             connection.execute(text("""
                 INSERT INTO identity.sessions
@@ -1841,11 +1879,19 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     ('60000000-0000-0000-0000-000000000202','60000000-0000-0000-0000-000000000001',
                      decode(repeat('b2',32),'hex'),decode(repeat('c2',32),'hex'),1,
                      'tenant_membership','60000000-0000-0000-0000-000000000102',2,'ci-policy-v1',
+                     clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1),
+                    ('60000000-0000-0000-0000-000000000203','60000000-0000-0000-0000-000000000001',
+                     decode(repeat('c3',32),'hex'),decode(repeat('c3',32),'hex'),1,
+                     'tenant_membership','60000000-0000-0000-0000-000000000103',3,'ci-policy-v1',
+                     clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1),
+                    ('60000000-0000-0000-0000-000000000204','60000000-0000-0000-0000-000000000001',
+                     decode(repeat('d4',32),'hex'),decode(repeat('d4',32),'hex'),1,
+                     'none',NULL,4,'ci-policy-v1',
                      clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1)
             """))
             connection.execute(text("""
                 INSERT INTO app_data.attendance_records(organization_id,branch_id,event_label)
-                VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two')
+                VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two'),(1002,880003,'unified-other-organization')
             """))
 
     def _bootstrap(self, connection, digest: bytes):
@@ -1940,7 +1986,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     text("""
                         INSERT INTO private_auth.request_contexts (
                             capability_id, backend_pid, transaction_id,
-                            deployment_generation, session_id, user_id,
+                            deployment_generation, context_kind, session_id, user_id,
                             membership_id, scope_type, organization_id,
                             branch_id, issued_at
                         )
@@ -1949,7 +1995,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                             650000000 + generated.row_number::integer,
                             (6500000000000000000::numeric
                                 + generated.row_number)::text::xid8,
-                            :generation, :session_id, :user_id,
+                            :generation, 'tenant_membership', :session_id, :user_id,
                             :membership_id, :scope_type, :organization_id,
                             :branch_id,
                             pg_catalog.clock_timestamp()-INTERVAL '48 hours'
@@ -1972,7 +2018,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text("""
                     INSERT INTO private_auth.request_contexts (
                         capability_id, backend_pid, transaction_id,
-                        deployment_generation, session_id, user_id,
+                        deployment_generation, context_kind, session_id, user_id,
                         membership_id, scope_type, organization_id,
                         branch_id, issued_at
                     )
@@ -1981,7 +2027,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         660000000 + generated.row_number::integer,
                         (6600000000000000000::numeric
                             + generated.row_number)::text::xid8,
-                        :generation, :session_id, :user_id,
+                        :generation, 'tenant_membership', :session_id, :user_id,
                         :membership_id, :scope_type, :organization_id,
                         :branch_id, pg_catalog.clock_timestamp()
                     FROM pg_catalog.generate_series(1, :recent_count)
@@ -2653,6 +2699,175 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
                     {"session_id": session_id},
                 )
+
+
+    def _assert_session_mutation_serializes_waiting_bootstrap(self, mutation: str) -> None:
+        raw_secret = f"ptb23-{mutation}-{uuid.uuid4().hex}"
+        raw_digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(f"csrf-{raw_secret}".encode("utf-8")).digest()
+        new_digest = hashlib.sha256(f"rotated-{raw_secret}".encode("utf-8")).digest()
+        new_csrf_digest = hashlib.sha256(f"rotated-csrf-{raw_secret}".encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        actor_id = SEED_USERS["grantor"]
+        worker_ready = Event()
+        waiter_started = Event()
+        release_worker = Event()
+        worker_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5, "application_name": f"hudoorak-ptb23-{mutation}-worker"},
+            hide_parameters=True,
+        )
+        waiter_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={"connect_timeout": 5, "application_name": f"hudoorak-ptb23-{mutation}-waiter"},
+            hide_parameters=True,
+        )
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,2,'ptb23-session-race',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": raw_digest,
+                    "csrf": csrf_digest,
+                    "membership_id": self.membership_id,
+                },
+            )
+
+        def mutate_session() -> None:
+            with worker_engine.begin() as worker:
+                self.assertEqual(len(self._bootstrap(worker, raw_digest)), 1)
+                worker_ready.set()
+                if not release_worker.wait(timeout=10):
+                    raise AssertionError("The waiting Bootstrap was not observed.")
+                if mutation == "revoke":
+                    result = worker.execute(
+                        text(
+                            """
+                            SELECT * FROM identity.revoke_current_session(
+                                :digest,:csrf,'PTB23_CONCURRENT_REVOKE'
+                            )
+                            """
+                        ),
+                        {"digest": raw_digest, "csrf": csrf_digest},
+                    ).mappings().one_or_none()
+                    self.assertIsNotNone(result)
+                else:
+                    result = worker.execute(
+                        text(
+                            """
+                            SELECT * FROM identity.rotate_current_session_secret(
+                                :digest,:csrf,:new_digest,:new_csrf
+                            )
+                            """
+                        ),
+                        {
+                            "digest": raw_digest,
+                            "csrf": csrf_digest,
+                            "new_digest": new_digest,
+                            "new_csrf": new_csrf_digest,
+                        },
+                    ).mappings().one_or_none()
+                    self.assertIsNotNone(result)
+
+        def waiting_bootstrap():
+            waiter_started.set()
+            with waiter_engine.begin() as waiter:
+                return self._bootstrap(waiter, raw_digest)
+
+        executor = ThreadPoolExecutor(max_workers=2)
+        mutation_future = None
+        waiter_future = None
+        try:
+            mutation_future = executor.submit(mutate_session)
+            self.assertTrue(worker_ready.wait(timeout=5))
+            waiter_future = executor.submit(waiting_bootstrap)
+            self.assertTrue(waiter_started.wait(timeout=5))
+
+            deadline = time.monotonic() + 5
+            observed_wait = False
+            while time.monotonic() < deadline:
+                with self.admin_engine.connect() as admin:
+                    observed_wait = admin.execute(
+                        text(
+                            """
+                            SELECT EXISTS (
+                                SELECT 1 FROM pg_catalog.pg_stat_activity
+                                WHERE application_name=:application_name
+                                  AND usename='hudoorak_app'
+                                  AND state='active'
+                                  AND wait_event_type='Lock'
+                                  AND wait_event='advisory'
+                                  AND query ILIKE '%resolve_session_bootstrap%'
+                            )
+                            """
+                        ),
+                        {"application_name": f"hudoorak-ptb23-{mutation}-waiter"},
+                    ).scalar_one()
+                if observed_wait:
+                    break
+                time.sleep(0.05)
+
+            self.assertTrue(observed_wait, f"Bootstrap waiter did not block behind {mutation}.")
+            release_worker.set()
+            mutation_future.result(timeout=10)
+            self.assertEqual(waiter_future.result(timeout=10), [])
+
+            with self.admin_engine.connect() as admin:
+                row = admin.execute(
+                    text("SELECT session_secret_digest, revoked_at FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                ).one()
+                admin.rollback()
+            if mutation == "revoke":
+                self.assertIsNotNone(row.revoked_at)
+                self.assertEqual(row.session_secret_digest, raw_digest)
+            else:
+                self.assertIsNone(row.revoked_at)
+                self.assertEqual(row.session_secret_digest, new_digest)
+                with self.app_engine.begin() as later:
+                    self.assertEqual(len(self._bootstrap(later, new_digest)), 1)
+        finally:
+            release_worker.set()
+            for future in (mutation_future, waiter_future):
+                if future is not None and not future.done():
+                    try:
+                        future.result(timeout=10)
+                    except BaseException:
+                        pass
+            executor.shutdown(wait=True)
+            worker_engine.dispose()
+            waiter_engine.dispose()
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+
+    def test_session_revocation_waits_for_and_invalidates_waiting_bootstrap(self) -> None:
+        self._assert_session_mutation_serializes_waiting_bootstrap("revoke")
+
+    def test_session_rotation_waits_for_and_invalidates_old_digest_bootstrap(self) -> None:
+        self._assert_session_mutation_serializes_waiting_bootstrap("rotate")
 
     def test_application_cannot_read_identity_or_insert_private_capability(self) -> None:
         with self.app_engine.connect() as connection:
@@ -4595,6 +4810,427 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"session_id": session_id},
                 )
 
+
+
+
+    def test_organization_scope_bootstrap_and_rls_cover_all_branches_in_organization(self) -> None:
+        with self.app_engine.begin() as app:
+            rows = self._bootstrap(app, bytes.fromhex("c3" * 32))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["resolved_context_kind"], "tenant_membership")
+            self.assertEqual(rows[0]["resolved_scope_type"], "organization")
+            self.assertIsNone(rows[0]["resolved_branch_id"])
+            self.assertEqual(
+                self._visible_attendance(app),
+                ["unified-branch-one", "unified-branch-two"],
+            )
+            trusted = app.execute(
+                text("SELECT context_kind, scope_type FROM private_auth.current_request_context()")
+            ).one()
+            self.assertEqual(trusted, ("tenant_membership", "organization"))
+
+        # The same Organization-scoped Membership must not see another Organization.
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE tenant.organizations SET status='active' WHERE organization_id=1002")
+            )
+        with self.app_engine.begin() as app:
+            self.assertEqual(self._bootstrap(app, bytes.fromhex("c3" * 32))[0]["resolved_scope_type"], "organization")
+            self.assertEqual(self._visible_attendance(app), ["unified-branch-one", "unified-branch-two"])
+
+    def test_account_only_none_context_cannot_authorize_tenant_rows(self) -> None:
+        with self.app_engine.begin() as app:
+            rows = self._bootstrap(app, bytes.fromhex("d4" * 32))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["resolved_context_kind"], "account_only")
+            self.assertIsNone(rows[0]["resolved_membership_id"])
+            self.assertIsNone(rows[0]["resolved_organization_id"])
+            self.assertIsNone(rows[0]["resolved_branch_id"])
+            self.assertEqual(self._visible_attendance(app), [])
+            account = app.execute(
+                text("SELECT user_id, session_id FROM private_auth.current_account_context()")
+            ).one()
+            self.assertEqual(str(account.user_id), "60000000-0000-0000-0000-000000000001")
+            self.assertEqual(str(account.session_id), "60000000-0000-0000-0000-000000000204")
+
+
+    def test_account_only_endpoint_is_self_owned_and_rejects_tenant_context(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        account_secret = "ptb11-account-only-cookie"
+        account_digest = hashlib.sha256(account_secret.encode("utf-8")).digest()
+        branch_secret = "ptb11-tenant-cookie"
+        branch_digest = hashlib.sha256(branch_secret.encode("utf-8")).digest()
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest WHERE session_id=:id"),
+                {"digest": account_digest, "id": "60000000-0000-0000-0000-000000000204"},
+            )
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest WHERE session_id=:id"),
+                {"digest": branch_digest, "id": "60000000-0000-0000-0000-000000000201"},
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(bind=self.pooler_engine, autoflush=False, expire_on_commit=False)
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        try:
+            with TestClient(app) as client:
+                own = client.get(
+                    "/api/identity/session/account-context",
+                    cookies={SESSION_COOKIE_NAME: account_secret},
+                )
+                self.assertEqual(own.status_code, 200, own.text)
+                self.assertEqual(own.json()["user_id"], "60000000-0000-0000-0000-000000000001")
+                self.assertEqual(own.json()["session_id"], "60000000-0000-0000-0000-000000000204")
+
+                tenant = client.get(
+                    "/api/identity/session/account-context",
+                    cookies={SESSION_COOKIE_NAME: branch_secret},
+                )
+                self.assertEqual(tenant.status_code, 403)
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("UPDATE identity.sessions SET session_secret_digest=decode(repeat('d4',32),'hex') WHERE session_id=:id"),
+                    {"id": "60000000-0000-0000-0000-000000000204"},
+                )
+                admin.execute(
+                    text("UPDATE identity.sessions SET session_secret_digest=decode(repeat('a1',32),'hex') WHERE session_id=:id"),
+                    {"id": "60000000-0000-0000-0000-000000000201"},
+                )
+
+
+    def test_verified_password_login_issues_account_only_session_through_pgbouncer(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        login_user_id = new_id()
+        identifier = f"{uuid.uuid4().hex}@login.example.org"
+        password = "Synthetic integration password — preserve exact whitespace "
+        hasher = Argon2idPasswordHasher(
+            Argon2idPasswordHasherConfig(
+                memory_cost_kib=19_456,
+                time_cost=2,
+                parallelism=1,
+                salt_len=16,
+                hash_len=32,
+                max_verify_memory_cost_kib=65_536,
+                max_verify_time_cost=2,
+                max_verify_parallelism=1,
+                max_verify_salt_len=64,
+                max_verify_hash_len=64,
+                max_encoded_hash_length=512,
+                max_concurrent_operations=1,
+                concurrent_memory_budget_kib=65_536,
+                capacity_wait_seconds=3.0,
+                profile_id="ci-argon2id-login",
+                config_version=1,
+            )
+        )
+        password_hash = hasher.hash(password)
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("INSERT INTO identity.users(user_id,account_state) VALUES (:u,'active')"),
+                {"u": login_user_id},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.user_login_identifiers
+                        (identifier_id,user_id,identifier_type,identifier_normalized,verified_at)
+                    VALUES (:id,:u,'email',:identifier,clock_timestamp())
+                    """
+                ),
+                {"id": new_id(), "u": login_user_id, "identifier": identifier},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.user_credentials
+                        (user_id,password_hash,credential_version)
+                    VALUES (:u,:password_hash,1)
+                    """
+                ),
+                {"u": login_user_id, "password_hash": password_hash.value},
+            )
+
+        pooler_sessions = sessionmaker(
+            bind=self.pooler_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(pooler_sessions)
+        app.state.identity_login_session_factory = pooler_sessions
+        app.state.identity_login_store = SqlAlchemyPostgresLoginStore(
+            pooler_sessions,
+            session_policy_version="ci-session-policy-v1",
+            idle_seconds=1800,
+            absolute_seconds=28800,
+        )
+        app.state.identity_password_hasher = hasher
+        app.include_router(identity_session_router)
+
+        issued_session_id = None
+        try:
+            with TestClient(app, base_url="https://testserver") as client:
+                rejected = client.post(
+                    "/api/identity/session/login",
+                    json={"identifier": identifier, "password": "incorrect password"},
+                )
+                self.assertEqual(rejected.status_code, 401, rejected.text)
+                with self.admin_engine.connect() as admin:
+                    self.assertEqual(
+                        admin.execute(
+                            text("SELECT count(*) FROM identity.sessions WHERE user_id=:u"),
+                            {"u": login_user_id},
+                        ).scalar_one(),
+                        0,
+                    )
+                    admin.rollback()
+
+                login = client.post(
+                    "/api/identity/session/login",
+                    json={"identifier": identifier.upper(), "password": password},
+                )
+                self.assertEqual(login.status_code, 200, login.text)
+                self.assertTrue(login.json()["authenticated"])
+                issued_session_id = login.json()["session_id"]
+                raw_secret = client.cookies.get(SESSION_COOKIE_NAME)
+                csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
+                self.assertTrue(raw_secret)
+                self.assertTrue(csrf_token)
+
+                with self.admin_engine.connect() as admin:
+                    stored_digest = admin.execute(
+                        text("SELECT session_secret_digest FROM identity.sessions WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    ).scalar_one()
+                    self.assertEqual(
+                        stored_digest,
+                        hashlib.sha256(raw_secret.encode("utf-8")).digest(),
+                    )
+                    self.assertNotEqual(stored_digest, raw_secret.encode("utf-8"))
+                    admin.rollback()
+
+                context = client.get("/api/identity/session/context")
+                self.assertEqual(context.status_code, 200, context.text)
+                self.assertEqual(context.json()["context_kind"], "account_only")
+                self.assertEqual(context.json()["user_id"], login_user_id)
+                self.assertIsNone(context.json()["membership_id"])
+
+                logout = client.post(
+                    "/api/identity/session/revoke",
+                    headers={"X-CSRF-Token": csrf_token},
+                )
+                self.assertEqual(logout.status_code, 200, logout.text)
+                stale = client.get("/api/identity/session/context")
+                self.assertEqual(stale.status_code, 401, stale.text)
+        finally:
+            with self.admin_engine.begin() as admin:
+                if issued_session_id:
+                    admin.execute(
+                        text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    )
+                    admin.execute(
+                        text("DELETE FROM identity.session_audit_events WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    )
+                    admin.execute(
+                        text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    )
+                admin.execute(
+                    text("DELETE FROM identity.user_login_identifiers WHERE identifier_normalized=:identifier"),
+                    {"identifier": identifier},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.user_credentials WHERE user_id=:u"),
+                    {"u": login_user_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.users WHERE user_id=:u"),
+                    {"u": login_user_id},
+                )
+
+
+    def test_attendance_admin_authorization_uses_capability_and_published_role_permissions(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        raw_secret = f"ptb20-admin-cookie-{uuid.uuid4().hex}"
+        csrf = f"ptb20-admin-csrf-{uuid.uuid4().hex}"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(csrf.encode("utf-8")).digest()
+        session_id = new_id()
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,1,'ptb20-admin-test',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": digest,
+                    "csrf": csrf_digest,
+                    "membership_id": self.membership_id,
+                },
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(bind=self.pooler_engine, autoflush=False, expire_on_commit=False)
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        from fastapi import Depends
+        from backend.modules.attendance.api import (
+            AttendanceAdminPrincipal,
+            _require_admin_permission,
+        )
+
+        @app.get("/test/attendance-admin")
+        def read_admin_principal(
+            actor: AttendanceAdminPrincipal = Depends(
+                _require_admin_permission("attendance.devices.manage")
+            ),
+        ):
+            return {
+                "user_id": actor.user_id,
+                "organization_id": actor.organization_id,
+                "branch_id": actor.branch_id,
+                "has_device_permission": "attendance.devices.manage" in actor.permissions,
+            }
+
+        try:
+            with TestClient(app, base_url="https://testserver") as client:
+                denied = client.get(
+                    "/test/attendance-admin",
+                    cookies={SESSION_COOKIE_NAME: raw_secret},
+                )
+                self.assertEqual(denied.status_code, 403, denied.text)
+
+                with self.app_engine.begin() as connection:
+                    self._request_and_activate(connection, ROLE["branch_admin"])
+
+                allowed = client.get(
+                    "/test/attendance-admin",
+                    cookies={SESSION_COOKIE_NAME: raw_secret},
+                )
+                self.assertEqual(allowed.status_code, 200, allowed.text)
+                self.assertEqual(allowed.json()["user_id"], self.user_id)
+                self.assertEqual(allowed.json()["organization_id"], 1001)
+                self.assertEqual(allowed.json()["branch_id"], self.branch_id)
+                self.assertTrue(allowed.json()["has_device_permission"])
+
+                account_only = client.get(
+                    "/test/attendance-admin",
+                    cookies={SESSION_COOKIE_NAME: "account-only-must-not-authorize"},
+                )
+                self.assertEqual(account_only.status_code, 401)
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+
+    def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
+
+        raw_secret = "ptb20-fastapi-organization-cookie"
+        csrf_token = "ptb20-csrf-proof"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(csrf_token.encode("utf-8")).digest()
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("UPDATE identity.sessions SET session_secret_digest=:digest, csrf_token_digest=:csrf WHERE session_id=:id"),
+                {"digest": digest, "csrf": csrf_digest, "id": "60000000-0000-0000-0000-000000000203"},
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(
+                bind=self.pooler_engine,
+                autoflush=False,
+                expire_on_commit=False,
+            )
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        with TestClient(app) as client:
+            response = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            payload = response.json()
+            self.assertEqual(payload["context_kind"], "tenant_membership")
+            self.assertEqual(payload["scope_type"], "organization")
+            self.assertEqual(payload["organization_id"], 1001)
+            self.assertIsNone(payload["branch_id"])
+            self.assertEqual(payload["membership_id"], "60000000-0000-0000-0000-000000000103")
+
+            rotation = client.post(
+                "/api/identity/session/rotate",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+                headers={"X-CSRF-Token": csrf_token},
+            )
+            self.assertEqual(rotation.status_code, 200, rotation.text)
+            self.assertEqual(rotation.json()["secret_version"], 2)
+            new_secret = rotation.cookies.get(SESSION_COOKIE_NAME)
+            new_csrf = rotation.cookies.get(CSRF_COOKIE_NAME)
+            self.assertTrue(new_secret)
+            self.assertTrue(new_csrf)
+
+            refreshed = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+            )
+            self.assertEqual(refreshed.status_code, 200, refreshed.text)
+            stale = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+            )
+            self.assertEqual(stale.status_code, 401)
+
+            logout = client.post(
+                "/api/identity/session/revoke",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+                headers={"X-CSRF-Token": new_csrf},
+            )
+            self.assertEqual(logout.status_code, 200, logout.text)
+            after_logout = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+            )
+            self.assertEqual(after_logout.status_code, 401)
 
 if __name__ == "__main__":
     unittest.main()

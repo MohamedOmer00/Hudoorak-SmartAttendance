@@ -1085,6 +1085,13 @@ $function$;
 
 GRANT USAGE ON SCHEMA identity, security_trial, private_identity TO hudoorak_security_fn_owner;
 GRANT SELECT (user_id) ON identity.users TO hudoorak_security_fn_owner;
+GRANT UPDATE (session_secret_digest, csrf_token_digest, secret_version,
+              last_secret_rotated_at, revoked_at, revocation_reason, updated_at)
+    ON identity.sessions TO hudoorak_security_fn_owner;
+GRANT SELECT (session_id, user_id, session_secret_digest, csrf_token_digest,
+              secret_version, revoked_at, revocation_reason, idle_expires_at, absolute_expires_at)
+    ON identity.sessions TO hudoorak_security_fn_owner;
+
 GRANT SELECT (membership_id, user_id, organization_id, scope_type,
               membership_state, ended_at)
     ON identity.memberships TO hudoorak_security_fn_owner;
@@ -1139,12 +1146,12 @@ INSERT INTO private_auth.deployment_gate(singleton, generation_id, admission_sta
 VALUES (TRUE, '70000000-0000-0000-0000-000000000001', 'active');
 
 GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_owner;
-GRANT USAGE ON SCHEMA identity, private_auth TO hudoorak_context_fn_owner;
+GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT CREATE ON SCHEMA private_auth TO hudoorak_context_cleanup_fn_owner;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_executor;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_restore_operator;
-GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity, tenant, private_auth, security_trial TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, app_data, security_trial TO hudoorak_app;
 
 CREATE TABLE private_auth.request_contexts (
@@ -1154,14 +1161,29 @@ CREATE TABLE private_auth.request_contexts (
     deployment_generation UUID NOT NULL,
     session_id UUID NOT NULL REFERENCES identity.sessions(session_id) ON DELETE RESTRICT,
     user_id UUID NOT NULL,
-    membership_id UUID NOT NULL,
-    scope_type TEXT NOT NULL CHECK (scope_type = 'branch'),
-    organization_id INTEGER NOT NULL,
-    branch_id INTEGER NOT NULL,
+    context_kind TEXT NOT NULL CHECK (context_kind IN ('tenant_membership', 'account_only')),
+    membership_id UUID NULL,
+    scope_type TEXT NULL CHECK (scope_type IN ('organization', 'branch')),
+    organization_id INTEGER NULL,
+    branch_id INTEGER NULL,
     issued_at TIMESTAMPTZ NOT NULL DEFAULT pg_catalog.clock_timestamp(),
     UNIQUE (backend_pid, transaction_id),
     FOREIGN KEY (user_id, membership_id)
-        REFERENCES identity.memberships(user_id, membership_id) ON DELETE RESTRICT
+        REFERENCES identity.memberships(user_id, membership_id) ON DELETE RESTRICT,
+    CONSTRAINT ck_request_context_shape CHECK (
+        (context_kind = 'tenant_membership'
+         AND membership_id IS NOT NULL
+         AND scope_type IS NOT NULL
+         AND organization_id IS NOT NULL
+         AND ((scope_type = 'branch' AND branch_id IS NOT NULL)
+              OR (scope_type = 'organization' AND branch_id IS NULL)))
+        OR
+        (context_kind = 'account_only'
+         AND membership_id IS NULL
+         AND scope_type IS NULL
+         AND organization_id IS NULL
+         AND branch_id IS NULL)
+    )
 );
 ALTER TABLE private_auth.request_contexts OWNER TO hudoorak_context_owner;
 
@@ -1181,6 +1203,8 @@ ALTER TABLE identity.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.users FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_users ON identity.users
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_users ON identity.users
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 CREATE POLICY security_fn_reads_users ON identity.users
     FOR SELECT TO hudoorak_security_fn_owner USING (true);
 
@@ -1197,16 +1221,24 @@ ALTER TABLE identity.sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.sessions FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_sessions ON identity.sessions
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY security_fn_manages_sessions ON identity.sessions
+    FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
+CREATE POLICY context_fn_reads_sessions ON identity.sessions
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE tenant.organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant.organizations FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_organizations ON tenant.organizations
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_organizations ON tenant.organizations
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE tenant.branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant.branches FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_branches ON tenant.branches
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY context_fn_reads_branches ON tenant.branches
+    FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
 ALTER TABLE private_auth.deployment_gate ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private_auth.deployment_gate FORCE ROW LEVEL SECURITY;
@@ -1250,14 +1282,22 @@ GRANT SELECT (session_id, user_id, selected_context_kind, selected_membership_id
 GRANT SELECT (organization_id, status) ON tenant.organizations TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (organization_id, id, status) ON tenant.branches TO hudoorak_bootstrap_fn_owner;
 GRANT INSERT (capability_id, backend_pid, transaction_id, deployment_generation,
-              session_id, user_id, membership_id, scope_type, organization_id, branch_id)
+              context_kind, session_id, user_id, membership_id, scope_type,
+              organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (singleton, generation_id, admission_state)
     ON private_auth.deployment_gate TO hudoorak_bootstrap_fn_owner, hudoorak_context_fn_owner;
 GRANT SELECT, INSERT, UPDATE ON private_auth.deployment_gate TO hudoorak_restore_operator;
-GRANT SELECT (capability_id, backend_pid, transaction_id, deployment_generation, scope_type,
-              organization_id, branch_id)
+GRANT SELECT (capability_id, backend_pid, transaction_id, deployment_generation, context_kind,
+              session_id, user_id, membership_id, scope_type, organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_context_fn_owner;
+GRANT SELECT (session_id, user_id, selected_context_kind, selected_membership_id,
+              credential_version, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason)
+    ON identity.sessions TO hudoorak_context_fn_owner;
+GRANT SELECT (user_id, account_state, credential_version) ON identity.users TO hudoorak_context_fn_owner;
+GRANT SELECT (membership_id, user_id, membership_state, ended_at) ON identity.memberships TO hudoorak_context_fn_owner;
+GRANT SELECT (organization_id, status) ON tenant.organizations TO hudoorak_context_fn_owner;
+GRANT SELECT (organization_id, id, status) ON tenant.branches TO hudoorak_context_fn_owner;
 GRANT SELECT (capability_id, issued_at) ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
 GRANT DELETE ON private_auth.request_contexts TO hudoorak_context_cleanup_fn_owner;
 GRANT DELETE ON private_auth.request_contexts TO hudoorak_restore_operator;
@@ -1271,7 +1311,8 @@ RETURNS TABLE (
     resolved_scope_type TEXT,
     resolved_organization_id INTEGER,
     resolved_branch_id INTEGER,
-    resolved_context_version BIGINT
+    resolved_context_version BIGINT,
+    resolved_context_kind TEXT
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -1281,6 +1322,7 @@ DECLARE
     v_session_id UUID;
     v_user_id UUID;
     v_membership_id UUID;
+    v_selected_context_kind TEXT;
     v_scope_type TEXT;
     v_organization_id INTEGER;
     v_branch_id INTEGER;
@@ -1290,6 +1332,7 @@ DECLARE
     v_organization_status TEXT;
     v_branch_status TEXT;
     v_capability_id UUID;
+    v_context_kind TEXT;
 BEGIN
     IF session_user <> 'hudoorak_app'
        OR p_session_secret_digest IS NULL
@@ -1297,95 +1340,126 @@ BEGIN
         RETURN;
     END IF;
 
-    SELECT g.generation_id
-      INTO v_deployment_generation
+    SELECT g.generation_id INTO v_deployment_generation
       FROM private_auth.deployment_gate AS g
-     WHERE g.singleton IS TRUE
-       AND g.admission_state = 'active';
+     WHERE g.singleton IS TRUE AND g.admission_state = 'active';
     IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT s.session_id, s.user_id, s.selected_membership_id
-      INTO v_session_id, v_user_id, v_membership_id
+    SELECT s.session_id, s.user_id, s.selected_membership_id, s.selected_context_kind
+      INTO v_session_id, v_user_id, v_membership_id, v_selected_context_kind
       FROM identity.sessions AS s
      WHERE s.session_secret_digest = p_session_secret_digest
-       AND s.selected_context_kind = 'tenant_membership'
-       AND s.revoked_at IS NULL
-       AND s.revocation_reason IS NULL
+       AND s.selected_context_kind IN ('none', 'tenant_membership')
+       AND s.revoked_at IS NULL AND s.revocation_reason IS NULL
        AND s.idle_expires_at > pg_catalog.clock_timestamp()
        AND s.absolute_expires_at > pg_catalog.clock_timestamp();
-
     IF NOT FOUND THEN RETURN; END IF;
 
+    -- Global lock order: User -> Organization -> Branch -> Membership -> Session.
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
     );
-    PERFORM pg_catalog.pg_advisory_xact_lock(
-        pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
-    );
+
+    IF v_selected_context_kind = 'tenant_membership' THEN
+        SELECT m.scope_type, m.organization_id, m.branch_id
+          INTO v_scope_type, v_organization_id, v_branch_id
+          FROM identity.memberships AS m
+         WHERE m.membership_id = v_membership_id AND m.user_id = v_user_id;
+        IF NOT FOUND THEN RETURN; END IF;
+
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:tenant:organization:' || v_organization_id::TEXT, 20261215)
+        );
+        IF v_scope_type = 'branch' THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(
+                pg_catalog.hashtextextended('hudoorak:tenant:branch:' || v_organization_id::TEXT || ':' || v_branch_id::TEXT, 20261215)
+            );
+        ELSIF v_scope_type <> 'organization' OR v_branch_id IS NOT NULL THEN
+            RETURN;
+        END IF;
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
+        );
+    ELSIF v_membership_id IS NOT NULL THEN
+        RETURN;
+    END IF;
+
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
     );
 
-    SELECT u.credential_version
-      INTO v_user_credential_version
+    SELECT u.credential_version INTO v_user_credential_version
       FROM identity.users AS u
-     WHERE u.user_id = v_user_id
-       AND u.account_state = 'active';
+     WHERE u.user_id = v_user_id AND u.account_state = 'active'
+;
     IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT m.scope_type, m.organization_id, m.branch_id
-      INTO v_scope_type, v_organization_id, v_branch_id
-      FROM identity.memberships AS m
-     WHERE m.membership_id = v_membership_id
-       AND m.user_id = v_user_id
-       AND m.membership_state = 'active'
-       AND m.ended_at IS NULL;
-    IF NOT FOUND OR v_scope_type <> 'branch' OR v_branch_id IS NULL THEN RETURN; END IF;
-
-    SELECT s.context_version
-      INTO v_context_version
+    SELECT s.context_version INTO v_context_version
       FROM identity.sessions AS s
-     WHERE s.session_id = v_session_id
-       AND s.user_id = v_user_id
-       AND s.selected_membership_id = v_membership_id
+     WHERE s.session_id = v_session_id AND s.user_id = v_user_id
        AND s.session_secret_digest = p_session_secret_digest
-       AND s.selected_context_kind = 'tenant_membership'
-       AND s.revoked_at IS NULL
-       AND s.revocation_reason IS NULL
+       AND s.selected_context_kind = v_selected_context_kind
+       AND s.selected_membership_id IS NOT DISTINCT FROM v_membership_id
+       AND s.revoked_at IS NULL AND s.revocation_reason IS NULL
        AND s.credential_version = v_user_credential_version
        AND s.secret_version > 0
        AND s.idle_expires_at > pg_catalog.clock_timestamp()
-       AND s.absolute_expires_at > pg_catalog.clock_timestamp();
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+;
     IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT o.status INTO v_organization_status
-      FROM tenant.organizations AS o WHERE o.organization_id = v_organization_id;
-    IF NOT FOUND OR v_organization_status <> 'active' THEN RETURN; END IF;
+    IF v_selected_context_kind = 'tenant_membership' THEN
+        SELECT m.scope_type, m.organization_id, m.branch_id
+          INTO v_scope_type, v_organization_id, v_branch_id
+          FROM identity.memberships AS m
+         WHERE m.membership_id = v_membership_id AND m.user_id = v_user_id
+           AND m.membership_state = 'active' AND m.ended_at IS NULL
+    ;
+        IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT b.status INTO v_branch_status
-      FROM tenant.branches AS b
-     WHERE b.organization_id = v_organization_id AND b.id = v_branch_id;
-    IF NOT FOUND OR v_branch_status <> 'active' THEN RETURN; END IF;
+        SELECT o.status INTO v_organization_status
+          FROM tenant.organizations AS o
+         WHERE o.organization_id = v_organization_id;
+        IF NOT FOUND OR v_organization_status <> 'active' THEN RETURN; END IF;
+
+        IF v_scope_type = 'branch' THEN
+            SELECT b.status INTO v_branch_status
+              FROM tenant.branches AS b
+             WHERE b.organization_id = v_organization_id AND b.id = v_branch_id
+        ;
+            IF NOT FOUND OR v_branch_status <> 'active' THEN RETURN; END IF;
+        ELSIF v_scope_type <> 'organization' OR v_branch_id IS NOT NULL THEN
+            RETURN;
+        END IF;
+        v_context_kind := 'tenant_membership';
+    ELSE
+        v_membership_id := NULL;
+        v_scope_type := NULL;
+        v_organization_id := NULL;
+        v_branch_id := NULL;
+        v_context_kind := 'account_only';
+    END IF;
 
     v_capability_id := pg_catalog.gen_random_uuid();
     BEGIN
         INSERT INTO private_auth.request_contexts (
             capability_id, backend_pid, transaction_id, deployment_generation,
-            session_id, user_id, membership_id, scope_type, organization_id, branch_id
+            context_kind, session_id, user_id, membership_id, scope_type,
+            organization_id, branch_id
         )
         VALUES (
             v_capability_id, pg_catalog.pg_backend_pid(), pg_catalog.pg_current_xact_id(),
-            v_deployment_generation, v_session_id, v_user_id, v_membership_id,
-            v_scope_type, v_organization_id, v_branch_id
+            v_deployment_generation, v_context_kind, v_session_id, v_user_id,
+            v_membership_id, v_scope_type, v_organization_id, v_branch_id
         );
     EXCEPTION WHEN unique_violation THEN
         RAISE EXCEPTION USING ERRCODE = '25001',
-            MESSAGE = 'one tenant context is already bound to this transaction';
+            MESSAGE = 'one identity context is already bound to this transaction';
     END;
 
     PERFORM pg_catalog.set_config('app.request_context_id', v_capability_id::TEXT, true);
     RETURN QUERY SELECT v_session_id, v_user_id, v_membership_id, v_scope_type,
-                        v_organization_id, v_branch_id, v_context_version;
+                        v_organization_id, v_branch_id, v_context_version, v_context_kind;
 END;
 $function$;
 
@@ -1394,28 +1468,285 @@ REVOKE ALL ON FUNCTION identity.resolve_session_bootstrap(BYTEA) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.resolve_session_bootstrap(BYTEA) TO hudoorak_app;
 
 CREATE FUNCTION private_auth.current_request_context()
-RETURNS TABLE (scope_type TEXT, organization_id INTEGER, branch_id INTEGER)
+RETURNS TABLE (context_kind TEXT, scope_type TEXT, organization_id INTEGER, branch_id INTEGER)
 LANGUAGE SQL
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT c.scope_type, c.organization_id, c.branch_id
+    SELECT c.context_kind, c.scope_type, c.organization_id, c.branch_id
       FROM private_auth.request_contexts AS c
       JOIN private_auth.deployment_gate AS g
-        ON g.singleton IS TRUE
-       AND g.admission_state = 'active'
+        ON g.singleton IS TRUE AND g.admission_state = 'active'
        AND g.generation_id = c.deployment_generation
+      JOIN identity.sessions AS s
+        ON s.session_id = c.session_id AND s.user_id = c.user_id
+       AND s.revoked_at IS NULL AND s.revocation_reason IS NULL
+       AND s.idle_expires_at > pg_catalog.clock_timestamp()
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+      JOIN identity.users AS u
+        ON u.user_id = c.user_id AND u.account_state = 'active'
+       AND u.credential_version = s.credential_version
+      LEFT JOIN identity.memberships AS m
+        ON m.user_id = c.user_id AND m.membership_id = c.membership_id
+       AND m.membership_state = 'active' AND m.ended_at IS NULL
+       AND m.organization_id = c.organization_id
+       AND m.scope_type = c.scope_type
+       AND m.branch_id IS NOT DISTINCT FROM c.branch_id
+      LEFT JOIN tenant.organizations AS o
+        ON o.organization_id = c.organization_id AND o.status = 'active'
+      LEFT JOIN tenant.branches AS b
+        ON b.organization_id = c.organization_id AND b.id = c.branch_id
+       AND b.status = 'active'
      WHERE c.capability_id::TEXT =
                NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
        AND c.backend_pid = pg_catalog.pg_backend_pid()
        AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+       AND (
+           (c.context_kind = 'account_only' AND c.membership_id IS NULL
+            AND c.scope_type IS NULL AND c.organization_id IS NULL AND c.branch_id IS NULL)
+           OR
+           (c.context_kind = 'tenant_membership' AND m.membership_id IS NOT NULL
+            AND o.organization_id IS NOT NULL
+            AND ((c.scope_type = 'branch' AND b.id IS NOT NULL)
+                 OR (c.scope_type = 'organization' AND c.branch_id IS NULL)))
+       )
      LIMIT 1
 $function$;
 
 ALTER FUNCTION private_auth.current_request_context() OWNER TO hudoorak_context_fn_owner;
 REVOKE ALL ON FUNCTION private_auth.current_request_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_request_context() TO hudoorak_app;
+
+CREATE FUNCTION private_auth.current_account_context()
+RETURNS TABLE (user_id UUID, session_id UUID)
+LANGUAGE SQL
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT c.user_id, c.session_id
+      FROM private_auth.request_contexts AS c
+      JOIN private_auth.current_request_context() AS trusted
+        ON trusted.context_kind = 'account_only'
+     WHERE c.context_kind = 'account_only'
+       AND c.capability_id::TEXT =
+           NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
+       AND c.backend_pid = pg_catalog.pg_backend_pid()
+       AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+     LIMIT 1
+$function$;
+
+ALTER FUNCTION private_auth.current_account_context() OWNER TO hudoorak_context_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.current_account_context() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private_auth.current_account_context() TO hudoorak_app;
+
+CREATE FUNCTION private_auth.current_session_identity()
+RETURNS TABLE (
+    session_id UUID, user_id UUID, context_kind TEXT,
+    organization_id INTEGER, branch_id INTEGER, membership_id UUID, scope_type TEXT
+)
+LANGUAGE SQL
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT c.session_id, c.user_id, c.context_kind,
+           c.organization_id, c.branch_id, c.membership_id, c.scope_type
+      FROM private_auth.request_contexts AS c
+      JOIN private_auth.current_request_context() AS trusted ON true
+     WHERE c.capability_id::TEXT =
+           NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
+       AND c.backend_pid = pg_catalog.pg_backend_pid()
+       AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+     LIMIT 1
+$function$;
+
+ALTER FUNCTION private_auth.current_session_identity() OWNER TO hudoorak_context_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.current_session_identity() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private_auth.current_session_identity()
+    TO hudoorak_app, hudoorak_security_fn_owner;
+
+
+CREATE FUNCTION identity.rotate_current_session_secret(
+    p_current_secret_digest BYTEA,
+    p_current_csrf_digest BYTEA,
+    p_new_secret_digest BYTEA,
+    p_new_csrf_digest BYTEA
+)
+RETURNS TABLE (rotated_session_id UUID, rotated_secret_version BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_session_id UUID;
+    v_user_id UUID;
+    v_context_kind TEXT;
+    v_organization_id INTEGER;
+    v_branch_id INTEGER;
+    v_membership_id UUID;
+    v_scope_type TEXT;
+    v_updated_version BIGINT;
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_current_secret_digest IS NULL OR pg_catalog.octet_length(p_current_secret_digest) <> 32
+       OR p_current_csrf_digest IS NULL OR pg_catalog.octet_length(p_current_csrf_digest) <> 32
+       OR p_new_secret_digest IS NULL OR pg_catalog.octet_length(p_new_secret_digest) <> 32
+       OR p_new_csrf_digest IS NULL OR pg_catalog.octet_length(p_new_csrf_digest) <> 32
+       OR p_current_secret_digest = p_new_secret_digest THEN
+        RETURN;
+    END IF;
+
+    SELECT identity.session_id, identity.user_id, identity.context_kind,
+           identity.organization_id, identity.branch_id,
+           identity.membership_id, identity.scope_type
+      INTO v_session_id, v_user_id, v_context_kind,
+           v_organization_id, v_branch_id, v_membership_id, v_scope_type
+      FROM private_auth.current_session_identity() AS identity;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
+    );
+    IF v_context_kind = 'tenant_membership' THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended(
+                'hudoorak:tenant:organization:' || v_organization_id::TEXT,
+                20261215
+            )
+        );
+        IF v_scope_type = 'branch' THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(
+                pg_catalog.hashtextextended(
+                    'hudoorak:tenant:branch:' || v_organization_id::TEXT || ':' || v_branch_id::TEXT,
+                    20261215
+                )
+            );
+        END IF;
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended(
+                'hudoorak:identity:membership:' || v_membership_id::TEXT,
+                20261215
+            )
+        );
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
+    );
+
+    UPDATE identity.sessions AS s
+       SET session_secret_digest = p_new_secret_digest,
+           csrf_token_digest = p_new_csrf_digest,
+           secret_version = s.secret_version + 1,
+           last_secret_rotated_at = pg_catalog.clock_timestamp(),
+           updated_at = pg_catalog.clock_timestamp()
+     WHERE s.session_id = v_session_id
+       AND s.user_id = v_user_id
+       AND s.session_secret_digest = p_current_secret_digest
+       AND s.csrf_token_digest = p_current_csrf_digest
+       AND s.revoked_at IS NULL
+       AND s.revocation_reason IS NULL
+       AND s.idle_expires_at > pg_catalog.clock_timestamp()
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+    RETURNING s.secret_version INTO v_updated_version;
+
+    IF NOT FOUND THEN RETURN; END IF;
+    RETURN QUERY SELECT v_session_id, v_updated_version;
+END;
+$function$;
+
+ALTER FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
+    OWNER TO hudoorak_security_fn_owner;
+
+CREATE FUNCTION identity.revoke_current_session(
+    p_current_secret_digest BYTEA,
+    p_current_csrf_digest BYTEA,
+    p_reason_code TEXT
+)
+RETURNS TABLE (revoked_session_id UUID, revoked_at TIMESTAMPTZ)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_session_id UUID;
+    v_user_id UUID;
+    v_context_kind TEXT;
+    v_organization_id INTEGER;
+    v_branch_id INTEGER;
+    v_membership_id UUID;
+    v_scope_type TEXT;
+    v_revoked_at TIMESTAMPTZ;
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_current_secret_digest IS NULL OR pg_catalog.octet_length(p_current_secret_digest) <> 32
+       OR p_current_csrf_digest IS NULL OR pg_catalog.octet_length(p_current_csrf_digest) <> 32
+       OR p_reason_code IS NULL OR pg_catalog.length(pg_catalog.btrim(p_reason_code)) = 0
+       OR pg_catalog.length(p_reason_code) > 64 THEN
+        RETURN;
+    END IF;
+
+    SELECT identity.session_id, identity.user_id, identity.context_kind,
+           identity.organization_id, identity.branch_id,
+           identity.membership_id, identity.scope_type
+      INTO v_session_id, v_user_id, v_context_kind,
+           v_organization_id, v_branch_id, v_membership_id, v_scope_type
+      FROM private_auth.current_session_identity() AS identity;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
+    );
+    IF v_context_kind = 'tenant_membership' THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:tenant:organization:' || v_organization_id::TEXT, 20261215)
+        );
+        IF v_scope_type = 'branch' THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(
+                pg_catalog.hashtextextended('hudoorak:tenant:branch:' || v_organization_id::TEXT || ':' || v_branch_id::TEXT, 20261215)
+            );
+        END IF;
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
+        );
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
+    );
+
+    UPDATE identity.sessions AS s
+       SET revoked_at = pg_catalog.clock_timestamp(),
+           revocation_reason = p_reason_code,
+           updated_at = pg_catalog.clock_timestamp()
+     WHERE s.session_id = v_session_id
+       AND s.user_id = v_user_id
+       AND s.session_secret_digest = p_current_secret_digest
+       AND s.csrf_token_digest = p_current_csrf_digest
+       AND s.revoked_at IS NULL
+       AND s.revocation_reason IS NULL
+       AND s.idle_expires_at > pg_catalog.clock_timestamp()
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+    RETURNING s.revoked_at INTO v_revoked_at;
+
+    IF NOT FOUND THEN RETURN; END IF;
+    RETURN QUERY SELECT v_session_id, v_revoked_at;
+END;
+$function$;
+
+ALTER FUNCTION identity.revoke_current_session(BYTEA, BYTEA, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.revoke_current_session(BYTEA, BYTEA, TEXT)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.revoke_current_session(BYTEA, BYTEA, TEXT)
+    TO hudoorak_app;
+
+
+REVOKE ALL ON FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
+    TO hudoorak_app;
+
 
 
 -- Test-only cleanup proof. The 24-hour threshold and 10-row hard ceiling
@@ -1478,7 +1809,7 @@ CREATE FUNCTION private_auth.role_assignment_target_in_current_branch(
 )
 RETURNS BOOLEAN
 LANGUAGE SQL
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
@@ -1492,12 +1823,23 @@ AS $function$
                    NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
            AND c.backend_pid = pg_catalog.pg_backend_pid()
            AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
-           AND c.scope_type = 'branch'
-           AND m.scope_type = 'branch'
+           AND c.context_kind = 'tenant_membership'
            AND m.organization_id = c.organization_id
-           AND m.branch_id = c.branch_id
            AND m.membership_state = 'active'
            AND m.ended_at IS NULL
+           AND (
+               (c.scope_type = 'branch' AND m.scope_type = 'branch' AND m.branch_id = c.branch_id)
+               OR (c.scope_type = 'organization')
+           )
+           AND EXISTS (
+               SELECT 1 FROM private_auth.current_request_context() AS trusted
+               WHERE trusted.context_kind = 'tenant_membership'
+                 AND trusted.organization_id = c.organization_id
+                 AND (
+                     (trusted.scope_type = 'branch' AND trusted.branch_id = c.branch_id)
+                     OR trusted.scope_type = 'organization'
+                 )
+           )
     )
 $function$;
 
@@ -1530,9 +1872,12 @@ CREATE POLICY exact_selected_branch_attendance ON app_data.attendance_records
     USING (
         EXISTS (
             SELECT 1 FROM private_auth.current_request_context() AS trusted
-            WHERE trusted.scope_type = 'branch'
+            WHERE trusted.context_kind = 'tenant_membership'
               AND trusted.organization_id = attendance_records.organization_id
-              AND trusted.branch_id = attendance_records.branch_id
+              AND (
+                  (trusted.scope_type = 'branch' AND trusted.branch_id = attendance_records.branch_id)
+                  OR trusted.scope_type = 'organization'
+              )
         )
     );
 
@@ -1547,3 +1892,233 @@ GRANT USAGE ON SCHEMA identity, tenant, private_auth TO hudoorak_bootstrap_fn_ow
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, security_trial TO hudoorak_security_fn_owner;
 GRANT SELECT ON app_data.attendance_records TO hudoorak_app;
+
+
+-- Password login and verified Session issuance. This is disposable CI schema only.
+-- Raw passwords and raw session/CSRF tokens never enter PostgreSQL.
+CREATE TABLE identity.user_login_identifiers (
+    identifier_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    identifier_type TEXT NOT NULL CHECK (identifier_type IN ('email','phone')),
+    identifier_normalized TEXT NOT NULL UNIQUE,
+    verified_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_identity_login_identifier_canonical CHECK (
+        identifier_normalized = pg_catalog.lower(pg_catalog.btrim(identifier_normalized))
+        AND pg_catalog.length(identifier_normalized) BETWEEN 3 AND 254
+    )
+);
+ALTER TABLE identity.user_login_identifiers OWNER TO hudoorak_identity_owner;
+
+CREATE TABLE identity.user_credentials (
+    user_id UUID PRIMARY KEY REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    password_hash TEXT NOT NULL CHECK (
+        pg_catalog.length(password_hash) BETWEEN 64 AND 1024
+        AND password_hash LIKE '$argon2id$%'
+    ),
+    credential_version BIGINT NOT NULL CHECK (credential_version > 0),
+    password_changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE identity.user_credentials OWNER TO hudoorak_identity_owner;
+
+CREATE TABLE identity.session_audit_events (
+    event_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    session_id UUID NULL REFERENCES identity.sessions(session_id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL CHECK (
+        event_type IN ('login_succeeded','login_failed','session_revoked','session_rotated')
+    ),
+    identifier_digest BYTEA NULL CHECK (
+        identifier_digest IS NULL OR pg_catalog.octet_length(identifier_digest) = 32
+    ),
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE identity.session_audit_events OWNER TO hudoorak_identity_owner;
+
+CREATE FUNCTION identity.lookup_login_credential(p_identifier TEXT)
+RETURNS TABLE (
+    resolved_user_id UUID,
+    resolved_account_state TEXT,
+    resolved_credential_version BIGINT,
+    resolved_password_hash TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_identifier IS NULL
+       OR pg_catalog.length(p_identifier) NOT BETWEEN 3 AND 254
+       OR p_identifier <> pg_catalog.lower(pg_catalog.btrim(p_identifier)) THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT u.user_id, u.account_state, u.credential_version, c.password_hash
+      FROM identity.user_login_identifiers AS i
+      JOIN identity.users AS u ON u.user_id = i.user_id
+      JOIN identity.user_credentials AS c ON c.user_id = u.user_id
+     WHERE i.identifier_normalized = p_identifier
+       AND i.verified_at IS NOT NULL
+       AND c.credential_version = u.credential_version;
+END;
+$function$;
+ALTER FUNCTION identity.lookup_login_credential(TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.lookup_login_credential(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.lookup_login_credential(TEXT) TO hudoorak_app;
+
+CREATE FUNCTION identity.issue_verified_session(
+    p_user_id UUID,
+    p_credential_version BIGINT,
+    p_session_id UUID,
+    p_session_secret_digest BYTEA,
+    p_csrf_token_digest BYTEA,
+    p_session_policy_version TEXT,
+    p_idle_seconds INTEGER,
+    p_absolute_seconds INTEGER
+)
+RETURNS TABLE (
+    issued_session_id UUID,
+    issued_idle_expires_at TIMESTAMPTZ,
+    issued_absolute_expires_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_account_state TEXT;
+    v_credential_version BIGINT;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_user_id IS NULL
+       OR p_credential_version IS NULL OR p_credential_version < 1
+       OR p_session_id IS NULL
+       OR p_session_secret_digest IS NULL OR pg_catalog.octet_length(p_session_secret_digest) <> 32
+       OR p_csrf_token_digest IS NULL OR pg_catalog.octet_length(p_csrf_token_digest) <> 32
+       OR p_session_policy_version IS NULL
+       OR pg_catalog.length(pg_catalog.btrim(p_session_policy_version)) NOT BETWEEN 1 AND 64
+       OR p_idle_seconds IS NULL OR p_idle_seconds NOT BETWEEN 60 AND 86400
+       OR p_absolute_seconds IS NULL
+       OR p_absolute_seconds NOT BETWEEN p_idle_seconds AND 2592000 THEN
+        RETURN;
+    END IF;
+
+    -- Same User lock used by Bootstrap and lifecycle transitions.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || p_user_id::TEXT, 20261215)
+    );
+
+    SELECT u.account_state, u.credential_version
+      INTO v_account_state, v_credential_version
+      FROM identity.users AS u
+     WHERE u.user_id = p_user_id
+     FOR UPDATE;
+    IF NOT FOUND
+       OR v_account_state <> 'active'
+       OR v_credential_version <> p_credential_version THEN
+        RETURN;
+    END IF;
+
+    INSERT INTO identity.sessions (
+        session_id, user_id, session_secret_digest, csrf_token_digest,
+        credential_version, selected_context_kind, selected_membership_id,
+        context_version, session_policy_version, issued_at, last_activity_at,
+        idle_expires_at, absolute_expires_at, last_reauthenticated_at,
+        last_secret_rotated_at, secret_version
+    )
+    VALUES (
+        p_session_id, p_user_id, p_session_secret_digest, p_csrf_token_digest,
+        v_credential_version, 'none', NULL, 0, p_session_policy_version,
+        v_now, v_now, v_now + pg_catalog.make_interval(secs => p_idle_seconds),
+        v_now + pg_catalog.make_interval(secs => p_absolute_seconds),
+        v_now, v_now, 1
+    );
+
+    INSERT INTO identity.session_audit_events (
+        event_id, user_id, session_id, event_type
+    ) VALUES (
+        pg_catalog.gen_random_uuid(), p_user_id, p_session_id, 'login_succeeded'
+    );
+
+    RETURN QUERY
+    SELECT p_session_id,
+           v_now + pg_catalog.make_interval(secs => p_idle_seconds),
+           v_now + pg_catalog.make_interval(secs => p_absolute_seconds);
+END;
+$function$;
+ALTER FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+    TO hudoorak_app;
+
+GRANT SELECT (user_id, account_state, credential_version)
+    ON identity.users TO hudoorak_security_fn_owner;
+GRANT SELECT ON identity.user_login_identifiers, identity.user_credentials
+    TO hudoorak_security_fn_owner;
+GRANT INSERT ON identity.sessions TO hudoorak_security_fn_owner;
+GRANT INSERT ON identity.session_audit_events TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity TO hudoorak_security_fn_owner;
+
+
+-- Resolve permissions only from the transaction-bound, database-issued Membership context.
+CREATE FUNCTION security_trial.current_permission_keys()
+RETURNS TABLE (permission_key TEXT)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+BEGIN
+    IF session_user <> 'hudoorak_app' THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT DISTINCT p.permission_key
+      FROM private_auth.current_request_context() AS ctx
+      JOIN identity.memberships AS m
+        ON m.membership_id = ctx.membership_id
+       AND m.user_id = ctx.user_id
+      JOIN security_trial.role_assignments AS ra
+        ON ra.membership_id = m.membership_id
+       AND ra.user_id = m.user_id
+       AND ra.assignment_state = 'active'
+      JOIN security_trial.role_templates AS rt
+        ON rt.role_template_id = ra.role_template_id
+       AND rt.template_state = 'published'
+      JOIN security_trial.role_policy_versions AS pv
+        ON pv.policy_version_id = ra.policy_version_id
+       AND pv.policy_state = 'published'
+      JOIN security_trial.role_template_permissions AS rtp
+        ON rtp.role_template_id = rt.role_template_id
+      JOIN security_trial.permissions AS p
+        ON p.permission_id = rtp.permission_id
+       AND p.permission_state = 'published'
+      JOIN security_trial.role_template_scope_compatibility AS compatibility
+        ON compatibility.role_template_id = rt.role_template_id
+       AND compatibility.scope_type = m.scope_type
+     WHERE ctx.context_kind = 'tenant_membership'
+       AND ctx.membership_id IS NOT NULL
+       AND ctx.organization_id = m.organization_id
+       AND ctx.scope_type = m.scope_type
+       AND ctx.branch_id IS NOT DISTINCT FROM m.branch_id
+       AND (
+           (m.scope_type = 'branch' AND p.scope_kind IN ('BRANCH','SELF','ASSIGNED_RESOURCE'))
+           OR
+           (m.scope_type = 'organization' AND p.scope_kind IN ('ORGANIZATION','SELF','ASSIGNED_RESOURCE'))
+       );
+END;
+$function$;
+ALTER FUNCTION security_trial.current_permission_keys()
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION security_trial.current_permission_keys() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION security_trial.current_permission_keys() TO hudoorak_app;
+GRANT EXECUTE ON FUNCTION private_auth.current_request_context()
+    TO hudoorak_security_fn_owner;
