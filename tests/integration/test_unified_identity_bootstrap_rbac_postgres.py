@@ -1567,6 +1567,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
     def test_membership_transition_command_is_the_only_application_state_change_path(self) -> None:
         with self.app_engine.begin() as connection:
+            connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             connection.execute(
                 text(
                     """
@@ -1714,6 +1716,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
 
     def test_membership_transition_writes_protected_append_only_lifecycle_event(self) -> None:
         with self.app_engine.begin() as connection:
+            connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
+            self._bootstrap(connection, bytes.fromhex("a1" * 32))
             connection.execute(
                 text(
                     """
@@ -2580,23 +2584,64 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             transaction.rollback()
 
     def test_membership_suspension_invalidates_future_bootstrap(self) -> None:
-        with self.app_engine.begin() as connection:
-            connection.execute(text("""
-                SELECT identity.transition_membership_state(
-                    '60000000-0000-0000-0000-000000000101','suspended',
-                    'CI_MEMBERSHIP_SUSPEND'
-                )
-            """))
+        raw_secret = f"ptb23-membership-future-{uuid.uuid4().hex}"
+        raw_digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        session_id = new_id()
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,2,'ptb23-membership-future',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": raw_digest,
+                    "csrf": b"m" * 32,
+                    "membership_id": self.membership_id,
+                },
+            )
         try:
             with self.app_engine.begin() as connection:
-                self.assertEqual(self._bootstrap(connection,bytes.fromhex("a1"*32)),[])
-                self.assertEqual(self._visible_attendance(connection),[])
+                connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
+                self._bootstrap(connection, bytes.fromhex("a1" * 32))
+                connection.execute(
+                    text(
+                        """
+                        SELECT identity.transition_membership_state(
+                            :membership_id,'suspended','CI_MEMBERSHIP_SUSPEND'
+                        )
+                        """
+                    ),
+                    {"membership_id": self.membership_id},
+                )
+            with self.app_engine.begin() as connection:
+                self.assertEqual(self._bootstrap(connection, raw_digest), [])
+                self.assertEqual(self._visible_attendance(connection), [])
         finally:
-            with self.admin_engine.begin() as connection:
-                connection.execute(text("""
-                    UPDATE identity.memberships SET membership_state='active',ended_at=NULL
-                    WHERE membership_id='60000000-0000-0000-0000-000000000101'
-                """))
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("UPDATE identity.memberships SET membership_state='active',ended_at=NULL WHERE membership_id=:id"),
+                    {"id": self.membership_id},
+                )
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                )
 
     def test_inactive_and_suspended_organization_and_branch_fail_closed(self) -> None:
         cases = (
@@ -2682,6 +2727,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         def suspend_membership() -> None:
             started.set()
             with worker_engine.begin() as worker:
+                worker.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
                 worker.execute(
                     text(
                         """
@@ -2728,7 +2774,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                                           AND state='active'
                                           AND wait_event_type='Lock'
                                           AND wait_event='advisory'
-                                          AND query ILIKE '%transition_membership_state%'
+                                          AND query ILIKE '%pg_advisory_xact_lock%'
                                     )
                                     """
                                 )
@@ -2769,6 +2815,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 admin.rollback()
             if current_state == "suspended":
                 with self.app_engine.begin() as app:
+                    app.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
                     app.execute(
                         text(
                             """
