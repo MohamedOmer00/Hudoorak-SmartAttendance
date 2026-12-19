@@ -5231,15 +5231,15 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         )
         app = FastAPI()
         app.state.identity_uow_factory = factory
-        app.include_router(identity_session_router)
-        app.include_router(attendance_admin_router)
-
-        from fastapi import Depends
         from backend.modules.attendance.api import (
             AttendanceAdminPrincipal,
             admin_router as attendance_admin_router,
             _require_admin_permission,
         )
+        app.include_router(identity_session_router)
+        app.include_router(attendance_admin_router)
+
+        from fastapi import Depends
 
         @app.get("/test/attendance-admin")
         def read_admin_principal(
