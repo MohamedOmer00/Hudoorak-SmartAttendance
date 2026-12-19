@@ -2790,6 +2790,7 @@ GRANT UPDATE (
 
 -- All security-definer RoleAssignment trigger entrypoints run as the bounded,
 -- non-login function owner rather than the fixture superuser.
+GRANT CREATE ON SCHEMA security_trial TO hudoorak_security_fn_owner;
 ALTER FUNCTION security_trial.lock_and_guard_role_assignment()
     OWNER TO hudoorak_security_fn_owner;
 ALTER FUNCTION security_trial.record_role_assignment_event()
@@ -2798,6 +2799,7 @@ ALTER FUNCTION security_trial.assert_exact_active_role_set(UUID)
     OWNER TO hudoorak_security_fn_owner;
 ALTER FUNCTION security_trial.deferred_role_set_check()
     OWNER TO hudoorak_security_fn_owner;
+REVOKE CREATE ON SCHEMA security_trial FROM hudoorak_security_fn_owner;
 REVOKE ALL ON FUNCTION security_trial.lock_and_guard_role_assignment() FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.record_role_assignment_event() FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.assert_exact_active_role_set(UUID) FROM PUBLIC;
