@@ -701,7 +701,7 @@ def test_recurring_schedule_slot_rejects_doctor_and_room_collisions(g3_engine):
         session.flush()
         session.add(ScheduleSlot(
             schedule_slot_id=uid(3202), organization_id=ORG,
-            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM, study_level_id=LEVEL,
             weekday=0, local_start=time(9, 30), local_end=time(10, 30),
             valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
             responsible_employee_id=EMPLOYEE, room_id=uid(3201), slot_state="active",
@@ -715,7 +715,7 @@ def test_recurring_schedule_slot_rejects_doctor_and_room_collisions(g3_engine):
         # Different doctor, same room: the room exclusion must reject it.
         session.add(ScheduleSlot(
             schedule_slot_id=uid(3203), organization_id=ORG,
-            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM, study_level_id=LEVEL,
             weekday=0, local_start=time(9, 30), local_end=time(10, 30),
             valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
             responsible_employee_id=EMPLOYEE_2, room_id=ROOM, slot_state="active",
@@ -729,7 +729,7 @@ def test_recurring_slot_exactly_adjacent_period_is_allowed(g3_engine):
     with Session(g3_engine) as session:
         session.add(ScheduleSlot(
             schedule_slot_id=uid(3211), organization_id=ORG,
-            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM, study_level_id=LEVEL,
             weekday=0, local_start=time(10, 0), local_end=time(11, 0),
             valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
             responsible_employee_id=EMPLOYEE, room_id=ROOM, slot_state="active",
@@ -757,14 +757,14 @@ def test_schedule_publication_rejects_recurring_group_overlap(g3_engine):
         session.flush()
         session.add(ScheduleSlot(
             schedule_slot_id=slot_id, organization_id=ORG,
-            schedule_plan_id=plan_id, branch_id=10, academic_term_id=TERM,
+            schedule_plan_id=plan_id, branch_id=10, academic_term_id=TERM, study_level_id=LEVEL,
             weekday=0, local_start=time(9, 30), local_end=time(10, 30),
             valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
             responsible_employee_id=EMPLOYEE_2, room_id=uid(3221), slot_state="active",
         ))
         session.flush()
         session.add(ScheduleSlotGroup(
-            organization_id=ORG, schedule_slot_id=slot_id, academic_group_id=GROUP,
+            organization_id=ORG, schedule_slot_id=slot_id, academic_group_id=GROUP, study_level_id=LEVEL,
         ))
         session.commit()
 
@@ -793,14 +793,14 @@ def test_schedule_publication_succeeds_when_resource_rosters_do_not_overlap(g3_e
         session.flush()
         session.add(ScheduleSlot(
             schedule_slot_id=slot_id, organization_id=ORG,
-            schedule_plan_id=plan_id, branch_id=10, academic_term_id=TERM,
+            schedule_plan_id=plan_id, branch_id=10, academic_term_id=TERM, study_level_id=LEVEL,
             weekday=1, local_start=time(9, 0), local_end=time(10, 0),
             valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
             responsible_employee_id=EMPLOYEE_2, room_id=uid(3231), slot_state="active",
         ))
         session.flush()
         session.add(ScheduleSlotGroup(
-            organization_id=ORG, schedule_slot_id=slot_id, academic_group_id=GROUP_2,
+            organization_id=ORG, schedule_slot_id=slot_id, academic_group_id=GROUP_2, study_level_id=LEVEL,
         ))
         session.commit()
 
