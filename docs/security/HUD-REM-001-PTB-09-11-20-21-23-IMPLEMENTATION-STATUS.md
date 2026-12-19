@@ -7,6 +7,15 @@
 
 This note records code that has been added to the disposable PostgreSQL fixture and FastAPI runtime branch. It does not upgrade any PTB item to `PASS_SYNTHETIC` until the relevant CI workflow completes successfully and the test logs are reviewed.
 
+| PTB | Current disposition | Why it is not closed yet |
+|---|---|---|
+| PTB-09 | Implemented pending CI | Organization-scope fixture, adapter and RLS tests added; CI not yet observed. |
+| PTB-11 | Implemented pending CI | Account-only capability and self-owned endpoint added; CI not yet observed. |
+| PTB-20 | Partial | Identity endpoints use the real FastAPI UoW; Attendance/Admin business routes are not yet migrated. |
+| PTB-21 | Partial | Current-session rotation/revocation implemented; trusted-login Session issuance is absent. |
+| PTB-23 | Partial | Membership and session lifecycle races covered; authorized User/Organization/Branch state transitions and races remain. |
+
+
 ## PTB-09 — Organization-scope capability
 
 Implemented in the disposable fixture and adapter:
