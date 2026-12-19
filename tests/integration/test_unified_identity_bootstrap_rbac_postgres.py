@@ -96,6 +96,7 @@ PERMISSION = {
     "platform_organizations": "PLATFORM-ORGANIZATION-MANAGE",
     "platform_branches": "PLATFORM-BRANCH-MANAGE",
     "platform_memberships": "PLATFORM-MEMBERSHIP-MANAGE",
+    "memberships": "BRANCH-IDENTITY-MEMBERSHIP-MANAGE",
 }
 SEED_USERS = {
     "target_a": "10000000-0000-0000-0000-000000000001",
@@ -266,6 +267,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 (PERMISSION["credentials"], "identity.credentials.reset", "identity_credential", "reset", "ORGANIZATION"),
                 (PERMISSION["organizations"], "tenant.organizations.manage", "organization", "manage", "ORGANIZATION"),
                 (PERMISSION["branches"], "tenant.branches.manage", "branch", "manage", "ORGANIZATION"),
+                (PERMISSION["memberships"], "identity.memberships.manage", "membership", "manage", "BRANCH"),
                 (PERMISSION["platform_users"], "platform.users.manage", "identity_user", "manage", "PLATFORM"),
                 (PERMISSION["platform_credentials"], "platform.credentials.reset", "identity_credential", "reset", "PLATFORM"),
                 (PERMISSION["platform_organizations"], "platform.organizations.manage", "organization", "manage", "PLATFORM"),
@@ -337,6 +339,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 (ROLE["branch_admin"], PERMISSION["gate_correct"]),
                 (ROLE["branch_admin"], PERMISSION["gate_manual"]),
                 (ROLE["branch_admin"], PERMISSION["retention"]),
+                (ROLE["branch_admin"], PERMISSION["memberships"]),
                 (ROLE["institution_admin"], PERMISSION["users"]),
                 (ROLE["institution_admin"], PERMISSION["credentials"]),
                 (ROLE["institution_admin"], PERMISSION["organizations"]),
@@ -1925,6 +1928,50 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     "branches": "platform.branches.manage",
                     "memberships": "platform.memberships.manage",
                 },
+            )
+
+        # Seed one branch-admin RoleAssignment for the canonical Bootstrap test
+        # actor. The app creates it through the same trusted transaction and
+        # state-machine path used by the integration suite.
+        with cls.app_engine.begin() as app:
+            app.execute(
+                text("SELECT identity.resolve_session_bootstrap(:digest)"),
+                {"digest": bytes.fromhex("a1" * 32)},
+            )
+            app.execute(
+                text(
+                    """
+                    INSERT INTO security_trial.role_assignments
+                        (assignment_id,user_id,membership_id,role_template_id,policy_version_id,
+                         assignment_state,requested_by_user_id,last_changed_by_user_id,
+                         reason_code,request_correlation_id)
+                    VALUES
+                        ('70000000-0000-0000-0000-000000000001',
+                         '60000000-0000-0000-0000-000000000001',
+                         '60000000-0000-0000-0000-000000000101',
+                         :role,:policy,'pending',:requester,:requester,
+                         'CI_BRANCH_ADMIN_REQUEST',:correlation)
+                    """
+                ),
+                {
+                    "role": ROLE["branch_admin"],
+                    "policy": POLICY_VERSION,
+                    "requester": SEED_USERS["grantor"],
+                    "correlation": new_id(),
+                },
+            )
+            app.execute(
+                text(
+                    """
+                    UPDATE security_trial.role_assignments
+                       SET assignment_state='active',
+                           approved_by_user_id=:approver,
+                           last_changed_by_user_id=:approver,
+                           reason_code='CI_BRANCH_ADMIN_APPROVED'
+                     WHERE assignment_id='70000000-0000-0000-0000-000000000001'
+                    """
+                ),
+                {"approver": SEED_USERS["approver"]},
             )
 
     def _bootstrap(self, connection, digest: bytes):
