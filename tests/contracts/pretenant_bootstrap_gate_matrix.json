@@ -389,7 +389,7 @@
           "detail": "Sequential credential-version invalidation; not a concurrent reset race."
         }
       ],
-      "remaining_gap": "Current tests prove lock retention and sequential fail-closed behavior, but do not execute true concurrent mutation workers racing Bootstrap and assert wait/serialization outcomes. Session context switching, User suspension, credential reset, Organization/Branch state mutation and deterministic lock-order/deadlock stress remain open."
+      "remaining_gap": "Bootstrap takes User -> Membership -> Session advisory locks, but current tests only prove those locks are held and that later Bootstrap rejects sequentially revoked/suspended/credential-version-changed rows; they do not run concurrent mutation workers and prove blocking/commit ordering. The only implemented app mutation command is identity.transition_membership_state (User -> Membership locks). No canonical Session revoke/rotate command, User suspension/credential-reset command, or Organization/Branch status-transition command shares the lock contract. Bootstrap reads Organization/Branch status without parent-row locks, and current_request_context does not revalidate their live status, so a tenant suspension racing after the Bootstrap status check is not ruled out. Define a global lock order and fixed-purpose mutation commands; add real concurrency tests for Session revocation/rotation, User suspension/reset, Membership lifecycle and Organization/Branch suspension, including stale-capability behavior."
     },
     {
       "id": "PTB-24",
