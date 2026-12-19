@@ -15,8 +15,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
-from backend.modules.identity.infrastructure.argon2_password_hasher import PasswordHashingUnavailable
-from backend.modules.identity.infrastructure.password_hasher_runtime import get_process_password_hasher
 from backend.modules.identity.infrastructure.postgres_login import SqlAlchemyPostgresLoginStore
 from backend.modules.identity.domain.errors import (
     DependencyUnavailable,
@@ -94,9 +92,11 @@ def login(
                 detail="Identity login policy is invalid.",
             ) from None
 
+    from backend.modules.identity.infrastructure.argon2_password_hasher import PasswordHashingUnavailable
     hasher = getattr(request.app.state, "identity_password_hasher", None)
     if hasher is None:
         try:
+            from backend.modules.identity.infrastructure.password_hasher_runtime import get_process_password_hasher
             hasher = get_process_password_hasher()
         except RuntimeError:
             raise HTTPException(
