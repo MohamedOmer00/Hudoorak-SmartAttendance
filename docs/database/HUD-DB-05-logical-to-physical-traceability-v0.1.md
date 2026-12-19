@@ -21,7 +21,7 @@
 
 | Logical entity | Physical table(s) | Keys / integrity | Notes |
 |---|---|---|---|
-| User account | users | integer PK; partial unique normalized email and phone | Global account; no automatic identity merge |
+| User account | users | integer PK; account state and password hash only | Global account; no automatic identity merge |\n| User contact | user_contacts | user FK; normalized email/phone; partial unique active contact by type/value; verified_at | Logical UserContact; verified contacts are login identifiers |
 | User session | identity_sessions | user FK; unique secret_digest; optional membership FK with same-user composite ownership | Account-only context has no tenant access |
 | Student | students | Existing integer PK; organization FK; optional same-org branch FK; optional user FK | One active Student record per User/Organization; preloaded unclaimed student allowed |
 | Employee | employees | integer PK; organization + optional branch + optional User FKs | One active Employee record per User/Organization; can coexist with Student |
