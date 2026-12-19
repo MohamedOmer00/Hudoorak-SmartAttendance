@@ -1,7 +1,7 @@
 """Synthetic records and helpers for the G3 contract tests."""
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -13,6 +13,7 @@ from tests.persistence_contract.models import (
     IdentityMembership, IdentityUser, LectureAttendance, LectureSession,
     LectureSessionGroup, LectureSessionOffering, PublicBranch,
     PublicOrganization, PublicStudent, Specialization, StudentCourseAttempt,
+    SchedulePlan, ScheduleSlot, ScheduleSlotCourseOffering, ScheduleSlotGroup,
     StudentCourseEnrollment, StudentTermEnrollment, StudyLevel,
 )
 
@@ -43,6 +44,8 @@ RESULT = UUID("00000000-0000-0000-0000-000000001301")
 ROOM = UUID("00000000-0000-0000-0000-000000001401")
 LECTURE = UUID("00000000-0000-0000-0000-000000001501")
 LECTURE_2 = UUID("00000000-0000-0000-0000-000000001502")
+SCHEDULE_PLAN = UUID("00000000-0000-0000-0000-000000001601")
+SCHEDULE_SLOT = UUID("00000000-0000-0000-0000-000000001701")
 
 START = datetime(2027, 1, 4, 9, 0, tzinfo=timezone.utc)
 END = datetime(2027, 1, 4, 10, 0, tzinfo=timezone.utc)
@@ -136,7 +139,25 @@ def seed_core(engine, *, room_capacity: int = 40) -> dict:
             ),
         ])
         session.flush()
+        session.add(SchedulePlan(
+            schedule_plan_id=SCHEDULE_PLAN, organization_id=ORG, branch_id=BRANCH,
+            academic_term_id=TERM, plan_version=1, plan_state="published",
+            prepared_by_user_id=USER_2, approved_by_user_id=USER_3,
+            prepared_at=START, approved_at=START, published_at=START,
+        ))
+        session.flush()
+        session.add(ScheduleSlot(
+            schedule_slot_id=SCHEDULE_SLOT, organization_id=ORG,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=BRANCH, academic_term_id=TERM,
+            weekday=0, local_start=time(9, 0), local_end=time(10, 0),
+            valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+            responsible_employee_id=EMPLOYEE, room_id=ROOM, slot_state="active",
+        ))
+        session.flush()
         session.add_all([
+            ScheduleSlotCourseOffering(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, course_offering_id=OFFERING),
+            ScheduleSlotCourseOffering(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, course_offering_id=OFFERING_2),
+            ScheduleSlotGroup(organization_id=ORG, schedule_slot_id=SCHEDULE_SLOT, academic_group_id=GROUP),
             CourseOfferingGroup(organization_id=ORG, course_offering_id=OFFERING, academic_group_id=GROUP),
             CourseOfferingGroup(organization_id=ORG, course_offering_id=OFFERING_2, academic_group_id=GROUP),
             StudentCourseEnrollment(
@@ -165,7 +186,9 @@ def seed_core(engine, *, room_capacity: int = 40) -> dict:
         session.flush()
         session.add(
             LectureSession(
-                lecture_session_id=LECTURE, organization_id=ORG, study_level_id=LEVEL,
+                lecture_session_id=LECTURE, organization_id=ORG,
+                schedule_slot_id=SCHEDULE_SLOT, schedule_plan_id=SCHEDULE_PLAN,
+                branch_id=BRANCH, study_level_id=LEVEL,
                 responsible_employee_id=EMPLOYEE, room_id=ROOM,
                 scheduled_start_at=START, scheduled_end_at=END, session_state="scheduled",
             )
