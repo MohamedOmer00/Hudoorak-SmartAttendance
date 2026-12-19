@@ -33,6 +33,7 @@ on:
       - "backend/modules/identity/infrastructure/session_lifecycle.py"
       - "tests/identity/test_fastapi_session_runtime.py"
       - "tests/identity/test_fastapi_login.py"
+      - "tests/attendance/test_gate_event_session_binding.py"
       - "tests/identity/test_argon2id_password_hasher.py"
       - "backend/modules/identity/infrastructure/argon2_password_hasher.py"
       - "backend/modules/identity/infrastructure/password_hasher_runtime.py"
@@ -283,6 +284,15 @@ jobs:
             exit 1
           fi
           docker logs hudoorak-pgbouncer
+
+      - name: Exercise verified FastAPI login and Argon2id contracts
+        run: >-
+          python -m unittest discover -s tests/identity
+          -p "test_fastapi_*.py" -v
+          && python -m unittest discover -s tests/identity
+          -p "test_argon2id_password_hasher.py" -v
+          && python -m unittest discover -s tests/attendance
+          -p "test_gate_event_session_binding.py" -v
 
       - name: Validate unified Identity / Bootstrap / RLS / RoleAssignment catalogue
         run: >-
