@@ -59,6 +59,7 @@ def g3_engine():
         conn.execute(text("DROP TABLE IF EXISTS public.branches CASCADE"))
         conn.execute(text("DROP TABLE IF EXISTS public.organizations CASCADE"))
     G3Base.metadata.create_all(engine)
+    _install_append_only_guards(engine)
     yield engine
     G3Base.metadata.drop_all(engine)
     with engine.begin() as conn:
@@ -79,5 +80,30 @@ def reset_g3_database(g3_engine):
         conn.execute(text("CREATE SCHEMA academic"))
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
     G3Base.metadata.create_all(g3_engine)
+    _install_append_only_guards(g3_engine)
     yield
     G3Base.metadata.drop_all(g3_engine)
+
+
+def _install_append_only_guards(engine):
+    """Disposable-only enforcement for append-preserving attempts/results."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE OR REPLACE FUNCTION academic.reject_append_only_mutation()
+            RETURNS trigger LANGUAGE plpgsql AS $g3$
+            BEGIN
+                RAISE EXCEPTION 'G3 append-only history row cannot be updated or deleted'
+                    USING ERRCODE = '55000';
+            END;
+            $g3$
+        """))
+        conn.execute(text("""
+            CREATE TRIGGER trg_g3_attempt_append_only
+            BEFORE UPDATE OR DELETE ON academic.student_course_attempts
+            FOR EACH ROW EXECUTE FUNCTION academic.reject_append_only_mutation()
+        """))
+        conn.execute(text("""
+            CREATE TRIGGER trg_g3_result_append_only
+            BEFORE UPDATE OR DELETE ON academic.course_results
+            FOR EACH ROW EXECUTE FUNCTION academic.reject_append_only_mutation()
+        """))
