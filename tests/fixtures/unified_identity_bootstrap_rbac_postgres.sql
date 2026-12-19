@@ -2301,6 +2301,11 @@ BEGIN
      WHERE user_id = p_target_user_id
      RETURNING credential_version INTO v_new_version;
 
+    UPDATE identity.user_credentials
+       SET credential_version = v_new_version,
+           updated_at = v_now
+     WHERE user_id = p_target_user_id;
+
     UPDATE identity.sessions
        SET revoked_at = v_now,
            revocation_reason = 'USER_STATE_CHANGED',
