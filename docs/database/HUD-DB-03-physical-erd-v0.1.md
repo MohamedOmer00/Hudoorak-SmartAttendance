@@ -59,7 +59,11 @@ No automatic name-based import is permitted. If legacy rows are ever migrated, t
 
 ### 2.3 Device and camera inventory
 
-The inspected source tree contains no authoritative SQLAlchemy device, camera, gate, or lecture-attendance model and no corresponding Alembic revision. The design below therefore introduces a new approved-device domain. It does not claim those tables already exist. A camera is represented as a device kind/location configuration; a second parallel camera table is not introduced in MVP.
+The inspected source tree contains no authoritative SQLAlchemy device, camera, gate, or lecture-attendance model and no corresponding Alembic revision. The design below therefore introduces a new approved-device domain. It does not claim those tables already exist. A camera is represented as a device kind/location configuration; a second parallel camera table is not introduced in MVP. The repository has camera test scripts, but these are not persistence models.
+
+### 2.4 Duplicate biometric model source
+
+The tree also contains `backend/biometric_consent.py`, a second `BiometricConsent` class definition. It is not imported by `backend/models/__init__.py` and therefore is not part of the registered Alembic metadata. Its field lengths and index name differ from the registered `backend/models/biometric_consent.py` model. The latter is the authoritative current ORM model for this design baseline. Before ORM implementation, remove or clearly deprecate the unregistered duplicate in a separately reviewed code change; do not register both classes or let them drift.
 
 ### 2.4 Alembic graph observed in source
 
@@ -159,7 +163,7 @@ Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using 
 | `slot_groups` | organization_id; schedule_slot_id; academic_group_id; composite PK; same-organization FKs. |
 | `slot_doctors` | schedule_slot_id PK; organization_id; employee_id; one responsible doctor per scheduled slot in MVP; same-organization FK. |
 | `slot_rooms` | schedule_slot_id PK; organization_id; room_id; one room per scheduled slot in MVP; same-organization FK. |
-| `lecture_sessions` | id; organization_id; branch_id; schedule_slot_id NULL; starts_at; ends_at; session_state; replacement_for_session_id NULL; created_at/updated_at. CHECK ends_at > starts_at; composite ownership FKs. One actual occurrence, not one row per linked course. |
+| `lecture_sessions` | id; organization_id; branch_id; schedule_slot_id NULL; doctor_id; room_id; starts_at; ends_at; session_state; replacement_for_session_id NULL; created_at/updated_at. CHECK ends_at > starts_at; composite same-organization FKs to Branch, Employee (responsible doctor), Room, and optional ScheduleSlot. Doctor and room are snapshotted on the actual occurrence so approved substitutions do not rewrite the historical slot. One actual occurrence, not one row per linked course. |
 | `lecture_session_offerings` | organization_id; lecture_session_id; course_offering_id; composite PK; same-organization FKs; linked offerings must share StudyLevel, validated transactionally. |
 | `lecture_attendances` | id; organization_id; lecture_session_id; student_id; attendance_state; recorded_at; source_device_id NULL; audit_event_id NULL. UNIQUE(lecture_session_id,student_id); same-organization FKs. One attendance row regardless of number of linked offerings. Lecture attendance has no checkout event. |
 | `room_reservations` | id; organization_id; branch_id; room_id; lecture_session_id; starts_at; ends_at; reservation_state. Composite FKs; active overlapping reservations prohibited. |
@@ -174,11 +178,11 @@ For dated occurrences, room/doctor/group reservations use half-open `tstzrange` 
 | Table | Required columns and integrity |
 |---|---|
 | `attendance_devices` | id; organization_id; branch_id; device_code; device_kind (camera/mobile/tablet/terminal); attendance_point_type (institution_entry/institution_exit/lecture_room); device_state; approved_at NULL; approved_by_user_id NULL; revoked_at NULL; last_seen_at NULL; timestamps. UNIQUE(organization_id,device_code); composite branch FK. Only active approved devices may originate automated attendance. Camera is a device_kind, not a parallel camera table. |
-| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs; unique idempotency key scoped to organization/device/source; immutable event record. Device events require active approved device and matching branch/point type at transaction time. |
+| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; attendance_point_type (institution_entry/institution_exit); event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key NOT NULL; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs; UNIQUE(organization_id,source,idempotency_key); immutable event record. Device events require an active approved device whose branch and attendance_point_type match the event. Manual events require actor and reason. |
 | `daily_attendance` | id; organization_id; student_id; attendance_date; first_entry_at NULL; last_exit_at NULL; current_presence_state; event_count; updated_at. UNIQUE(organization_id,student_id,attendance_date). This is a rebuildable transactionally maintained projection of attendance_events, not the source of truth. |
 | `attendance_event_reviews` | id; organization_id; attendance_event_id; review_action; reviewer_user_id; reason; reviewed_at. Append-only audit for correction/exception handling; original event is not rewritten. |
 
-Entry/exit policy: allow multiple entry and exit events in one institution day; retain every accepted event. The daily projection derives current presence from the ordered event stream. If no valid exit exists, state is “entry without recorded exit”; never invent an exit timestamp. A manual fallback must record actor, time, reason, and source. Device revocation prevents new automated events but does not erase history.
+Entry/exit policy: allow multiple entry and exit events in one institution day; retain every accepted event. Require a non-null idempotency key for both device and manual sources, unique within organization + source. The daily projection derives current presence from the ordered event stream. If no valid exit exists, state is “entry without recorded exit”; never invent an exit timestamp. A manual fallback must record actor, time, reason, and source. Device revocation prevents new automated events but does not erase history.
 
 ### 4.7 Biometric data — existing restricted tables
 
@@ -187,7 +191,7 @@ Entry/exit policy: allow multiple entry and exit events in one institution day; 
 | `biometric_consents` | Existing table and integer PK retained. Every grant/withdrawal/expiry is a separate append-only row. Purpose and policy version are mandatory. Unique (student_id,id) supports same-student composite FK. |
 | `face_embeddings` | Existing table and integer PK retained. Every template must reference a consent belonging to the same student. Restrict SELECT/INSERT/UPDATE/DELETE to a narrowly authorized biometric service role. |
  
-Withdrawal is one transaction: lock the student/purpose consent scope; insert the withdrawal event; immediately DELETE all active face template rows for that student/purpose; commit; preserve only the minimal consent audit. Do not merely set is_active=false. A template may be inserted only after verifying a current grant for the same student and purpose. Consent-to-template lifecycle is enforced by the service transaction and negative tests; RLS and FK integrity do not alone prove a current grant.
+Withdrawal is one transaction: lock the student/purpose consent scope; insert the withdrawal event; immediately DELETE every face template row associated with that student/purpose (including rows previously marked inactive); commit; preserve only the minimal consent audit. Do not merely set is_active=false. A template may be inserted only after verifying a current grant for the same student and purpose. Consent-to-template lifecycle is enforced by the service transaction and negative tests; RLS and FK integrity do not alone prove a current grant.
 
 ### 4.8 Audit and notifications — new
 
@@ -215,7 +219,7 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | rooms, lecture_sessions | (organization_id,id) |
 | biometric_consents | (student_id,id) |
 
-All child FKs must name their delete action. Default is RESTRICT. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
+All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
 
 ## 6. Required indexes and uniqueness
 
@@ -249,12 +253,12 @@ Do not add speculative indexes without query plans and measured write/storage co
 ## 7. Concurrency and transactional invariants
 
 1. Identity session issue/rotate/revoke is atomic; secret rotation invalidates the previous digest.
-2. Membership activation/end locks the User row and checks overlapping exact-scope periods before commit. Reactivation creates a new row.
+2. Membership activation/end locks the User row and checks overlapping exact-scope periods before commit. Reactivation creates a new row. Enforce one active organization-scope membership with a partial unique index on (user_id,organization_id) where scope_type='organization' and state='active', and one active branch-scope membership per branch with a partial unique index on (user_id,organization_id,branch_id) where scope_type='branch' and state='active'; separate indexes avoid NULL-distinctness gaps.
 3. Student term transfer closes the prior period and opens the next period in one transaction; exclusion constraint is the final overlap boundary.
 4. Freeze/resume locks student + academic year; writes state and append-only event atomically.
 5. Attempt-number allocation serializes on course enrollment; no duplicate attempt number.
 6. Schedule publication revalidates room, doctor, group, and student conflicts inside the transaction; use exclusion constraints or deterministic row locks.
-7. A shared lecture has one LectureSession and one unique lecture attendance row per student/session.
+7. A shared lecture has one LectureSession with exactly one responsible doctor and one room on the actual occurrence, and one unique lecture attendance row per student/session.
 8. Entry/exit event idempotency is enforced by unique source key; event ordering is by occurred_at plus stable event ID, not arrival order.
 9. Daily attendance projection is updated in the same transaction as accepted attendance event or rebuilt from immutable events.
 10. Outbox intent is inserted in the same transaction as the originating domain action.
