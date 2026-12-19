@@ -2552,3 +2552,43 @@ GRANT USAGE ON SCHEMA identity, tenant, private_identity, security_trial, privat
 
 GRANT EXECUTE ON FUNCTION security_trial.current_platform_permission_keys()
     TO hudoorak_security_fn_owner;
+
+
+CREATE FUNCTION private_auth.verify_current_csrf_digest(p_csrf_digest BYTEA)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_session_id UUID;
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_csrf_digest IS NULL
+       OR pg_catalog.octet_length(p_csrf_digest) <> 32 THEN
+        RETURN FALSE;
+    END IF;
+
+    SELECT session_id INTO v_session_id
+      FROM private_auth.current_session_identity();
+    IF NOT FOUND THEN RETURN FALSE; END IF;
+
+    RETURN EXISTS (
+        SELECT 1
+          FROM identity.sessions AS s
+         WHERE s.session_id = v_session_id
+           AND s.csrf_token_digest = p_csrf_digest
+           AND s.revoked_at IS NULL
+           AND s.revocation_reason IS NULL
+           AND s.idle_expires_at > pg_catalog.clock_timestamp()
+           AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+    );
+END;
+$function$;
+ALTER FUNCTION private_auth.verify_current_csrf_digest(BYTEA)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.verify_current_csrf_digest(BYTEA) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private_auth.verify_current_csrf_digest(BYTEA)
+    TO hudoorak_app;
+GRANT EXECUTE ON FUNCTION private_auth.current_session_identity()
+    TO hudoorak_security_fn_owner;
