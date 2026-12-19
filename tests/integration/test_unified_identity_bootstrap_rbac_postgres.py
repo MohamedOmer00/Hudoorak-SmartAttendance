@@ -2594,7 +2594,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     def test_membership_suspension_waits_for_inflight_bootstrap_transaction(self) -> None:
         raw_digest = hashlib.sha256(f"ptb23-{uuid.uuid4().hex}".encode("utf-8")).digest()
         session_id = str(uuid.uuid4())
-        actor_id = SEED_USERS["grantor"]
+        platform_actor_digest = bytes.fromhex("d4" * 32)
         started = Event()
         worker_engine = create_engine(
             APP_URL,
@@ -2637,12 +2637,20 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 worker.execute(
                     text(
                         """
+                        SELECT identity.resolve_session_bootstrap(:session_digest)
+                        """
+                    ),
+                    {"session_digest": platform_actor_digest},
+                )
+                worker.execute(
+                    text(
+                        """
                         SELECT identity.transition_membership_state(
-                            :membership_id,'suspended',:actor_id,'PTB23_CONCURRENT_SUSPENSION'
+                            :membership_id,'suspended','PTB23_CONCURRENT_SUSPENSION'
                         )
                         """
                     ),
-                    {"membership_id": self.membership_id, "actor_id": actor_id},
+                    {"membership_id": self.membership_id},
                 )
 
         executor = ThreadPoolExecutor(max_workers=1)
@@ -2716,12 +2724,20 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     app.execute(
                         text(
                             """
+                            SELECT identity.resolve_session_bootstrap(:session_digest)
+                            """
+                        ),
+                        {"session_digest": platform_actor_digest},
+                    )
+                    app.execute(
+                        text(
+                            """
                             SELECT identity.transition_membership_state(
-                                :membership_id,'active',:actor_id,'PTB23_TEST_CLEANUP'
+                                :membership_id,'active','PTB23_TEST_CLEANUP'
                             )
                             """
                         ),
-                        {"membership_id": self.membership_id, "actor_id": actor_id},
+                        {"membership_id": self.membership_id},
                     )
             with self.admin_engine.begin() as admin:
                 admin.execute(
