@@ -2830,3 +2830,24 @@ GRANT SELECT ON ALL TABLES IN SCHEMA security_trial
     TO hudoorak_security_fn_owner;
 GRANT SELECT, INSERT, UPDATE ON security_trial.role_assignments
     TO hudoorak_security_fn_owner;
+
+ALTER TABLE security_trial.platform_admin_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security_trial.platform_admin_grants FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_reads_platform_grants
+    ON security_trial.platform_admin_grants
+    FOR SELECT TO hudoorak_security_fn_owner
+    USING (true);
+
+ALTER TABLE private_identity.membership_lifecycle_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private_identity.membership_lifecycle_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_inserts_membership_lifecycle_events
+    ON private_identity.membership_lifecycle_events
+    FOR INSERT TO hudoorak_security_fn_owner
+    WITH CHECK (true);
+
+ALTER TABLE private_identity.account_lifecycle_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private_identity.account_lifecycle_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_inserts_account_lifecycle_events
+    ON private_identity.account_lifecycle_events
+    FOR INSERT TO hudoorak_security_fn_owner
+    WITH CHECK (true);
