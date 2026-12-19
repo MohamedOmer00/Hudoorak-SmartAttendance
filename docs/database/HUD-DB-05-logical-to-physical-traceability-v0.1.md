@@ -36,6 +36,7 @@
 |---|---|---|---|
 | AcademicYear | academic_years | org FK; UNIQUE(org,code) | Organization-owned |
 | AcademicTerm | academic_terms | composite FK to AcademicYear in same org; UNIQUE(year,code) | Term dates within parent year |
+| Branch calendar override | branch_calendar_overrides | same-org Branch FK; non-overlapping effective date range | Only applies under explicit Organization policy |
 | Specialization | specializations | org FK; UNIQUE(org,code) | Organization-owned |
 | StudyLevel | study_levels | org FK; UNIQUE(org,code) | Organization-owned |
 | AcademicGroup | academic_groups | same-org FKs to StudyLevel and Specialization; composite unique context key | No term FK |
@@ -46,7 +47,7 @@
 | Offering group | course_offering_groups | composite PK; same-org offering/group FKs | Eligible groups |
 | Teaching assignment | academic_teaching_assignments | same-org offering/employee FKs; effective period | One primary active assignment |
 | Student course enrollment | student_course_enrollments | same-org student/offering FKs | Withdrawal independent from freeze |
-| Attempts and results | student_course_attempts, course_results | unique attempt number per enrollment; one result per attempt | Append-only attempts; audited correction |
+| Attempts and results | student_course_attempts, course_results, course_result_amendments | unique attempt number per enrollment; one immutable initial result per attempt; append-only amendments | Corrections preserve original result and prior amendments |
 | Progression | student_progression_decisions | same-org student/year/level FKs | Separate from registration eligibility |
 | Registration eligibility | course_registration_eligibilities | same-org student/term/target-level FKs | Versioned evaluation; outstanding courses are derived first |
 
