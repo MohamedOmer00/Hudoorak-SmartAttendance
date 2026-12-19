@@ -2786,3 +2786,19 @@ GRANT UPDATE (
     session_secret_digest, csrf_token_digest, secret_version,
     last_secret_rotated_at, updated_at, revoked_at, revocation_reason
 ) ON identity.sessions TO hudoorak_security_fn_owner;
+
+
+-- All security-definer RoleAssignment trigger entrypoints run as the bounded,
+-- non-login function owner rather than the fixture superuser.
+ALTER FUNCTION security_trial.lock_and_guard_role_assignment()
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION security_trial.record_role_assignment_event()
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION security_trial.assert_exact_active_role_set(UUID)
+    OWNER TO hudoorak_security_fn_owner;
+ALTER FUNCTION security_trial.deferred_role_set_check()
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION security_trial.lock_and_guard_role_assignment() FROM PUBLIC;
+REVOKE ALL ON FUNCTION security_trial.record_role_assignment_event() FROM PUBLIC;
+REVOKE ALL ON FUNCTION security_trial.assert_exact_active_role_set(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION security_trial.deferred_role_set_check() FROM PUBLIC;
