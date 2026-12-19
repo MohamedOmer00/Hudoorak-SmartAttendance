@@ -266,31 +266,24 @@
     {
       "id": "PTB-17",
       "requirement": "PUBLIC, worker and readonly principals cannot execute bootstrap/context functions unless separately approved.",
-      "status": "PARTIAL_SYNTHETIC",
+      "status": "PASS_SYNTHETIC",
       "evidence": [
         {
           "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
           "method": "test_public_has_no_execute_on_any_security_definer_identity_or_rbac_function",
-          "detail": "Catalogue-wide effective ACL inspection verifies no PUBLIC EXECUTE on SECURITY DEFINER functions in identity, private_auth, private_identity and security_trial schemas.",
-          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
-          "workflow_run": 50457549873,
-          "job": 155689405180,
-          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "detail": "Catalogue-wide effective ACL inspection verifies no PUBLIC EXECUTE on SECURITY DEFINER functions in identity, private_auth, private_identity and security_trial schemas; hudoorak_worker and hudoorak_readonly have no EXECUTE on any of them; cleanup executor can execute only the cleanup routine.",
+          "workflow_run": 50458243640,
+          "job": 155692002113,
+          "commit": "fefda3c43e60f7ec2bb857e5ec1a2f565ea993b8",
           "postgresql": "18.7",
-          "pgbouncer": "1.26.1",
-          "counts": {
-            "catalogue": 11,
-            "postgresql_integration": 76
-          },
           "result": "PASS"
         },
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_application_worker_and_readonly_roles_have_only_approved_function_execute",
-          "detail": "Earlier fixture tested worker/readonly function grants; unified fixture does not yet provision those principals."
+          "file": ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml",
+          "detail": "Provisions hudoorak_worker and hudoorak_readonly as NOLOGIN/NOINHERIT roles in both disposable clusters."
         }
       ],
-      "remaining_gap": "PUBLIC effective EXECUTE is now checked across every SECURITY DEFINER function in the unified fixture. Worker and readonly principals are not provisioned in this unified fixture, so their effective EXECUTE rights are not revalidated against the current canonical functions."
+      "remaining_gap": "No remaining PTB-17 effective function-execute gap in the unified disposable fixture. Production role provisioning and privilege parity must still be reviewed when the production database roles/migrations are designed."
     },
     {
       "id": "PTB-18",
