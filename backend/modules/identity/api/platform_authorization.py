@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 from typing import Annotated
 
 from fastapi import HTTPException, Request, status
@@ -24,6 +25,7 @@ def execute_platform_lifecycle_command(
     request: Request,
     *,
     permission: str,
+    csrf_token: str,
     statement,
     parameters: dict[str, object],
 ) -> dict[str, object]:
@@ -46,6 +48,20 @@ def execute_platform_lifecycle_command(
             # This happens before Bootstrap so no shared lifecycle lock needs upgrading.
             uow.acquire_platform_lifecycle_gate()
             uow.bootstrap(SessionCredential(credential))
+            if not isinstance(csrf_token, str) or not csrf_token.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="A valid CSRF proof is required.",
+                )
+            csrf_valid = uow.session.execute(
+                text("SELECT private_auth.verify_current_csrf_digest(:digest)"),
+                {"digest": hashlib.sha256(csrf_token.encode("utf-8")).digest()},
+            ).scalar_one()
+            if not csrf_valid:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="A valid CSRF proof is required.",
+                )
             context = uow.context
             if context is None or context.context_kind != "account_only":
                 raise HTTPException(
