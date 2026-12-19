@@ -1540,13 +1540,17 @@ REVOKE ALL ON FUNCTION private_auth.current_account_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_account_context() TO hudoorak_app;
 
 CREATE FUNCTION private_auth.current_session_identity()
-RETURNS TABLE (session_id UUID, user_id UUID, context_kind TEXT)
+RETURNS TABLE (
+    session_id UUID, user_id UUID, context_kind TEXT,
+    organization_id INTEGER, branch_id INTEGER, membership_id UUID, scope_type TEXT
+)
 LANGUAGE SQL
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT c.session_id, c.user_id, c.context_kind
+    SELECT c.session_id, c.user_id, c.context_kind,
+           c.organization_id, c.branch_id, c.membership_id, c.scope_type
       FROM private_auth.request_contexts AS c
       JOIN private_auth.current_request_context() AS trusted ON true
      WHERE c.capability_id::TEXT =
@@ -1577,6 +1581,10 @@ DECLARE
     v_session_id UUID;
     v_user_id UUID;
     v_context_kind TEXT;
+    v_organization_id INTEGER;
+    v_branch_id INTEGER;
+    v_membership_id UUID;
+    v_scope_type TEXT;
     v_updated_version BIGINT;
 BEGIN
     IF session_user <> 'hudoorak_app'
@@ -1588,8 +1596,11 @@ BEGIN
         RETURN;
     END IF;
 
-    SELECT identity.session_id, identity.user_id, identity.context_kind
-      INTO v_session_id, v_user_id, v_context_kind
+    SELECT identity.session_id, identity.user_id, identity.context_kind,
+           identity.organization_id, identity.branch_id,
+           identity.membership_id, identity.scope_type
+      INTO v_session_id, v_user_id, v_context_kind,
+           v_organization_id, v_branch_id, v_membership_id, v_scope_type
       FROM private_auth.current_session_identity() AS identity;
     IF NOT FOUND THEN RETURN; END IF;
 
@@ -1599,19 +1610,21 @@ BEGIN
     IF v_context_kind = 'tenant_membership' THEN
         PERFORM pg_catalog.pg_advisory_xact_lock(
             pg_catalog.hashtextextended(
-                'hudoorak:tenant:organization:' ||
-                (SELECT organization_id::TEXT FROM private_auth.request_contexts
-                  WHERE session_id=v_session_id AND backend_pid=pg_catalog.pg_backend_pid()
-                    AND transaction_id=pg_catalog.pg_current_xact_id_if_assigned()),
+                'hudoorak:tenant:organization:' || v_organization_id::TEXT,
                 20261215
             )
         );
+        IF v_scope_type = 'branch' THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(
+                pg_catalog.hashtextextended(
+                    'hudoorak:tenant:branch:' || v_organization_id::TEXT || ':' || v_branch_id::TEXT,
+                    20261215
+                )
+            );
+        END IF;
         PERFORM pg_catalog.pg_advisory_xact_lock(
             pg_catalog.hashtextextended(
-                'hudoorak:identity:membership:' ||
-                (SELECT membership_id::TEXT FROM private_auth.request_contexts
-                  WHERE session_id=v_session_id AND backend_pid=pg_catalog.pg_backend_pid()
-                    AND transaction_id=pg_catalog.pg_current_xact_id_if_assigned()),
+                'hudoorak:identity:membership:' || v_membership_id::TEXT,
                 20261215
             )
         );
