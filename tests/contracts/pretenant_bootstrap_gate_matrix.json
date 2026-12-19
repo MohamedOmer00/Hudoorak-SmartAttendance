@@ -433,15 +433,25 @@
         {
           "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
           "method": "test_membership_suspension_invalidates_future_bootstrap",
-          "detail": "Sequential suspension then Bootstrap denial; not a concurrent suspension race."
+          "detail": "Sequential suspension then Bootstrap denial."
         },
         {
           "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
           "method": "test_user_credential_version_change_invalidates_existing_session",
-          "detail": "Sequential credential-version invalidation; not a concurrent reset race."
+          "detail": "Sequential credential-version invalidation."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_membership_suspension_waits_for_inflight_bootstrap_transaction",
+          "detail": "True two-connection race: a direct hudoorak_app lifecycle worker is observed waiting on the actual User advisory lock while Bootstrap is in-flight; after request commit, suspension completes and subsequent Bootstrap/RLS is denied.",
+          "workflow_run": 50457878862,
+          "job": 155690443355,
+          "commit": "05480882454a70c7ab7e13de3e422755d8315d6b",
+          "postgresql": "18.7",
+          "result": "PASS"
         }
       ],
-      "remaining_gap": "Bootstrap takes User -> Membership -> Session advisory locks, but current tests only prove those locks are held and that later Bootstrap rejects sequentially revoked/suspended/credential-version-changed rows; they do not run concurrent mutation workers and prove blocking/commit ordering. The only implemented app mutation command is identity.transition_membership_state (User -> Membership locks). No canonical Session revoke/rotate command, User suspension/credential-reset command, or Organization/Branch status-transition command shares the lock contract. Bootstrap reads Organization/Branch status without parent-row locks, and current_request_context does not revalidate their live status, so a tenant suspension racing after the Bootstrap status check is not ruled out. Define a global lock order and fixed-purpose mutation commands; add real concurrency tests for Session revocation/rotation, User suspension/reset, Membership lifecycle and Organization/Branch suspension, including stale-capability behavior."
+      "remaining_gap": "A true concurrent Membership suspension race now proves the shared User -> Membership lock path. Still missing: an actual Session revoke/rotate command and concurrent waiter test; User suspension/credential-reset command and concurrent waiter test; Organization/Branch status mutation commands and concurrency protection. Bootstrap reads Organization/Branch status without parent locks, and current_request_context does not revalidate their live status, so a parent-tenant suspension racing after Bootstrap's status check is not ruled out. Define one global lock order and fixed-purpose lifecycle commands, then test every mutation path and stale-capability behavior."
     },
     {
       "id": "PTB-24",
