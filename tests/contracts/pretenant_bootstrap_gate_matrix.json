@@ -1,0 +1,481 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hudoorak Pre-tenant Bootstrap Gate B conformance disposition",
+  "version": "0.1",
+  "date": "2026-12-15",
+  "status": "PARTIAL_SYNTHETIC_PROOF_GATE_OPEN",
+  "source_design": "HUD-BE-04.43",
+  "security_refinement": "HUD-BE-04.48",
+  "database": "PostgreSQL 18.7 disposable CI",
+  "application_identity": "direct hudoorak_app LOGIN; no SET ROLE",
+  "status_vocabulary": {
+    "PASS_SYNTHETIC": "The named behavior passed in a disposable synthetic PostgreSQL test; this is not production approval.",
+    "PARTIAL_SYNTHETIC": "Part of the requirement is tested, but at least one named subcase or integration layer remains untested.",
+    "OPEN": "No corresponding functional proof exists yet, or implementation/approval is still required."
+  },
+  "contracts": [
+    {
+      "id": "PTB-01",
+      "requirement": "A direct hudoorak_app login can execute only the fixed-purpose bootstrap entry point needed for Session resolution.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_only_narrow_function_paths_are_granted_not_identity_table_reads"
+        },
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+        }
+      ],
+      "remaining_gap": "Production DB credential, connection broker and application adapter are not installed or approved."
+    },
+    {
+      "id": "PTB-02",
+      "requirement": "hudoorak_app cannot directly SELECT User, Session, Membership, Organization, Branch or private context rows used by bootstrap.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_direct_reads_of_identity_and_private_context_tables_are_denied"
+        },
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_only_narrow_function_paths_are_granted_not_identity_table_reads"
+        }
+      ],
+      "remaining_gap": "The proof uses synthetic tables and a disposable role; production schemas and privilege catalogs do not yet exist."
+    },
+    {
+      "id": "PTB-03",
+      "requirement": "A valid, active Session digest resolves exactly one minimal selected Branch Membership context.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+        }
+      ],
+      "remaining_gap": "Positive Organization-scope resolution is not covered; the current tenant resolver intentionally accepts Branch scope only."
+    },
+    {
+      "id": "PTB-04",
+      "requirement": "Unknown, NULL and wrong-length Session digests return no context and do not reveal identity data.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_unknown_null_and_wrong_length_digest_return_no_context"
+        }
+      ],
+      "remaining_gap": "Add application-level response and timing/anti-enumeration tests when the auth API adapter exists."
+    },
+    {
+      "id": "PTB-05",
+      "requirement": "Revoked, idle-expired, absolute-expired and credential-version-stale Sessions fail closed.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_revoked_expired_and_credential_stale_sessions_return_no_context"
+        }
+      ],
+      "remaining_gap": "Race tests for revocation, secret rotation and credential reset are not covered by this static-state test."
+    },
+    {
+      "id": "PTB-06",
+      "requirement": "Suspended and disabled User accounts fail closed.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_suspended_and_disabled_users_fail_closed",
+          "detail": "Directly seeds suspended and disabled account_state values in the disposable identity row; direct hudoorak_app Bootstrap returns no context and RLS exposes no attendance rows.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "No remaining fail-closed state test gap in the disposable fixture. A production User suspension/disable command and its shared lock-order/concurrency behavior remain part of PTB-23 and the application lifecycle integration."
+    },
+    {
+      "id": "PTB-07",
+      "requirement": "The Session-selected Membership is joined by both Membership ID and the authenticated User ID, and must be active.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+        },
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_second_membership_of_same_user_is_not_union_authority"
+        }
+      ],
+      "remaining_gap": "The production identity schema and its immutable relationship constraints remain unapproved."
+    },
+    {
+      "id": "PTB-08",
+      "requirement": "A foreign User's Membership cannot be selected or substituted by a Session.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_session_composite_fk_and_context_shape_share_canonical_membership",
+          "detail": "A valid Session references its User's Membership; inserting a Session for a different User with that Membership is rejected by the composite FK. NONE context with a non-null Membership is also rejected."
+        },
+        {
+          "file": "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql",
+          "detail": "Session resolver joins Membership on both membership_id and session.user_id, providing a second ownership check."
+        }
+      ],
+      "remaining_gap": "No remaining PTB-08 runtime gap under the enforced composite FK and resolver join. A pre-migration audit for legacy data that might violate this relationship belongs to the separate production data-migration gate, not this disposable fixture test."
+    },
+    {
+      "id": "PTB-09",
+      "requirement": "Organization-scope and Branch-scope Memberships resolve only their own permitted scope shape.",
+      "status": "PARTIAL_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+        },
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_suspended_user_and_inactive_parent_tenant_states_fail_closed"
+        }
+      ],
+      "remaining_gap": "Branch positive path is tested; Organization-scope tenant resolution is deliberately rejected by the current candidate and needs a separately approved policy/test."
+    },
+    {
+      "id": "PTB-10",
+      "requirement": "Inactive or suspended Organization/Branch parent states cannot authorize tenant access.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_inactive_and_suspended_organization_and_branch_fail_closed",
+          "detail": "Tests inactive and suspended states for both Organization and Branch; each state denies Bootstrap and attendance RLS visibility.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "No remaining fail-closed parent-state test gap in the disposable fixture. Production Organization/Branch status mutation commands and serialization against in-flight requests remain part of PTB-23."
+    },
+    {
+      "id": "PTB-11",
+      "requirement": "NONE context may support account-only operations but cannot authorize tenant operations.",
+      "status": "PARTIAL_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_none_and_platform_sessions_cannot_enter_tenant_scope"
+        },
+        {
+          "file": "tests/integration/test_identity_role_assignment_postgres.py",
+          "method": "test_none_and_platform_session_shapes_are_valid_only_with_null_membership"
+        }
+      ],
+      "remaining_gap": "The NONE Session shape and tenant denial are tested; an account-only authenticated API operation is not implemented."
+    },
+    {
+      "id": "PTB-12",
+      "requirement": "PLATFORM context never enters tenant Membership authorization and fails closed until the Platform policy exists.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_none_and_platform_sessions_cannot_enter_tenant_scope"
+        },
+        {
+          "file": "tests/integration/test_identity_role_assignment_postgres.py",
+          "method": "test_none_and_platform_session_shapes_are_valid_only_with_null_membership"
+        }
+      ],
+      "remaining_gap": "This proves tenant-path rejection and Session shape only. It does not implement or authorize a Platform resolver."
+    },
+    {
+      "id": "PTB-13",
+      "requirement": "Bootstrap output contains no Session digest, CSRF verifier, password verifier, contact data or unrelated profile fields.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_valid_session_binds_one_branch_and_rls_returns_only_selected_membership_scope"
+        }
+      ],
+      "remaining_gap": "Confirm API serialization, application logging and exception handling when the real adapter exists."
+    },
+    {
+      "id": "PTB-14",
+      "requirement": "Bootstrap/context function owners are NOLOGIN, non-privileged, NOBYPASSRLS, non-table-owners and not granted to the application; source identity tables are not writable by the bootstrap owner.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_function_owners_are_nonlogin_nonprivileged_and_do_not_own_tables"
+        },
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_function_owner_privileges_are_column_limited_and_write_minimal"
+        }
+      ],
+      "remaining_gap": "The revised capability architecture deliberately allows only a narrow INSERT into the private transaction-context table; the owner is not a read-only role across all schemas. Production owner names, role graph and grants require Database approval."
+    },
+    {
+      "id": "PTB-15",
+      "requirement": "Function owners have only allow-listed column SELECT and the reviewed role-targeted RLS policies needed for those reads.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_function_owner_privileges_are_column_limited_and_write_minimal"
+        }
+      ],
+      "remaining_gap": "Review privilege drift/default privileges and migrations in the eventual production installation."
+    },
+    {
+      "id": "PTB-16",
+      "requirement": "hudoorak_app cannot SET ROLE to a bootstrap or context function owner.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_application_cannot_set_role_to_a_function_owner"
+        }
+      ],
+      "remaining_gap": "Validate the production deployment role graph and connection proxy identity."
+    },
+    {
+      "id": "PTB-17",
+      "requirement": "PUBLIC, worker and readonly principals cannot execute bootstrap/context functions unless separately approved.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_public_has_no_execute_on_any_security_definer_identity_or_rbac_function",
+          "detail": "Catalogue-wide effective ACL inspection verifies no PUBLIC EXECUTE on SECURITY DEFINER functions in identity, private_auth, private_identity and security_trial schemas; hudoorak_worker and hudoorak_readonly have no EXECUTE on any of them; cleanup executor can execute only the cleanup routine.",
+          "workflow_run": 50458243640,
+          "job": 155692002113,
+          "commit": "fefda3c43e60f7ec2bb857e5ec1a2f565ea993b8",
+          "postgresql": "18.7",
+          "result": "PASS"
+        },
+        {
+          "file": ".github/workflows/unified-identity-bootstrap-rbac-postgres.yml",
+          "detail": "Provisions hudoorak_worker and hudoorak_readonly as NOLOGIN/NOINHERIT roles in both disposable clusters."
+        }
+      ],
+      "remaining_gap": "No remaining PTB-17 effective function-execute gap in the unified disposable fixture. Production role provisioning and privilege parity must still be reviewed when the production database roles/migrations are designed."
+    },
+    {
+      "id": "PTB-18",
+      "requirement": "SECURITY DEFINER functions use the dedicated owner, fixed safe search_path, schema-qualified relations and no dynamic SQL.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_security_definer_functions_are_owned_and_search_path_hardened"
+        }
+      ],
+      "remaining_gap": "Production DDL deployment must preserve the same creation/revoke/grant transaction and catalog properties."
+    },
+    {
+      "id": "PTB-19",
+      "requirement": "Untrusted temporary or caller-created schema objects cannot shadow bootstrap relations/functions.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_temporary_object_shadowing_cannot_change_schema_qualified_bootstrap"
+        }
+      ],
+      "remaining_gap": "The test covers temporary relation shadowing; broaden to any future extension/helper dependency not fully schema-qualified."
+    },
+    {
+      "id": "PTB-20",
+      "requirement": "Bootstrap and all protected tenant work stay on the same physical PostgreSQL backend and top-level transaction.",
+      "status": "PARTIAL_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_sqlalchemy_capability_uow_sha256_same_connection_rls_and_pool_reuse",
+          "detail": "Direct hudoorak_app SQLAlchemy UnitOfWork uses one physical connection/transaction, checks capability, RLS and pool reuse.",
+          "workflow_run": 50456836340,
+          "result": "PASS"
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_sqlalchemy_capability_uow_through_pgbouncer_transaction_pooler",
+          "detail": "SQLAlchemy UnitOfWork tested through isolated PgBouncer transaction pooling; backend PID and XID remain stable during the request, and the next transaction has no trusted context.",
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50457549873,
+          "job": 155689405180,
+          "commit": "c2e71b0b4687f7d2bc7407689961f13ef8de5e33",
+          "postgresql": "18.7",
+          "pgbouncer": "1.26.1",
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 76
+          },
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "The SQLAlchemy UnitOfWork now passes through direct PostgreSQL and PgBouncer transaction pooling. FastAPI request-runtime composition, production request middleware/dependency lifecycle, and actual protected repository integration remain absent."
+    },
+    {
+      "id": "PTB-21",
+      "requirement": "The application adapter binds Session digest as BYTEA and prevents digest leakage to SQL logs and exceptions.",
+      "status": "PARTIAL_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "backend/modules/identity/infrastructure/postgres_bootstrap.py",
+          "method": "SqlAlchemyPostgresIdentityBootstrap.bootstrap",
+          "detail": "SHA-256 UTF-8 credential digest is bound as bytes to the BYTEA Bootstrap parameter; database capability is verified on the same SQLAlchemy Connection."
+        },
+        {
+          "file": "backend/modules/identity/infrastructure/capability_uow.py",
+          "method": "SqlAlchemyCapabilityUnitOfWork.bootstrap",
+          "detail": "One pinned Session/Connection/transaction; rollback on Bootstrap failure."
+        },
+        {
+          "file": "backend/database.py",
+          "detail": "SQLAlchemy Engine configured with hide_parameters=True."
+        },
+        {
+          "file": "tests/identity/test_postgres_bootstrap_adapter.py",
+          "tests": [
+            "test_application_engine_hides_bound_parameters",
+            "test_bootstrap_database_error_is_replaced_with_safe_dependency_error"
+          ]
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_sqlalchemy_capability_uow_sha256_same_connection_rls_and_pool_reuse",
+          "pull_request_branch": "feature/hudoorak-capability-runtime-rem001",
+          "commit": "cd625e64ffbb36c21aea5dc79f1337c7442d8a78",
+          "workflow_run": 50456836340,
+          "postgresql": "18.7",
+          "result": "PASS"
+        },
+        {
+          "workflow": "HUD-REM-001 Bootstrap ORM and Capability Adapter",
+          "workflow_run": 50456750436,
+          "commit": "4780dec9eff6bd3a21ae76b467edbe3893342cc1",
+          "result": "PASS",
+          "counts": {
+            "orm": 5,
+            "adapter_unit": 11
+          }
+        },
+        {
+          "workflow": "Unified Identity Bootstrap RLS and RoleAssignment PostgreSQL Integration",
+          "workflow_run": 50456836340,
+          "counts": {
+            "catalogue": 11,
+            "postgresql_integration": 72
+          },
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "The session row is manually seeded by the integration test; a canonical session-issuance writer and FastAPI request-runtime composition are not integrated. PostgreSQL server-side parameter logging and external APM/instrumentation redaction are not yet proven. The fixture remains branch-scope-only and is not a production migration."
+    },
+    {
+      "id": "PTB-22",
+      "requirement": "Bootstrap returns at most one row and duplicate Session digests are impossible by database uniqueness.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_trusted_postgres_context.py",
+          "method": "test_session_digest_is_unique_and_bootstrap_returns_at_most_one_row"
+        }
+      ],
+      "remaining_gap": "Migration parity and data preflight must be proven when real Session table is created."
+    },
+    {
+      "id": "PTB-23",
+      "requirement": "Concurrent Membership suspension, Session revocation/context selection and credential reset cannot authorize from stale state under a canonical lock order.",
+      "status": "PARTIAL_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_session_revocation_serializes_after_inflight_bootstrap",
+          "detail": "Proves the in-flight request holds the Session advisory lock and that a later Bootstrap rejects a revoked Session; it does not run a concurrent revocation worker waiting on that lock."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_user_membership_and_session_locks_are_held_until_request_commit",
+          "detail": "Asserts User, Membership and Session advisory locks remain held until request transaction end."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_membership_suspension_invalidates_future_bootstrap",
+          "detail": "Sequential suspension then Bootstrap denial."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_user_credential_version_change_invalidates_existing_session",
+          "detail": "Sequential credential-version invalidation."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_membership_suspension_waits_for_inflight_bootstrap_transaction",
+          "detail": "True two-connection race: a direct hudoorak_app lifecycle worker is observed waiting on the actual User advisory lock while Bootstrap is in-flight; after request commit, suspension completes and subsequent Bootstrap/RLS is denied.",
+          "workflow_run": 50457878862,
+          "job": 155690443355,
+          "commit": "05480882454a70c7ab7e13de3e422755d8315d6b",
+          "postgresql": "18.7",
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "A true concurrent Membership suspension race now proves the shared User -> Membership lock path. Still missing: an actual Session revoke/rotate command and concurrent waiter test; User suspension/credential-reset command and concurrent waiter test; Organization/Branch status mutation commands and concurrency protection. Bootstrap reads Organization/Branch status without parent locks, and current_request_context does not revalidate their live status, so a parent-tenant suspension racing after Bootstrap's status check is not ruled out. Define one global lock order and fixed-purpose lifecycle commands, then test every mutation path and stale-capability behavior."
+    },
+    {
+      "id": "PTB-24",
+      "requirement": "Function creation, PUBLIC revoke and narrow EXECUTE grant are atomic; a failed installation leaves no executable partial object.",
+      "status": "PASS_SYNTHETIC",
+      "evidence": [
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_ptb24_atomic_install_failure_rolls_back_function_acl_and_grant"
+        },
+        {
+          "pull_request": 37,
+          "commit": "1865ec4cd9f24c0dbe1cb85fd111e629f7c5e79f",
+          "workflow_run": 50456002868,
+          "job": 155684604241,
+          "postgresql": "18.7",
+          "result": "PASS"
+        }
+      ],
+      "remaining_gap": "The proof is a synthetic transactional DDL/ACL probe, not the production installer or deployment entry point. A production migration and deployment runner must preserve the atomic sequence and be independently reviewed and tested."
+    }
+  ],
+  "non_ptb_blockers": [
+    "Security and Database approval of the transaction-bound private capability source and exact SECURITY DEFINER owner/grants.",
+    "Stale capability row cleanup, retention, metrics and prepared-transaction policy.",
+    "Organization-scope tenant authorization and all associated RLS policies.",
+    "RoleAssignment RLS scoped to the selected trusted Membership; current RoleAssignment persistence fixture is integrity-only and not a tenant visibility proof.",
+    "Session cookie, CSRF, MFA, rotation, proxy topology and application UnitOfWork integration.",
+    "Shared audit ledger and lifecycle authority approval.",
+    "Complete User -> Membership -> Session -> RoleAssignment mutation/race matrix.",
+    "Formal Gate B closure criteria and owner approvals."
+  ]
+}
