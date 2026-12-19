@@ -11,6 +11,15 @@ on:
       - "tests/academic/**"
       - "tests/scheduling/**"
       - ".github/workflows/hud-aca-domain-tests.yml"
+  pull_request:
+    branches:
+      - feature/hud-aca-004-scheduling-foundation
+    paths:
+      - "backend/academic/**"
+      - "backend/scheduling/**"
+      - "tests/academic/**"
+      - "tests/scheduling/**"
+      - ".github/workflows/hud-aca-domain-tests.yml"
 
 permissions:
   contents: read
