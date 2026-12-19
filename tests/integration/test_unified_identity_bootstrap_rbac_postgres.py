@@ -1006,11 +1006,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text(
                     """
                     SELECT identity.transition_membership_state(
-                        :m, 'suspended', :actor, 'MEMBERSHIP_SUSPENDED'
+                        :m, 'suspended', 'MEMBERSHIP_SUSPENDED'
                     )
                     """
                 ),
-                {"actor":SEED_USERS["grantor"],"m":self.membership_id},
+                {"m":self.membership_id},
             )
         # Suspended target Memberships are intentionally invisible to the app
         # under the tenant RLS policy; inspect lifecycle side effects as test admin.
@@ -1027,11 +1027,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text(
                     """
                     SELECT identity.transition_membership_state(
-                        :m, 'active', :actor, 'MEMBERSHIP_REACTIVATED'
+                        :m, 'active', 'MEMBERSHIP_REACTIVATED'
                     )
                     """
                 ),
-                {"actor":SEED_USERS["grantor"],"m":self.membership_id},
+                {"m":self.membership_id},
             )
         with self.app_engine.connect() as connection:
             self._bootstrap(connection, bytes.fromhex("a1" * 32))
@@ -1069,11 +1069,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text(
                     """
                     SELECT identity.transition_membership_state(
-                        :m, 'ended', :actor, 'MEMBERSHIP_ENDED'
+                        :m, 'ended', 'MEMBERSHIP_ENDED'
                     )
                     """
                 ),
-                {"actor":SEED_USERS["grantor"],"m":self.membership_id},
+                {"m":self.membership_id},
             )
         # Ended target Memberships are intentionally invisible to the app;
         # verify the terminal RoleAssignment updates through the isolated test admin.
@@ -1571,11 +1571,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text(
                     """
                     SELECT identity.transition_membership_state(
-                        :membership_id, 'suspended', :actor_id, 'INTEGRATION_TEST'
+                        :membership_id, 'suspended', 'INTEGRATION_TEST'
                     )
                     """
                 ),
-                {"membership_id": self.membership_id, "actor_id": SEED_USERS["grantor"]},
+                {"membership_id": self.membership_id},
             )
 
         with self.app_engine.connect() as connection:
@@ -1583,7 +1583,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text(
                     "SELECT has_table_privilege(current_user,'identity.memberships','SELECT'), "
                     "has_function_privilege(current_user, "
-                    "'identity.transition_membership_state(uuid,text,uuid,text)','EXECUTE')"
+                    "'identity.transition_membership_state(uuid,text,text)','EXECUTE')"
                 )
             ).one()
             self.assertEqual(tuple(privileges), (False, True))
@@ -1718,11 +1718,11 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 text(
                     """
                     SELECT identity.transition_membership_state(
-                        :membership_id, 'suspended', :actor_id, 'JOURNAL_TEST'
+                        :membership_id, 'suspended', 'JOURNAL_TEST'
                     )
                     """
                 ),
-                {"membership_id": self.membership_id, "actor_id": SEED_USERS["grantor"]},
+                {"membership_id": self.membership_id},
             )
 
         with self.admin_engine.connect() as connection:
@@ -2584,9 +2584,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             connection.execute(text("""
                 SELECT identity.transition_membership_state(
                     '60000000-0000-0000-0000-000000000101','suspended',
-                    :actor,'CI_MEMBERSHIP_SUSPEND'
+                    'CI_MEMBERSHIP_SUSPEND'
                 )
-            """),{"actor":SEED_USERS["grantor"]})
+            """))
         try:
             with self.app_engine.begin() as connection:
                 self.assertEqual(self._bootstrap(connection,bytes.fromhex("a1"*32)),[])
