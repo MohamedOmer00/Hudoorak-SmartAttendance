@@ -980,6 +980,13 @@ AS $function$
 DECLARE
     v_user_id UUID;
     v_actor_user_id UUID;
+    v_context_kind TEXT;
+    v_context_organization_id INTEGER;
+    v_context_branch_id INTEGER;
+    v_context_scope_type TEXT;
+    v_target_organization_id INTEGER;
+    v_target_branch_id INTEGER;
+    v_target_scope_type TEXT;
     v_current_state TEXT;
 BEGIN
     IF session_user <> 'hudoorak_app' THEN
@@ -987,29 +994,70 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
-    PERFORM pg_catalog.pg_advisory_xact_lock_shared(20261215, 77001);
-
-    SELECT user_id INTO v_actor_user_id
-      FROM private_auth.current_account_context();
-    IF NOT FOUND OR v_actor_user_id IS NULL THEN
-        RAISE EXCEPTION 'A trusted platform account context is required'
-            USING ERRCODE = '42501';
-    END IF;
-
     IF NOT EXISTS (
         SELECT 1
-          FROM security_trial.current_platform_permission_keys()
-         WHERE permission_key = 'platform.memberships.manage'
+          FROM pg_catalog.pg_locks
+         WHERE locktype = 'advisory'
+           AND pid = pg_catalog.pg_backend_pid()
+           AND classid = 20261215::OID
+           AND objid = 77001::OID
+           AND objsubid = 2
+           AND mode = 'ExclusiveLock'
+           AND granted
     ) THEN
-        RAISE EXCEPTION 'Membership lifecycle permission is required'
+        RAISE EXCEPTION 'The exclusive platform lifecycle gate is required'
             USING ERRCODE = '42501';
     END IF;
 
-    SELECT m.user_id INTO v_user_id
+    SELECT user_id, context_kind, organization_id, branch_id, scope_type
+      INTO v_actor_user_id, v_context_kind, v_context_organization_id,
+           v_context_branch_id, v_context_scope_type
+      FROM private_auth.current_session_identity();
+    IF NOT FOUND OR v_actor_user_id IS NULL THEN
+        RAISE EXCEPTION 'A trusted Session capability is required'
+            USING ERRCODE = '42501';
+    END IF;
+
+    SELECT m.user_id, m.organization_id, m.branch_id, m.scope_type, m.membership_state
+      INTO v_user_id, v_target_organization_id, v_target_branch_id,
+           v_target_scope_type, v_current_state
       FROM identity.memberships AS m
      WHERE m.membership_id = p_membership_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Membership does not exist' USING ERRCODE = '23503';
+    END IF;
+
+    IF v_context_kind = 'account_only' THEN
+        IF NOT EXISTS (
+            SELECT 1
+              FROM security_trial.current_platform_permission_keys()
+             WHERE permission_key = 'platform.memberships.manage'
+        ) THEN
+            RAISE EXCEPTION 'Platform Membership lifecycle permission is required'
+                USING ERRCODE = '42501';
+        END IF;
+    ELSIF v_context_kind = 'tenant_membership' THEN
+        IF NOT EXISTS (
+            SELECT 1
+              FROM security_trial.current_permission_keys()
+             WHERE permission_key = 'identity.memberships.manage'
+        ) THEN
+            RAISE EXCEPTION 'Membership lifecycle permission is required'
+                USING ERRCODE = '42501';
+        END IF;
+        IF v_context_organization_id IS DISTINCT FROM v_target_organization_id
+           OR NOT (
+               (v_context_scope_type = 'organization')
+               OR (v_context_scope_type = 'branch'
+                   AND v_target_scope_type = 'branch'
+                   AND v_context_branch_id = v_target_branch_id)
+           ) THEN
+            RAISE EXCEPTION 'Membership target is outside the actor capability scope'
+                USING ERRCODE = '42501';
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'This Session context cannot manage Memberships'
+            USING ERRCODE = '42501';
     END IF;
 
     IF v_actor_user_id = v_user_id
@@ -1097,6 +1145,9 @@ $function$;
 
 ALTER FUNCTION identity.transition_membership_state(UUID, TEXT, TEXT)
     OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.transition_membership_state(UUID, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.transition_membership_state(UUID, TEXT, TEXT)
+    TO hudoorak_app;
 REVOKE ALL ON FUNCTION identity.transition_membership_state(UUID, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.transition_membership_state(UUID, TEXT, TEXT)
     TO hudoorak_app;
