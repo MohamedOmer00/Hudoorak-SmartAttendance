@@ -67,9 +67,12 @@ Implemented subset:
 
 - Bootstrap now takes transaction advisory locks in the declared order: User → Organization → Branch → Membership → Session.
 - Current-session rotation and revocation acquire the same lock sequence before mutating the Session.
-- Existing Membership suspension test remains in the stacked PTB-23 suite.
+- Existing Membership suspension race test remains in the stacked PTB-23 suite.
+- Added true PostgreSQL concurrent-waiter tests for current-session revocation and rotation. Each test observes the second Bootstrap blocked on the advisory lock, commits the lifecycle change, and verifies the waiter cannot reuse the old credential.
 
-**Still incomplete:** authorized User suspension/credential-reset, Organization state changes, Branch state changes, and the corresponding concurrent-waiter tests. These commands require a verified actor and permission contract. Direct caller-supplied actor IDs without authorization are not an acceptable substitute. PTB-23 remains PARTIAL.
+Added race coverage: `test_session_revocation_waits_for_and_invalidates_waiting_bootstrap` and `test_session_rotation_waits_for_and_invalidates_old_digest_bootstrap`.
+
+**Still incomplete:** authorized User suspension/credential-reset, Organization state changes, Branch state changes, and their corresponding concurrent-waiter tests. These commands require a verified actor and permission contract. Direct caller-supplied actor IDs without authorization are not an acceptable substitute. PTB-23 remains PARTIAL.
 
 ## Validation status
 
