@@ -4,9 +4,9 @@
 |---|---|
 | Project | Hudoorak SmartAttendance |
 | Work item | G2 — Physical ERD |
-| Version | 0.1 |
+| Version | 0.2 |
 | Date | 2026-12-19 |
-| Status | REVIEW-READY DESIGN PROPOSAL — NOT DDL / ORM / MIGRATION APPROVAL |
+| Status | PROJECT-OWNER APPROVED PHYSICAL DESIGN BASELINE — NOT DDL / ORM / MIGRATION APPROVAL |
 | Database baseline | PostgreSQL 18.x; ADR-HUD-002-003 currently names 18.7 as the pilot baseline |
 | Parent | G1 closure and G2 entry record |
 | Logical source | HUD-ACA-005 v1.1 and reconciled logical ERD v0.2 |
@@ -22,7 +22,7 @@ The model follows these principles:
 
 1. Preserve existing public-schema Organization, Branch, Student, attendance, and biometric records. Do not rename or copy legacy tables.
 2. Store new global identity records in the proposed `identity` schema.
-3. Store new academic-domain records in the proposed `academic` schema. The creation of this schema is a design recommendation requiring physical-schema approval.
+3. Store new academic-domain records in the proposed `academic` schema. The creation of this schema is included in the owner-approved physical design; actual database changes remain subject to the separate implementation and security gates.
 4. Keep role/permission persistence separate in a proposed `security` schema; the permission catalogue and exact role-combination allowlist are not active grants.
 5. Keep notification delivery as an outbox integration boundary; provider secrets and provider-specific execution stay outside academic transaction logic.
 6. Every new tenant-owned row carries an explicit `organization_id INTEGER` unless a reviewed global-identity boundary requires otherwise.
@@ -391,4 +391,4 @@ The following are intentionally excluded from the G2 approval boundary:
 | ORM / migration / DDL approval | NOT GRANTED |
 | Production security/operations approval | NOT GRANTED |
 
-**G2 ERD output: prepared for owner review. No database object has been created or modified.**
+**G2 ERD: APPROVED BY THE PROJECT OWNER on 2026-12-19 through the explicit approval in this conversation and PR #44. This accepts the physical design baseline only; it does not authorize DDL, ORM, Alembic migrations, grants, RLS, or production deployment. No database object has been created or modified.**
