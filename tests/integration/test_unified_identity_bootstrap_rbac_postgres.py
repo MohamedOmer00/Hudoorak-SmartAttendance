@@ -34,6 +34,7 @@ from backend.modules.identity.api.session_runtime import (
     SESSION_COOKIE_NAME,
     router as identity_session_router,
 )
+from backend.modules.identity.api.platform_lifecycle import router as identity_platform_lifecycle_router
 
 from backend.modules.identity.domain.errors import DependencyUnavailable
 from backend.modules.identity.domain.value_objects import SessionCredential
@@ -5302,6 +5303,374 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     text("DELETE FROM identity.sessions WHERE session_id=:id"),
                     {"id": session_id},
                 )
+
+
+    def _ci_password_hasher(self):
+        return Argon2idPasswordHasher(
+            Argon2idPasswordHasherConfig(
+                memory_cost_kib=19_456,
+                time_cost=2,
+                parallelism=1,
+                salt_len=16,
+                hash_len=32,
+                max_verify_memory_cost_kib=65_536,
+                max_verify_time_cost=2,
+                max_verify_parallelism=1,
+                max_verify_salt_len=64,
+                max_verify_hash_len=64,
+                max_encoded_hash_length=512,
+                max_concurrent_operations=1,
+                concurrent_memory_budget_kib=65_536,
+                capacity_wait_seconds=3.0,
+                profile_id="ci-argon2id-platform-lifecycle",
+                config_version=1,
+            )
+        )
+
+    def _platform_lifecycle_test_app(self, hasher=None):
+        pooler_sessions = sessionmaker(
+            bind=self.pooler_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(pooler_sessions)
+        app.state.identity_login_session_factory = pooler_sessions
+        app.state.identity_password_hasher = hasher or self._ci_password_hasher()
+        app.include_router(identity_session_router)
+        app.include_router(identity_platform_lifecycle_router)
+        return app, pooler_sessions
+
+    def _set_platform_test_cookie(self, session_id: str, raw_secret: str, csrf_token: str) -> None:
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    UPDATE identity.sessions
+                       SET session_secret_digest=:digest, csrf_token_digest=:csrf
+                     WHERE session_id=:session_id
+                    """
+                ),
+                {
+                    "digest": hashlib.sha256(raw_secret.encode("utf-8")).digest(),
+                    "csrf": hashlib.sha256(csrf_token.encode("utf-8")).digest(),
+                    "session_id": session_id,
+                },
+            )
+
+    def test_platform_user_suspension_password_reset_and_verified_relogin(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        hasher = self._ci_password_hasher()
+        user_id = new_id()
+        login_identifier = f"{uuid.uuid4().hex}@platform.example.org"
+        old_password = "Initial password for platform lifecycle"
+        new_password = "Replacement password after verified reset"
+        session_id = new_id()
+        target_secret = f"target-user-session-{uuid.uuid4().hex}"
+        target_csrf = f"target-user-csrf-{uuid.uuid4().hex}"
+        platform_secret = f"platform-admin-cookie-{uuid.uuid4().hex}"
+        platform_csrf = f"platform-admin-csrf-{uuid.uuid4().hex}"
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("INSERT INTO identity.users(user_id,account_state) VALUES (:u,'active')"),
+                {"u": user_id},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.user_login_identifiers
+                        (identifier_id,user_id,identifier_type,identifier_normalized,verified_at)
+                    VALUES (:id,:u,'email',:identifier,clock_timestamp())
+                    """
+                ),
+                {"id": new_id(), "u": user_id, "identifier": login_identifier},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.user_credentials(user_id,password_hash,credential_version)
+                    VALUES (:u,:password_hash,1)
+                    """
+                ),
+                {"u": user_id, "password_hash": hasher.hash(old_password).value},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,issued_at,last_activity_at,
+                         idle_expires_at,absolute_expires_at,last_reauthenticated_at,
+                         last_secret_rotated_at,secret_version)
+                    VALUES
+                        (:session_id,:u,:digest,:csrf,1,'none',NULL,0,'ptb23-user-state',
+                         clock_timestamp(),clock_timestamp(),
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',
+                         clock_timestamp(),clock_timestamp(),1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "u": user_id,
+                    "digest": hashlib.sha256(target_secret.encode("utf-8")).digest(),
+                    "csrf": hashlib.sha256(target_csrf.encode("utf-8")).digest(),
+                },
+            )
+
+        self._set_platform_test_cookie(
+            "60000000-0000-0000-0000-000000000204",
+            platform_secret,
+            platform_csrf,
+        )
+        app, pooler_sessions = self._platform_lifecycle_test_app(hasher)
+        store = SqlAlchemyPostgresLoginStore(
+            pooler_sessions,
+            session_policy_version="ci-session-policy-platform-reset",
+        )
+        app.state.identity_login_store = store
+
+        try:
+            with TestClient(app, base_url="https://testserver") as client:
+                headers = {"X-CSRF-Token": platform_csrf}
+                suspended = client.post(
+                    f"/api/identity/platform/users/{user_id}/state",
+                    json={"new_state": "suspended", "reason": "PTB23 integration suspension"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(suspended.status_code, 200, suspended.text)
+                self.assertEqual(suspended.json()["new_state"], "suspended")
+                self.assertEqual(suspended.json()["credential_version"], 2)
+
+                with self.admin_engine.connect() as admin:
+                    state, version, revoked_at = admin.execute(
+                        text(
+                            """
+                            SELECT u.account_state,u.credential_version,s.revoked_at
+                            FROM identity.users u
+                            JOIN identity.sessions s ON s.user_id=u.user_id
+                            WHERE u.user_id=:u AND s.session_id=:session_id
+                            """
+                        ),
+                        {"u": user_id, "session_id": session_id},
+                    ).one()
+                    self.assertEqual((state, version), ("suspended", 2))
+                    self.assertIsNotNone(revoked_at)
+                    admin.rollback()
+
+                reset = client.post(
+                    f"/api/identity/platform/users/{user_id}/password:reset",
+                    json={"new_password": new_password, "reason": "PTB21 verified password reset"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(reset.status_code, 200, reset.text)
+                self.assertEqual(reset.json()["credential_version"], 3)
+
+                reactivated = client.post(
+                    f"/api/identity/platform/users/{user_id}/state",
+                    json={"new_state": "active", "reason": "PTB23 reactivation after reset"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(reactivated.status_code, 200, reactivated.text)
+                self.assertEqual(reactivated.json()["credential_version"], 4)
+
+                login = client.post(
+                    "/api/identity/session/login",
+                    json={"identifier": login_identifier, "password": new_password},
+                )
+                self.assertEqual(login.status_code, 200, login.text)
+                self.assertTrue(login.json()["authenticated"])
+                self.assertNotEqual(login.json()["session_id"], session_id)
+                with self.admin_engine.connect() as admin:
+                    audit_count = admin.execute(
+                        text(
+                            """
+                            SELECT count(*) FROM private_identity.account_lifecycle_events
+                            WHERE target_type='USER' AND target_id=:target
+                            """
+                        ),
+                        {"target": user_id},
+                    ).scalar_one()
+                    self.assertEqual(audit_count, 3)
+                    admin.rollback()
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.session_audit_events WHERE user_id=:u"),
+                    {"u": user_id},
+                )
+                admin.execute(text("DELETE FROM identity.sessions WHERE user_id=:u"), {"u": user_id})
+                admin.execute(
+                    text("DELETE FROM identity.user_login_identifiers WHERE user_id=:u"),
+                    {"u": user_id},
+                )
+                admin.execute(text("DELETE FROM identity.user_credentials WHERE user_id=:u"), {"u": user_id})
+                admin.execute(text("DELETE FROM identity.users WHERE user_id=:u"), {"u": user_id})
+
+    def test_platform_organization_branch_and_membership_transitions_fail_closed_and_audit(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        user_id = new_id()
+        membership_id = new_id()
+        session_id = new_id()
+        raw_secret = f"scoped-target-session-{uuid.uuid4().hex}"
+        csrf = f"scoped-target-csrf-{uuid.uuid4().hex}"
+        platform_secret = f"platform-scope-cookie-{uuid.uuid4().hex}"
+        platform_csrf = f"platform-scope-csrf-{uuid.uuid4().hex}"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("INSERT INTO identity.users(user_id,account_state) VALUES (:u,'active')"),
+                {"u": user_id},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.memberships
+                        (membership_id,user_id,organization_id,scope_type,branch_id,membership_state)
+                    VALUES (:m,:u,1001,'branch',880001,'active')
+                    """
+                ),
+                {"m": membership_id, "u": user_id},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,issued_at,last_activity_at,
+                         idle_expires_at,absolute_expires_at,last_reauthenticated_at,
+                         last_secret_rotated_at,secret_version)
+                    VALUES
+                        (:session_id,:u,:digest,:csrf,1,'tenant_membership',:m,1,
+                         'ptb23-org-branch-membership',clock_timestamp(),clock_timestamp(),
+                         clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',
+                         clock_timestamp(),clock_timestamp(),1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "u": user_id,
+                    "digest": digest,
+                    "csrf": hashlib.sha256(csrf.encode("utf-8")).digest(),
+                    "m": membership_id,
+                },
+            )
+
+        self._set_platform_test_cookie(
+            "60000000-0000-0000-0000-000000000204",
+            platform_secret,
+            platform_csrf,
+        )
+        app, _ = self._platform_lifecycle_test_app()
+        try:
+            with TestClient(app, base_url="https://testserver") as client:
+                headers = {"X-CSRF-Token": platform_csrf}
+                org_off = client.post(
+                    "/api/identity/platform/organizations/1001/state",
+                    json={"new_status": "suspended", "reason": "PTB23 organization suspension"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(org_off.status_code, 200, org_off.text)
+                with self.app_engine.begin() as connection:
+                    self.assertEqual(self._bootstrap(connection, digest), [])
+
+                org_on = client.post(
+                    "/api/identity/platform/organizations/1001/state",
+                    json={"new_status": "active", "reason": "PTB23 organization reactivation"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(org_on.status_code, 200, org_on.text)
+                with self.app_engine.begin() as connection:
+                    self.assertEqual(len(self._bootstrap(connection, digest)), 1)
+
+                branch_off = client.post(
+                    "/api/identity/platform/organizations/1001/branches/880001/state",
+                    json={"new_status": "suspended", "reason": "PTB23 branch suspension"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(branch_off.status_code, 200, branch_off.text)
+                with self.app_engine.begin() as connection:
+                    self.assertEqual(self._bootstrap(connection, digest), [])
+
+                branch_on = client.post(
+                    "/api/identity/platform/organizations/1001/branches/880001/state",
+                    json={"new_status": "active", "reason": "PTB23 branch reactivation"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(branch_on.status_code, 200, branch_on.text)
+                with self.app_engine.begin() as connection:
+                    self.assertEqual(len(self._bootstrap(connection, digest)), 1)
+
+                membership_off = client.post(
+                    f"/api/identity/platform/memberships/{membership_id}/state",
+                    json={"new_state": "suspended", "reason_code": "PTB23_MEMBERSHIP_SUSPENDED"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(membership_off.status_code, 200, membership_off.text)
+                with self.app_engine.begin() as connection:
+                    self.assertEqual(self._bootstrap(connection, digest), [])
+
+                membership_on = client.post(
+                    f"/api/identity/platform/memberships/{membership_id}/state",
+                    json={"new_state": "active", "reason_code": "PTB23_MEMBERSHIP_RESTORED"},
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers=headers,
+                )
+                self.assertEqual(membership_on.status_code, 200, membership_on.text)
+                with self.app_engine.begin() as connection:
+                    self.assertEqual(len(self._bootstrap(connection, digest)), 1)
+
+                with self.admin_engine.connect() as admin:
+                    account_events = admin.execute(
+                        text(
+                            """
+                            SELECT count(*) FROM private_identity.account_lifecycle_events
+                            WHERE (target_type='ORGANIZATION' AND target_id='1001')
+                               OR (target_type='BRANCH' AND target_id='880001')
+                            """
+                        )
+                    ).scalar_one()
+                    membership_events = admin.execute(
+                        text(
+                            """
+                            SELECT count(*) FROM private_identity.membership_lifecycle_events
+                            WHERE membership_id=:m
+                            """
+                        ),
+                        {"m": membership_id},
+                    ).scalar_one()
+                    self.assertEqual(account_events, 4)
+                    self.assertEqual(membership_events, 2)
+                    admin.rollback()
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(text("DELETE FROM identity.sessions WHERE session_id=:id"), {"id": session_id})
+                admin.execute(text("DELETE FROM identity.memberships WHERE membership_id=:id"), {"id": membership_id})
+                admin.execute(text("DELETE FROM identity.users WHERE user_id=:id"), {"id": user_id})
 
     def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
         if self.pooler_engine is None:
