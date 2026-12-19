@@ -5469,6 +5469,14 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         try:
             with TestClient(app, base_url="https://testserver") as client:
                 headers = {"X-CSRF-Token": platform_csrf}
+                non_platform = client.post(
+                    f"/api/identity/platform/users/{user_id}/state",
+                    json={"new_state": "suspended", "reason": "Must not self-grant platform authority"},
+                    cookies={SESSION_COOKIE_NAME: target_secret},
+                    headers={"X-CSRF-Token": target_csrf},
+                )
+                self.assertEqual(non_platform.status_code, 403, non_platform.text)
+
                 suspended = client.post(
                     f"/api/identity/platform/users/{user_id}/state",
                     json={"new_state": "suspended", "reason": "PTB23 integration suspension"},
