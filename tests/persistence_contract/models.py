@@ -573,6 +573,7 @@ class LectureSession(G3Base):
         UniqueConstraint("organization_id", "lecture_session_id", name="uq_g3_lecture_org_id"),
         UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", name="uq_g3_lecture_slot_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", name="uq_g3_lecture_level_tuple"),
+        UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_scope_time"),
         UniqueConstraint("organization_id", "schedule_slot_id", "scheduled_start_at", name="uq_g3_lecture_slot_occurrence"),
         CheckConstraint("scheduled_start_at < scheduled_end_at", name="ck_g3_lecture_time"),
         CheckConstraint(
