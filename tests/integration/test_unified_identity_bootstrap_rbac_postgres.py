@@ -30,6 +30,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.modules.identity.api.session_runtime import (
+    CSRF_COOKIE_NAME,
     SESSION_COOKIE_NAME,
     router as identity_session_router,
 )
@@ -4659,11 +4660,13 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
 
         raw_secret = "ptb20-fastapi-organization-cookie"
+        csrf_token = "ptb20-csrf-proof"
         digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(csrf_token.encode("utf-8")).digest()
         with self.admin_engine.begin() as admin:
             admin.execute(
-                text("UPDATE identity.sessions SET session_secret_digest=:digest WHERE session_id=:id"),
-                {"digest": digest, "id": "60000000-0000-0000-0000-000000000203"},
+                text("UPDATE identity.sessions SET session_secret_digest=:digest, csrf_token_digest=:csrf WHERE session_id=:id"),
+                {"digest": digest, "csrf": csrf_digest, "id": "60000000-0000-0000-0000-000000000203"},
             )
 
         factory = SqlAlchemyCapabilityUnitOfWorkFactory(
@@ -4682,14 +4685,36 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 "/api/identity/session/context",
                 cookies={SESSION_COOKIE_NAME: raw_secret},
             )
+            self.assertEqual(response.status_code, 200, response.text)
+            payload = response.json()
+            self.assertEqual(payload["context_kind"], "tenant_membership")
+            self.assertEqual(payload["scope_type"], "organization")
+            self.assertEqual(payload["organization_id"], 1001)
+            self.assertIsNone(payload["branch_id"])
+            self.assertEqual(payload["membership_id"], "60000000-0000-0000-0000-000000000103")
 
-        self.assertEqual(response.status_code, 200, response.text)
-        payload = response.json()
-        self.assertEqual(payload["context_kind"], "tenant_membership")
-        self.assertEqual(payload["scope_type"], "organization")
-        self.assertEqual(payload["organization_id"], 1001)
-        self.assertIsNone(payload["branch_id"])
-        self.assertEqual(payload["membership_id"], "60000000-0000-0000-0000-000000000103")
+            rotation = client.post(
+                "/api/identity/session/rotate",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+                headers={"X-CSRF-Token": csrf_token},
+            )
+            self.assertEqual(rotation.status_code, 200, rotation.text)
+            self.assertEqual(rotation.json()["secret_version"], 2)
+            new_secret = rotation.cookies.get(SESSION_COOKIE_NAME)
+            new_csrf = rotation.cookies.get(CSRF_COOKIE_NAME)
+            self.assertTrue(new_secret)
+            self.assertTrue(new_csrf)
+
+            refreshed = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+            )
+            self.assertEqual(refreshed.status_code, 200, refreshed.text)
+            stale = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: raw_secret},
+            )
+            self.assertEqual(stale.status_code, 401)
 
 if __name__ == "__main__":
     unittest.main()
