@@ -561,13 +561,26 @@ class AcademicRoom(G3Base):
 class LectureSession(G3Base):
     __tablename__ = "lecture_sessions"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "schedule_slot_id", "schedule_plan_id", "branch_id"],
+            ["academic.schedule_slots.organization_id", "academic.schedule_slots.schedule_slot_id", "academic.schedule_slots.schedule_plan_id", "academic.schedule_slots.branch_id"],
+            name="fk_g3_lecture_schedule_slot_scope", ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(["organization_id", "study_level_id"], ["academic.study_levels.organization_id", "academic.study_levels.study_level_id"], name="fk_g3_lecture_study_level", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "responsible_employee_id"], ["identity.employees.organization_id", "identity.employees.employee_id"], name="fk_g3_lecture_employee", ondelete="RESTRICT"),
-        ForeignKeyConstraint(["organization_id", "room_id"], ["academic.rooms.organization_id", "academic.rooms.room_id"], name="fk_g3_lecture_room", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "room_id"], ["academic.rooms.organization_id", "academic.rooms.branch_id", "academic.rooms.room_id"], name="fk_g3_lecture_room_branch", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "replacement_for_session_id"], ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id"], name="fk_g3_lecture_replacement_same_org", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", name="uq_g3_lecture_org_id"),
+        UniqueConstraint("organization_id", "lecture_session_id", "schedule_slot_id", name="uq_g3_lecture_slot_tuple"),
         UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", name="uq_g3_lecture_level_tuple"),
-        UniqueConstraint("organization_id", "lecture_session_id", "study_level_id", "scheduled_start_at", "scheduled_end_at", name="uq_g3_lecture_scope_time"),
+        UniqueConstraint("organization_id", "schedule_slot_id", "scheduled_start_at", name="uq_g3_lecture_slot_occurrence"),
         CheckConstraint("scheduled_start_at < scheduled_end_at", name="ck_g3_lecture_time"),
+        CheckConstraint(
+            "(actual_start_at IS NULL AND actual_end_at IS NULL) OR "
+            "(actual_start_at IS NOT NULL AND actual_end_at IS NOT NULL AND actual_start_at < actual_end_at)",
+            name="ck_g3_lecture_actual_time_pair",
+        ),
+        CheckConstraint("replacement_for_session_id IS NULL OR replacement_for_session_id <> lecture_session_id", name="ck_g3_lecture_not_self_replacement"),
         CheckConstraint("session_state IN ('scheduled', 'open', 'completed', 'cancelled')", name="ck_g3_lecture_state"),
         ExcludeConstraint(
             ("organization_id", "="), ("room_id", "="),
@@ -585,12 +598,18 @@ class LectureSession(G3Base):
     )
     lecture_session_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     organization_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    schedule_slot_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    schedule_plan_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    branch_id: Mapped[int] = mapped_column(Integer, nullable=False)
     study_level_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     responsible_employee_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     room_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     scheduled_start_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
     scheduled_end_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    actual_start_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    actual_end_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
     session_state: Mapped[str] = mapped_column(String(16), nullable=False)
+    replacement_for_session_id: Mapped[object | None] = mapped_column(Uuid(as_uuid=True))
 
 
 class LectureSessionOffering(G3Base):
@@ -850,7 +869,7 @@ class ScheduleSlot(G3Base):
         CheckConstraint("slot_state IN ('active', 'inactive', 'cancelled')", name="ck_g3_slot_state"),
         ExcludeConstraint(
             ("organization_id", "="), ("responsible_employee_id", "="), ("weekday", "="),
-            (text("tsrange(local_start, local_end, '[)')"), "&&"),
+            (text("tsrange(timestamp '2000-01-01' + local_start, timestamp '2000-01-01' + local_end, '[)')"), "&&"),
             (text("daterange(valid_from, valid_to, '[]')"), "&&"),
             using="gist", where=text("slot_state = 'active'"),
             name="ex_g3_slot_employee_recurring_overlap",
