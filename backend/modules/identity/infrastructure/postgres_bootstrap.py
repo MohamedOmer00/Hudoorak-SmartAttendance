@@ -11,9 +11,14 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.modules.identity.domain.errors import Unauthenticated, ValidationFailed
+from backend.modules.identity.domain.errors import (
+    DependencyUnavailable,
+    Unauthenticated,
+    ValidationFailed,
+)
 from backend.modules.identity.domain.value_objects import SessionCredential
 
 
@@ -81,10 +86,17 @@ class SqlAlchemyPostgresIdentityBootstrap:
         # This exact enlisted Connection remains pinned for later protected queries.
         connection = session.connection()
         digest = self._digest_adapter.digest(credential)
-        row = connection.execute(
-            self._BOOTSTRAP_SQL,
-            {"session_secret_digest": digest},
-        ).mappings().one_or_none()
+        try:
+            row = connection.execute(
+                self._BOOTSTRAP_SQL,
+                {"session_secret_digest": digest},
+            ).mappings().one_or_none()
+        except SQLAlchemyError:
+            # Do not propagate SQLAlchemy StatementError/DBAPI details through the
+            # identity boundary; engine logging must also use hide_parameters=True.
+            raise DependencyUnavailable(
+                "Identity persistence is temporarily unavailable."
+            ) from None
 
         if row is None:
             raise Unauthenticated("The session is invalid, expired, revoked or not eligible.")
@@ -107,7 +119,12 @@ class SqlAlchemyPostgresIdentityBootstrap:
         if context.scope_type != "branch" or context.branch_id <= 0:
             raise ValidationFailed("The current Bootstrap contract supports branch scope only.")
 
-        capability = connection.execute(self._CAPABILITY_SQL).mappings().one_or_none()
+        try:
+            capability = connection.execute(self._CAPABILITY_SQL).mappings().one_or_none()
+        except SQLAlchemyError:
+            raise DependencyUnavailable(
+                "Identity persistence is temporarily unavailable."
+            ) from None
         if capability is None:
             raise Unauthenticated("PostgreSQL did not establish a valid request capability.")
 
