@@ -1154,14 +1154,29 @@ CREATE TABLE private_auth.request_contexts (
     deployment_generation UUID NOT NULL,
     session_id UUID NOT NULL REFERENCES identity.sessions(session_id) ON DELETE RESTRICT,
     user_id UUID NOT NULL,
-    membership_id UUID NOT NULL,
-    scope_type TEXT NOT NULL CHECK (scope_type = 'branch'),
-    organization_id INTEGER NOT NULL,
-    branch_id INTEGER NOT NULL,
+    context_kind TEXT NOT NULL CHECK (context_kind IN ('tenant_membership', 'account_only')),
+    membership_id UUID NULL,
+    scope_type TEXT NULL CHECK (scope_type IN ('organization', 'branch')),
+    organization_id INTEGER NULL,
+    branch_id INTEGER NULL,
     issued_at TIMESTAMPTZ NOT NULL DEFAULT pg_catalog.clock_timestamp(),
     UNIQUE (backend_pid, transaction_id),
     FOREIGN KEY (user_id, membership_id)
-        REFERENCES identity.memberships(user_id, membership_id) ON DELETE RESTRICT
+        REFERENCES identity.memberships(user_id, membership_id) ON DELETE RESTRICT,
+    CONSTRAINT ck_request_context_shape CHECK (
+        (context_kind = 'tenant_membership'
+         AND membership_id IS NOT NULL
+         AND scope_type IS NOT NULL
+         AND organization_id IS NOT NULL
+         AND ((scope_type = 'branch' AND branch_id IS NOT NULL)
+              OR (scope_type = 'organization' AND branch_id IS NULL)))
+        OR
+        (context_kind = 'account_only'
+         AND membership_id IS NULL
+         AND scope_type IS NULL
+         AND organization_id IS NULL
+         AND branch_id IS NULL)
+    )
 );
 ALTER TABLE private_auth.request_contexts OWNER TO hudoorak_context_owner;
 
@@ -1271,7 +1286,8 @@ RETURNS TABLE (
     resolved_scope_type TEXT,
     resolved_organization_id INTEGER,
     resolved_branch_id INTEGER,
-    resolved_context_version BIGINT
+    resolved_context_version BIGINT,
+    resolved_context_kind TEXT
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -1281,6 +1297,7 @@ DECLARE
     v_session_id UUID;
     v_user_id UUID;
     v_membership_id UUID;
+    v_selected_context_kind TEXT;
     v_scope_type TEXT;
     v_organization_id INTEGER;
     v_branch_id INTEGER;
@@ -1290,6 +1307,7 @@ DECLARE
     v_organization_status TEXT;
     v_branch_status TEXT;
     v_capability_id UUID;
+    v_context_kind TEXT;
 BEGIN
     IF session_user <> 'hudoorak_app'
        OR p_session_secret_digest IS NULL
@@ -1297,95 +1315,126 @@ BEGIN
         RETURN;
     END IF;
 
-    SELECT g.generation_id
-      INTO v_deployment_generation
+    SELECT g.generation_id INTO v_deployment_generation
       FROM private_auth.deployment_gate AS g
-     WHERE g.singleton IS TRUE
-       AND g.admission_state = 'active';
+     WHERE g.singleton IS TRUE AND g.admission_state = 'active';
     IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT s.session_id, s.user_id, s.selected_membership_id
-      INTO v_session_id, v_user_id, v_membership_id
+    SELECT s.session_id, s.user_id, s.selected_membership_id, s.selected_context_kind
+      INTO v_session_id, v_user_id, v_membership_id, v_selected_context_kind
       FROM identity.sessions AS s
      WHERE s.session_secret_digest = p_session_secret_digest
-       AND s.selected_context_kind = 'tenant_membership'
-       AND s.revoked_at IS NULL
-       AND s.revocation_reason IS NULL
+       AND s.selected_context_kind IN ('none', 'tenant_membership')
+       AND s.revoked_at IS NULL AND s.revocation_reason IS NULL
        AND s.idle_expires_at > pg_catalog.clock_timestamp()
        AND s.absolute_expires_at > pg_catalog.clock_timestamp();
-
     IF NOT FOUND THEN RETURN; END IF;
 
+    -- Global lock order: User -> Organization -> Branch -> Membership -> Session.
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
     );
-    PERFORM pg_catalog.pg_advisory_xact_lock(
-        pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
-    );
+
+    IF v_selected_context_kind = 'tenant_membership' THEN
+        SELECT m.scope_type, m.organization_id, m.branch_id
+          INTO v_scope_type, v_organization_id, v_branch_id
+          FROM identity.memberships AS m
+         WHERE m.membership_id = v_membership_id AND m.user_id = v_user_id;
+        IF NOT FOUND THEN RETURN; END IF;
+
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:tenant:organization:' || v_organization_id::TEXT, 20261215)
+        );
+        IF v_scope_type = 'branch' THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(
+                pg_catalog.hashtextextended('hudoorak:tenant:branch:' || v_organization_id::TEXT || ':' || v_branch_id::TEXT, 20261215)
+            );
+        ELSIF v_scope_type <> 'organization' OR v_branch_id IS NOT NULL THEN
+            RETURN;
+        END IF;
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended('hudoorak:identity:membership:' || v_membership_id::TEXT, 20261215)
+        );
+    ELSIF v_membership_id IS NOT NULL THEN
+        RETURN;
+    END IF;
+
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
     );
 
-    SELECT u.credential_version
-      INTO v_user_credential_version
+    SELECT u.credential_version INTO v_user_credential_version
       FROM identity.users AS u
-     WHERE u.user_id = v_user_id
-       AND u.account_state = 'active';
+     WHERE u.user_id = v_user_id AND u.account_state = 'active'
+     FOR SHARE;
     IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT m.scope_type, m.organization_id, m.branch_id
-      INTO v_scope_type, v_organization_id, v_branch_id
-      FROM identity.memberships AS m
-     WHERE m.membership_id = v_membership_id
-       AND m.user_id = v_user_id
-       AND m.membership_state = 'active'
-       AND m.ended_at IS NULL;
-    IF NOT FOUND OR v_scope_type <> 'branch' OR v_branch_id IS NULL THEN RETURN; END IF;
-
-    SELECT s.context_version
-      INTO v_context_version
+    SELECT s.context_version INTO v_context_version
       FROM identity.sessions AS s
-     WHERE s.session_id = v_session_id
-       AND s.user_id = v_user_id
-       AND s.selected_membership_id = v_membership_id
+     WHERE s.session_id = v_session_id AND s.user_id = v_user_id
        AND s.session_secret_digest = p_session_secret_digest
-       AND s.selected_context_kind = 'tenant_membership'
-       AND s.revoked_at IS NULL
-       AND s.revocation_reason IS NULL
+       AND s.selected_context_kind = v_selected_context_kind
+       AND s.selected_membership_id IS NOT DISTINCT FROM v_membership_id
+       AND s.revoked_at IS NULL AND s.revocation_reason IS NULL
        AND s.credential_version = v_user_credential_version
        AND s.secret_version > 0
        AND s.idle_expires_at > pg_catalog.clock_timestamp()
-       AND s.absolute_expires_at > pg_catalog.clock_timestamp();
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+     FOR SHARE;
     IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT o.status INTO v_organization_status
-      FROM tenant.organizations AS o WHERE o.organization_id = v_organization_id;
-    IF NOT FOUND OR v_organization_status <> 'active' THEN RETURN; END IF;
+    IF v_selected_context_kind = 'tenant_membership' THEN
+        SELECT m.scope_type, m.organization_id, m.branch_id
+          INTO v_scope_type, v_organization_id, v_branch_id
+          FROM identity.memberships AS m
+         WHERE m.membership_id = v_membership_id AND m.user_id = v_user_id
+           AND m.membership_state = 'active' AND m.ended_at IS NULL
+         FOR SHARE;
+        IF NOT FOUND THEN RETURN; END IF;
 
-    SELECT b.status INTO v_branch_status
-      FROM tenant.branches AS b
-     WHERE b.organization_id = v_organization_id AND b.id = v_branch_id;
-    IF NOT FOUND OR v_branch_status <> 'active' THEN RETURN; END IF;
+        SELECT o.status INTO v_organization_status
+          FROM tenant.organizations AS o
+         WHERE o.organization_id = v_organization_id FOR SHARE;
+        IF NOT FOUND OR v_organization_status <> 'active' THEN RETURN; END IF;
+
+        IF v_scope_type = 'branch' THEN
+            SELECT b.status INTO v_branch_status
+              FROM tenant.branches AS b
+             WHERE b.organization_id = v_organization_id AND b.id = v_branch_id
+             FOR SHARE;
+            IF NOT FOUND OR v_branch_status <> 'active' THEN RETURN; END IF;
+        ELSIF v_scope_type <> 'organization' OR v_branch_id IS NOT NULL THEN
+            RETURN;
+        END IF;
+        v_context_kind := 'tenant_membership';
+    ELSE
+        v_membership_id := NULL;
+        v_scope_type := NULL;
+        v_organization_id := NULL;
+        v_branch_id := NULL;
+        v_context_kind := 'account_only';
+    END IF;
 
     v_capability_id := pg_catalog.gen_random_uuid();
     BEGIN
         INSERT INTO private_auth.request_contexts (
             capability_id, backend_pid, transaction_id, deployment_generation,
-            session_id, user_id, membership_id, scope_type, organization_id, branch_id
+            context_kind, session_id, user_id, membership_id, scope_type,
+            organization_id, branch_id
         )
         VALUES (
             v_capability_id, pg_catalog.pg_backend_pid(), pg_catalog.pg_current_xact_id(),
-            v_deployment_generation, v_session_id, v_user_id, v_membership_id,
-            v_scope_type, v_organization_id, v_branch_id
+            v_deployment_generation, v_context_kind, v_session_id, v_user_id,
+            v_membership_id, v_scope_type, v_organization_id, v_branch_id
         );
     EXCEPTION WHEN unique_violation THEN
         RAISE EXCEPTION USING ERRCODE = '25001',
-            MESSAGE = 'one tenant context is already bound to this transaction';
+            MESSAGE = 'one identity context is already bound to this transaction';
     END;
 
     PERFORM pg_catalog.set_config('app.request_context_id', v_capability_id::TEXT, true);
     RETURN QUERY SELECT v_session_id, v_user_id, v_membership_id, v_scope_type,
-                        v_organization_id, v_branch_id, v_context_version;
+                        v_organization_id, v_branch_id, v_context_version, v_context_kind;
 END;
 $function$;
 
