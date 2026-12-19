@@ -1,6 +1,6 @@
 # HUD-REM-001 — Implementation Readiness Review
 
-**Status:** PARTIAL — canonical schema and test-only SQLAlchemy Capability adapter verified; session issuance, FastAPI composition and production migration remain blocked  
+**Status:** HISTORICAL READINESS BASELINE — its initial runtime gaps were addressed in the later PTB-09/11/20/21/23 synthetic implementation slice; production Gate B remains OPEN / BLOCKED  
 **Review branch:** `feature/hudoorak-capability-runtime-rem001`  
 **Review baseline:** `d9e784e0fe095948129fb9f8ae2c9227b2d78f36`  
 **Scope:** Read-only inspection of the existing runtime-adapter branch and the Bootstrap proof carried by this branch. This document does not authorize production migrations, production grants/RLS changes, deployment, or merge to `main`.
@@ -134,4 +134,16 @@ The following test-oriented implementation slice has now been added:
 - The Bootstrap fixture is branch-only. Organization scope remains REM-003.
 - Production DDL, production grants/RLS rollout, production roles, production data migration, and deployment remain out of scope.
 
-**Current status:** canonical schema decision accepted; ORM mapping, BYTEA Bootstrap adapter, capability-bound UnitOfWork and SQLAlchemy parameter/error redaction are verified in disposable PostgreSQL CI. Canonical session issuance, FastAPI runtime composition, Organization scope, production migration/data synchronization, server-side logging/APM redaction and operational admission remain incomplete. PTB-21 is PARTIAL_SYNTHETIC; Security Gate remains **OPEN**.
+**Historical checkpoint (superseded):** the initial REM-001 review correctly identified missing login/session issuance, FastAPI composition and organization scope at that earlier branch/revision.
+
+## Current implementation evidence — 2026-12-19
+
+The later integration branch `feature/hudoorak-ptb09-11-20-21-23-runtime-integration-v2` adds verified email/E.164 login with Argon2id, database-backed session issuance, request-scoped FastAPI Capability UnitOfWork composition, Organization-scope and account-only contexts, CSRF-bound session rotation/revocation, platform lifecycle commands and PostgreSQL concurrency tests.
+
+Current code-evidence commit `03dda104109758fb21cba819500601209470b06b` passed CI run [50482744030](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50482744030). The latest documentation/workflow head `093061b59e6d89270c81ee9381d955cdb315a506` also passed CI run [50483263184](https://github.com/MohamedOmer00/Hudoorak-SmartAttendance/actions/runs/50483263184): 8 FastAPI tests, 31 Argon2id tests, 11 Attendance session-binding tests and 88 PostgreSQL/RLS/PgBouncer integration tests.
+
+The detailed current synthetic disposition is in [HUD-REM-001 PTB implementation status](./HUD-REM-001-PTB-09-11-20-21-23-IMPLEMENTATION-STATUS.md). PTB-09/11/20/21/23 are `PASS_SYNTHETIC` for that tested slice.
+
+This does **not** close production Gate B. The canonical production migration, production data preflight, full production table-by-table RLS/grant inventory, complete server/APM redaction, production Argon2 capacity and distributed abuse controls, operational backup/restore/retention/recovery procedures and formal Security/Database/Operations approvals remain open. See [HUD-G1 Gate B Production Evidence Register](./HUD-G1-GATE-B-EVIDENCE-REGISTER.md).
+
+**Current status:** synthetic runtime implementation slice verified on the stated feature-branch heads; production Security Gate remains **OPEN / BLOCKED**. No production migration, DDL, grant, RLS rollout, database role change, or live data operation is authorized by these test results.
