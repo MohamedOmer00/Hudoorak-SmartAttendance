@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -94,6 +95,24 @@ class SqlAlchemyCapabilityUnitOfWork:
     @property
     def context(self) -> BootstrapSessionContext | None:
         return self._context
+
+    def acquire_platform_lifecycle_gate(self) -> None:
+        """Take the fixed exclusive lifecycle lock before establishing a capability."""
+        self._ensure_active()
+        if self._context is not None:
+            raise RuntimeError("The lifecycle gate must be acquired before Bootstrap.")
+        assert self._connection is not None
+        try:
+            self._connection.execute(
+                text(
+                    "SELECT pg_advisory_xact_lock("
+                    "pg_catalog.hashtextextended('hudoorak:identity:lifecycle', 20261215))"
+                )
+            )
+        except SQLAlchemyError:
+            raise DependencyUnavailable(
+                "Identity persistence is temporarily unavailable."
+            ) from None
 
     def bootstrap(self, credential: SessionCredential) -> BootstrapSessionContext:
         self._ensure_active()
