@@ -17,6 +17,8 @@ import unittest
 import psycopg
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 from threading import Barrier, Event
 
@@ -5247,10 +5249,12 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         app = FastAPI()
         app.state.identity_uow_factory = factory
         app.include_router(identity_session_router)
+        app.include_router(attendance_admin_router)
 
         from fastapi import Depends
         from backend.modules.attendance.api import (
             AttendanceAdminPrincipal,
+            admin_router as attendance_admin_router,
             _require_admin_permission,
         )
 
@@ -5287,6 +5291,50 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 self.assertEqual(allowed.json()["organization_id"], 1001)
                 self.assertEqual(allowed.json()["branch_id"], self.branch_id)
                 self.assertTrue(allowed.json()["has_device_permission"])
+
+                captured = {}
+                def fake_create_point(session, **kwargs):
+                    proof = session.execute(
+                        text(
+                            """
+                            SELECT c.backend_pid, c.transaction_id,
+                                   pg_catalog.pg_backend_pid() AS current_pid,
+                                   pg_catalog.pg_current_xact_id()::TEXT AS current_xid
+                              FROM private_auth.request_contexts AS c
+                             WHERE c.capability_id =
+                                   pg_catalog.current_setting('app.request_context_id')::UUID
+                            """
+                        )
+                    ).one()
+                    captured["same_transaction"] = (
+                        proof.backend_pid == proof.current_pid
+                        and str(proof.transaction_id) == proof.current_xid
+                    )
+                    captured["session_active"] = session.in_transaction()
+                    captured["kwargs"] = kwargs
+                    return SimpleNamespace(
+                        attendance_point_id="ptb20-same-uow-point",
+                        code=kwargs["code"],
+                        name=kwargs["name"],
+                        status="active",
+                    )
+
+                with patch(
+                    "backend.modules.attendance.api.create_attendance_point",
+                    side_effect=fake_create_point,
+                ) as create_point:
+                    actual_route = client.post(
+                        "/api/v1/admin/attendance/points",
+                        json={"code": "CI-POINT-01", "name": "Capability UoW Point"},
+                        cookies={SESSION_COOKIE_NAME: raw_secret},
+                    )
+                self.assertEqual(actual_route.status_code, 200, actual_route.text)
+                self.assertEqual(actual_route.json()["attendance_point_id"], "ptb20-same-uow-point")
+                create_point.assert_called_once()
+                self.assertTrue(captured["same_transaction"])
+                self.assertTrue(captured["session_active"])
+                self.assertEqual(captured["kwargs"]["organization_id"], 1001)
+                self.assertEqual(captured["kwargs"]["branch_id"], self.branch_id)
 
                 account_only = client.get(
                     "/test/attendance-admin",
