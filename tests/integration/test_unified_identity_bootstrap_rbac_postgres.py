@@ -1816,7 +1816,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     @classmethod
     def _seed_unified_bootstrap_rows(cls) -> None:
         with cls.admin_engine.begin() as connection:
-            connection.execute(text("INSERT INTO tenant.branches(id,organization_id,status) VALUES (880001,1001,'active'),(880002,1001,'active')"))
+            connection.execute(text("INSERT INTO tenant.branches(id,organization_id,status) VALUES (880001,1001,'active'),(880002,1001,'active'),(880003,1002,'active')"))
             connection.execute(
                 text("INSERT INTO identity.users(user_id,account_state,credential_version) VALUES (:u,'active',1)"),
                 {"u": "60000000-0000-0000-0000-000000000001"},
@@ -1826,7 +1826,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     (membership_id,user_id,organization_id,scope_type,branch_id,membership_state)
                 VALUES
                     ('60000000-0000-0000-0000-000000000101','60000000-0000-0000-0000-000000000001',1001,'branch',880001,'active'),
-                    ('60000000-0000-0000-0000-000000000102','60000000-0000-0000-0000-000000000001',1001,'branch',880002,'active')
+                    ('60000000-0000-0000-0000-000000000102','60000000-0000-0000-0000-000000000001',1001,'branch',880002,'active'),
+                    ('60000000-0000-0000-0000-000000000103','60000000-0000-0000-0000-000000000001',1001,'organization',NULL,'active')
             """))
             connection.execute(text("""
                 INSERT INTO identity.sessions
@@ -1841,11 +1842,19 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     ('60000000-0000-0000-0000-000000000202','60000000-0000-0000-0000-000000000001',
                      decode(repeat('b2',32),'hex'),decode(repeat('c2',32),'hex'),1,
                      'tenant_membership','60000000-0000-0000-0000-000000000102',2,'ci-policy-v1',
+                     clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1),
+                    ('60000000-0000-0000-0000-000000000203','60000000-0000-0000-0000-000000000001',
+                     decode(repeat('c3',32),'hex'),decode(repeat('c3',32),'hex'),1,
+                     'tenant_membership','60000000-0000-0000-0000-000000000103',3,'ci-policy-v1',
+                     clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1),
+                    ('60000000-0000-0000-0000-000000000204','60000000-0000-0000-0000-000000000001',
+                     decode(repeat('d4',32),'hex'),decode(repeat('d4',32),'hex'),1,
+                     'none',NULL,4,'ci-policy-v1',
                      clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',1)
             """))
             connection.execute(text("""
                 INSERT INTO app_data.attendance_records(organization_id,branch_id,event_label)
-                VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two')
+                VALUES (1001,880001,'unified-branch-one'),(1001,880002,'unified-branch-two'),(1002,880003,'unified-other-organization')
             """))
 
     def _bootstrap(self, connection, digest: bytes):
