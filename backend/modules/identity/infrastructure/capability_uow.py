@@ -43,18 +43,21 @@ class SqlAlchemyCapabilityUnitOfWork:
     def __enter__(self) -> "SqlAlchemyCapabilityUnitOfWork":
         if self._state != "new":
             raise RuntimeError("A capability UnitOfWork instance cannot be reused.")
-        session = self._session_factory()
+        session: Session | None = None
         try:
+            session = self._session_factory()
             transaction = session.begin()
             connection = session.connection()
         except SQLAlchemyError:
-            session.close()
+            if session is not None:
+                session.close()
             self._state = "closed"
             raise DependencyUnavailable(
                 "Identity persistence is temporarily unavailable."
             ) from None
         except Exception:
-            session.close()
+            if session is not None:
+                session.close()
             self._state = "closed"
             raise
         self._session = session
