@@ -1,6 +1,6 @@
 # HUD-REM-001 — Implementation Readiness Review
 
-**Status:** BLOCKED — schema and runtime contracts are not yet compatible  
+**Status:** PARTIAL — canonical schema and test-only SQLAlchemy Capability adapter verified; session issuance, FastAPI composition and production migration remain blocked  
 **Review branch:** `feature/hudoorak-capability-runtime-rem001`  
 **Review baseline:** `d9e784e0fe095948129fb9f8ae2c9227b2d78f36`  
 **Scope:** Read-only inspection of the existing runtime-adapter branch and the Bootstrap proof carried by this branch. This document does not authorize production migrations, production grants/RLS changes, deployment, or merge to `main`.
@@ -134,4 +134,4 @@ The following test-oriented implementation slice has now been added:
 - The Bootstrap fixture is branch-only. Organization scope remains REM-003.
 - Production DDL, production grants/RLS rollout, production roles, production data migration, and deployment remain out of scope.
 
-**Current status:** canonical schema decision accepted; ORM mapping and isolated Bootstrap/UnitOfWork primitives implemented; production runtime integration incomplete; Security Gate remains **OPEN**.
+**Current status:** canonical schema decision accepted; ORM mapping, BYTEA Bootstrap adapter, capability-bound UnitOfWork and SQLAlchemy parameter/error redaction are verified in disposable PostgreSQL CI. Canonical session issuance, FastAPI runtime composition, Organization scope, production migration/data synchronization, server-side logging/APM redaction and operational admission remain incomplete. PTB-21 is PARTIAL_SYNTHETIC; Security Gate remains **OPEN**.
