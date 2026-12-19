@@ -2751,3 +2751,25 @@ GRANT EXECUTE ON FUNCTION identity.begin_login_attempt(BYTEA) TO hudoorak_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON identity.login_attempt_throttles
     TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity TO hudoorak_security_fn_owner;
+
+
+-- Credential, identifier, audit and throttle material is function-owner only.
+ALTER TABLE identity.user_login_identifiers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE identity.user_login_identifiers FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_manages_login_identifiers ON identity.user_login_identifiers
+    FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
+
+ALTER TABLE identity.user_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE identity.user_credentials FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_manages_user_credentials ON identity.user_credentials
+    FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
+
+ALTER TABLE identity.session_audit_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE identity.session_audit_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_inserts_session_audit ON identity.session_audit_events
+    FOR INSERT TO hudoorak_security_fn_owner WITH CHECK (true);
+
+ALTER TABLE identity.login_attempt_throttles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE identity.login_attempt_throttles FORCE ROW LEVEL SECURITY;
+CREATE POLICY security_fn_manages_login_throttles ON identity.login_attempt_throttles
+    FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
