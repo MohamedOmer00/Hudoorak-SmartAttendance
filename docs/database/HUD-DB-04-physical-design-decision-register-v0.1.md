@@ -34,7 +34,7 @@ This register records design choices based on the accepted product baseline and 
 | DB-T23 | Outbox | Durable outbox intent in same domain transaction; provider delivery asynchronous | BASELINE | Idempotency, retries, dead-letter and redaction tests |
 | DB-T24 | Outbox payload | Minimum necessary, versioned payload; no credentials or biometric data | RESOLVED | Retention and redaction tests |
 | DB-T25 | Audit | Append-only audit events; tenant scope, actor, correlation ID; runtime role cannot UPDATE/DELETE | REQUIRED | Privilege and tamper-resistance tests |
-| DB-T26 | Biometric records | Preserve existing biometric_consents and face_embeddings tables; add same-student composite consent FK; withdrawal deletes active templates in same transaction | RESOLVED | Existing schema reconciliation and lifecycle tests |
+| DB-T26 | Biometric records | Preserve existing biometric_consents and face_embeddings tables; add same-student composite consent FK; withdrawal deletes every face template row for the student/purpose in the same transaction | RESOLVED | Existing schema reconciliation and lifecycle tests |
 | DB-T27 | ID generation | Integer identity for new tables; no UUID extension or UUID conversion | RESOLVED | Aligns with current ORM/migrations |
 | DB-T28 | JSONB | Only bounded/versioned snapshots, audit metadata, and minimal outbox payloads | RESOLVED | Schema version and PII-redaction tests |
 | DB-T29 | Enrollment freeze | Freeze/resume full academic year atomically; preserve prior context and append-only events | BASELINE | Concurrent freeze/resume and restoration tests |
