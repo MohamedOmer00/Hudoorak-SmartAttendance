@@ -1028,7 +1028,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertEqual(state,"suspended")
             connection.rollback()
         with self.app_engine.begin() as connection:
-            self._prelock_membership(connection,self.user_id,self.membership_id)
+            self._prelock_membership_platform(connection)
             connection.execute(
                 text(
                     """
