@@ -3120,6 +3120,47 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             ).all()
             self.assertEqual(public_executable, [])
 
+            restricted_role_execute = admin.execute(
+                text(
+                    """
+                    SELECT r.rolname, n.nspname, p.proname
+                    FROM pg_catalog.pg_roles AS r
+                    CROSS JOIN pg_catalog.pg_proc AS p
+                    JOIN pg_catalog.pg_namespace AS n ON n.oid=p.pronamespace
+                    WHERE r.rolname IN ('hudoorak_worker','hudoorak_readonly')
+                      AND n.nspname IN ('identity','private_auth','private_identity','security_trial')
+                      AND p.prosecdef
+                      AND pg_catalog.has_function_privilege(r.rolname,p.oid,'EXECUTE')
+                    ORDER BY r.rolname,n.nspname,p.proname
+                    """
+                )
+            ).all()
+            self.assertEqual(restricted_role_execute, [])
+
+            cleanup_executor_rights = admin.execute(
+                text(
+                    """
+                    SELECT
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_context_cleanup_executor',
+                            'private_auth.cleanup_expired_request_contexts(integer)',
+                            'EXECUTE'
+                        ),
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_context_cleanup_executor',
+                            'private_auth.current_request_context()',
+                            'EXECUTE'
+                        ),
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_context_cleanup_executor',
+                            'identity.resolve_session_bootstrap(bytea)',
+                            'EXECUTE'
+                        )
+                    """
+                )
+            ).one()
+            self.assertEqual(tuple(cleanup_executor_rights), (True, False, False))
+
     def test_second_active_membership_resolves_only_its_own_branch(self) -> None:
         with self.app_engine.begin() as connection:
             self.assertEqual(len(self._bootstrap(connection,bytes.fromhex("b2"*32))),1)
