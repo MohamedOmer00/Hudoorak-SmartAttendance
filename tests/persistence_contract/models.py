@@ -517,7 +517,7 @@ class FreezeTermContext(G3Base):
     __tablename__ = "freeze_term_contexts"
     __table_args__ = (
         ForeignKeyConstraint(["organization_id", "academic_year_freeze_id", "student_id", "academic_year_id"], ["academic.academic_year_freezes.organization_id", "academic.academic_year_freezes.academic_year_freeze_id", "academic.academic_year_freezes.student_id", "academic.academic_year_freezes.academic_year_id"], name="fk_g3_freeze_term_freeze", ondelete="RESTRICT"),
-        ForeignKeyConstraint(["organization_id", "student_term_enrollment_id", "student_id"], ["academic.student_term_enrollments.organization_id", "academic.student_term_enrollments.student_term_enrollment_id", "academic.student_term_enrollments.student_id"], name="fk_g3_freeze_term_placement", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["organization_id", "student_term_enrollment_id", "student_id", "academic_term_id", "academic_group_id"], ["academic.student_term_enrollments.organization_id", "academic.student_term_enrollments.student_term_enrollment_id", "academic.student_term_enrollments.student_id", "academic.student_term_enrollments.academic_term_id", "academic.student_term_enrollments.academic_group_id"], name="fk_g3_freeze_term_exact_placement", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "academic_year_freeze_id", "student_term_enrollment_id", name="uq_g3_freeze_term_once"),
         {"schema": "academic"},
     )
@@ -528,6 +528,7 @@ class FreezeTermContext(G3Base):
     academic_year_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     student_term_enrollment_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     academic_group_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    academic_term_id: Mapped[object] = mapped_column(Uuid(as_uuid=True), nullable=False)
     captured_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 
