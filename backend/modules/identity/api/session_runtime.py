@@ -225,12 +225,7 @@ def get_platform_lifecycle_uow(
             # Bootstrap itself takes the shared form of this lock. Holding the
             # exclusive form first drains in-flight capabilities and prevents new
             # ones until the state transition commits.
-            uow.connection.execute(
-                text(
-                    "SELECT pg_advisory_xact_lock("
-                    "pg_catalog.hashtextextended('hudoorak:identity:lifecycle', 20261215))"
-                )
-            )
+            uow.acquire_platform_lifecycle_gate()
             uow.bootstrap(SessionCredential(credential))
             yield uow
     except Unauthenticated as exc:
