@@ -2018,7 +2018,8 @@ CREATE FUNCTION identity.issue_verified_session(
     p_csrf_token_digest BYTEA,
     p_session_policy_version TEXT,
     p_idle_seconds INTEGER,
-    p_absolute_seconds INTEGER
+    p_absolute_seconds INTEGER,
+    p_identifier_digest BYTEA
 )
 RETURNS TABLE (
     issued_session_id UUID,
@@ -2044,7 +2045,8 @@ BEGIN
        OR pg_catalog.length(pg_catalog.btrim(p_session_policy_version)) NOT BETWEEN 1 AND 64
        OR p_idle_seconds IS NULL OR p_idle_seconds NOT BETWEEN 60 AND 86400
        OR p_absolute_seconds IS NULL
-       OR p_absolute_seconds NOT BETWEEN p_idle_seconds AND 2592000 THEN
+       OR p_absolute_seconds NOT BETWEEN p_idle_seconds AND 2592000
+       OR p_identifier_digest IS NULL OR pg_catalog.octet_length(p_identifier_digest) <> 32 THEN
         RETURN;
     END IF;
 
@@ -2095,11 +2097,11 @@ BEGIN
            v_now + pg_catalog.make_interval(secs => p_absolute_seconds);
 END;
 $function$;
-ALTER FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+ALTER FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER, BYTEA)
     OWNER TO hudoorak_security_fn_owner;
-REVOKE ALL ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+REVOKE ALL ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER, BYTEA)
     FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER)
+GRANT EXECUTE ON FUNCTION identity.issue_verified_session(UUID, BIGINT, UUID, BYTEA, BYTEA, TEXT, INTEGER, INTEGER, BYTEA)
     TO hudoorak_app;
 
 GRANT SELECT (user_id, account_state, credential_version)
@@ -2667,3 +2669,85 @@ CREATE POLICY security_fn_reads_organizations ON tenant.organizations
     FOR SELECT TO hudoorak_security_fn_owner USING (true);
 CREATE POLICY security_fn_reads_branches ON tenant.branches
     FOR SELECT TO hudoorak_security_fn_owner USING (true);
+
+
+CREATE TABLE identity.login_attempt_throttles (
+    identifier_digest BYTEA PRIMARY KEY CHECK (pg_catalog.octet_length(identifier_digest) = 32),
+    attempt_count INTEGER NOT NULL CHECK (attempt_count BETWEEN 0 AND 5),
+    window_started_at TIMESTAMPTZ NOT NULL,
+    blocked_until TIMESTAMPTZ NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+ALTER TABLE identity.login_attempt_throttles OWNER TO hudoorak_identity_owner;
+
+CREATE FUNCTION identity.begin_login_attempt(p_identifier_digest BYTEA)
+RETURNS TABLE (is_blocked BOOLEAN, retry_after_seconds INTEGER)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_count INTEGER;
+    v_window_started_at TIMESTAMPTZ;
+    v_blocked_until TIMESTAMPTZ;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_identifier_digest IS NULL
+       OR pg_catalog.octet_length(p_identifier_digest) <> 32 THEN
+        RETURN QUERY SELECT TRUE, 900;
+        RETURN;
+    END IF;
+
+    INSERT INTO identity.login_attempt_throttles (
+        identifier_digest, attempt_count, window_started_at, blocked_until, updated_at
+    ) VALUES (p_identifier_digest, 0, v_now, NULL, v_now)
+    ON CONFLICT (identifier_digest) DO NOTHING;
+
+    SELECT attempt_count, window_started_at, blocked_until
+      INTO v_count, v_window_started_at, v_blocked_until
+      FROM identity.login_attempt_throttles
+     WHERE identifier_digest = p_identifier_digest
+     FOR UPDATE;
+
+    IF v_blocked_until IS NOT NULL AND v_blocked_until > v_now THEN
+        RETURN QUERY SELECT TRUE,
+            GREATEST(1, CEIL(EXTRACT(EPOCH FROM (v_blocked_until - v_now)))::INTEGER);
+        RETURN;
+    END IF;
+
+    IF v_window_started_at <= v_now - INTERVAL '15 minutes' THEN
+        v_count := 0;
+        v_window_started_at := v_now;
+    END IF;
+
+    v_count := v_count + 1;
+    IF v_count >= 5 THEN
+        v_blocked_until := v_now + INTERVAL '15 minutes';
+    ELSE
+        v_blocked_until := NULL;
+    END IF;
+
+    UPDATE identity.login_attempt_throttles
+       SET attempt_count = v_count,
+           window_started_at = v_window_started_at,
+           blocked_until = v_blocked_until,
+           updated_at = v_now
+     WHERE identifier_digest = p_identifier_digest;
+
+    RETURN QUERY SELECT
+        v_blocked_until IS NOT NULL,
+        CASE
+            WHEN v_blocked_until IS NULL THEN 0
+            ELSE GREATEST(1, CEIL(EXTRACT(EPOCH FROM (v_blocked_until - v_now)))::INTEGER)
+        END;
+END;
+$function$;
+ALTER FUNCTION identity.begin_login_attempt(BYTEA)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.begin_login_attempt(BYTEA) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.begin_login_attempt(BYTEA) TO hudoorak_app;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON identity.login_attempt_throttles
+    TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity TO hudoorak_security_fn_owner;
