@@ -107,28 +107,34 @@ class RecordGateEventService:
 
     def execute(self, command: RecordGateEventCommand) -> GateEventResult:
         self._validate(command)
-
-        principal = self._device_authenticator.authenticate(
-            DeviceAuthenticationRequest(
-                device_id=command.device_id,
-                proof=command.device_proof,
-            )
+        authentication_request = DeviceAuthenticationRequest(
+            device_id=command.device_id,
+            proof=command.device_proof,
         )
 
-        if principal.device_id != command.device_id:
-            raise ForbiddenError("The authenticated device identity does not match the request.")
-        if not principal.organization_id or not principal.branch_id or not principal.attendance_point_id:
-            raise ForbiddenError("The approved device scope is incomplete.")
-        if command.event_type not in principal.allowed_event_types:
-            raise ForbiddenError("This device is not approved for the requested event type.")
-
-        received_at = self._clock.now()
-        if not self._is_aware(received_at):
-            raise RuntimeError("ClockPort must return a timezone-aware timestamp.")
-
-        digest = self._payload_digest(command, principal)
-
+        # Device proof verification and every attendance/audit write share one
+        # request transaction and one SQLAlchemy Session.
         with self._unit_of_work_factory() as uow:
+            authenticate_in_session = getattr(
+                self._device_authenticator, "authenticate_in_session", None
+            )
+            if callable(authenticate_in_session):
+                principal = authenticate_in_session(uow.session, authentication_request)
+            else:
+                principal = self._device_authenticator.authenticate(authentication_request)
+
+            if principal.device_id != command.device_id:
+                raise ForbiddenError("The authenticated device identity does not match the request.")
+            if not principal.organization_id or not principal.branch_id or not principal.attendance_point_id:
+                raise ForbiddenError("The approved device scope is incomplete.")
+            if command.event_type not in principal.allowed_event_types:
+                raise ForbiddenError("This device is not approved for the requested event type.")
+
+            received_at = self._clock.now()
+            if not self._is_aware(received_at):
+                raise RuntimeError("ClockPort must return a timezone-aware timestamp.")
+
+            digest = self._payload_digest(command, principal)
             previous = uow.idempotency.get(command.event_id)
             if previous is not None:
                 if previous.payload_digest != digest:
@@ -139,8 +145,6 @@ class RecordGateEventService:
                 command.student_id, principal.organization_id, principal.branch_id
             )
             if student is None:
-                # Scope filtering belongs in the repository query so cross-tenant
-                # records cannot be distinguished from nonexistent records.
                 raise NotFoundError("Student record was not found in the active device scope.")
             if not student.active:
                 raise ForbiddenError("Inactive students cannot create gate attendance events.")
@@ -176,8 +180,6 @@ class RecordGateEventService:
                 replayed=False,
             )
 
-            # All writes share one database transaction. The PostgreSQL adapter
-            # takes an advisory event-key lock and a row lock on the student's gate state.
             uow.attendance.append(event)
             uow.audit.append(
                 actor_type="DEVICE",
@@ -197,5 +199,4 @@ class RecordGateEventService:
                 event.event_id,
                 IdempotencyRecord(payload_digest=digest, result=result),
             )
-
             return result
