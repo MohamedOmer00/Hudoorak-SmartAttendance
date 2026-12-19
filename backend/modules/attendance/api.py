@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 from datetime import datetime, timezone
 from inspect import isawaitable
 from typing import Literal
@@ -188,7 +189,26 @@ class _BorrowedSessionFactory:
 
 
 def _require_admin_permission(permission: str):
-    async def dependency(uow: CapabilityUow) -> AttendanceAdminPrincipal:
+    async def dependency(
+        request: Request,
+        uow: CapabilityUow,
+        csrf_token: str | None = Header(None, alias="X-CSRF-Token"),
+    ) -> AttendanceAdminPrincipal:
+        if request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+            if not isinstance(csrf_token, str) or not csrf_token.strip():
+                raise HTTPException(status_code=403, detail="A valid CSRF proof is required.")
+            try:
+                csrf_valid = uow.session.execute(
+                    text("SELECT private_auth.verify_current_csrf_digest(:digest)"),
+                    {"digest": hashlib.sha256(csrf_token.encode("utf-8")).digest()},
+                ).scalar_one()
+            except SQLAlchemyError:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Session security verification is temporarily unavailable.",
+                ) from None
+            if not csrf_valid:
+                raise HTTPException(status_code=403, detail="A valid CSRF proof is required.")
         context = uow.context
         if context is None or context.context_kind != "tenant_membership":
             raise HTTPException(status_code=403, detail="A tenant Membership context is required.")
