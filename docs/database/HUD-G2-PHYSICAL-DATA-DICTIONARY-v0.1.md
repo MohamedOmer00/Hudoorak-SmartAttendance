@@ -4,12 +4,12 @@
 |---|---|
 | Project | Hudoorak SmartAttendance |
 | Work item | G2 — Physical Data Dictionary |
-| Version | 0.1 |
+| Version | 0.2 |
 | Date | 2026-12-19 |
-| Status | REVIEW-READY PROPOSAL — NOT DDL / ORM APPROVAL |
+| Status | PROJECT-OWNER APPROVED PHYSICAL DATA DICTIONARY — NOT DDL / ORM / MIGRATION APPROVAL |
 | Target | PostgreSQL 18.x |
 
-> All proposed columns below are a design contract for review, not executable migration instructions. Exact table/column names, constraint names, indexes, RLS policies, and migration dependencies must be frozen only after the physical ERD is accepted.
+> All proposed columns below are a design contract for review, not executable migration instructions. The table/column and key strategy is accepted as the physical design baseline; exact executable DDL, constraint/index names, RLS policies, migration dependencies, and ORM details remain subject to implementation review and Gate B.
 
 ## 1. Conventions
 
