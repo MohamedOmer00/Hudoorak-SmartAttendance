@@ -1282,7 +1282,8 @@ GRANT SELECT (session_id, user_id, selected_context_kind, selected_membership_id
 GRANT SELECT (organization_id, status) ON tenant.organizations TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (organization_id, id, status) ON tenant.branches TO hudoorak_bootstrap_fn_owner;
 GRANT INSERT (capability_id, backend_pid, transaction_id, deployment_generation,
-              session_id, user_id, membership_id, scope_type, organization_id, branch_id)
+              context_kind, session_id, user_id, membership_id, scope_type,
+              organization_id, branch_id)
     ON private_auth.request_contexts TO hudoorak_bootstrap_fn_owner;
 GRANT SELECT (singleton, generation_id, admission_state)
     ON private_auth.deployment_gate TO hudoorak_bootstrap_fn_owner, hudoorak_context_fn_owner;
