@@ -2111,7 +2111,7 @@ GRANT USAGE ON SCHEMA identity TO hudoorak_security_fn_owner;
 CREATE FUNCTION security_trial.current_permission_keys()
 RETURNS TABLE (permission_key TEXT)
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
