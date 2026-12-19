@@ -1753,9 +1753,12 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertEqual(str(event[0]), self.membership_id)
             self.assertEqual(str(event[1]), self.user_id)
             self.assertEqual(event[2:4], ("active", "suspended"))
-            # The authenticated session owner is the actor recorded by the
-            # database capability; a caller-supplied grantor ID is never trusted.
-            self.assertEqual(str(event[4]), self.user_id)
+            # This test bootstraps the seeded account-only platform session.
+            # Its verified owner, not the target Membership owner or any caller-
+            # supplied actor ID, is the audit actor.
+            self.assertEqual(
+                str(event[4]), "60000000-0000-0000-0000-000000000001"
+            )
             self.assertEqual(event[5], "JOURNAL_TEST")
 
             with self.assertRaises(DBAPIError):
@@ -2585,27 +2588,52 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     "membership_id": self.membership_id,
                 },
             )
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        platform_secret = f"membership-lifecycle-cookie-{uuid.uuid4().hex}"
+        platform_csrf = f"membership-lifecycle-csrf-{uuid.uuid4().hex}"
+        self._set_platform_test_cookie(
+            "60000000-0000-0000-0000-000000000204",
+            platform_secret,
+            platform_csrf,
+        )
+        app, _ = self._platform_lifecycle_test_app()
+
         try:
+            # First prove that the target user's own session can resolve its
+            # active Membership. The state change below must then invalidate it.
             with self.app_engine.begin() as connection:
-                connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
-                self._bootstrap(connection, bytes.fromhex("a1" * 32))
-                connection.execute(
-                    text(
-                        """
-                        SELECT identity.transition_membership_state(
-                            :membership_id,'suspended','CI_MEMBERSHIP_SUSPEND'
-                        )
-                        """
-                    ),
-                    {"membership_id": self.membership_id},
+                self.assertEqual(len(self._bootstrap(connection, raw_digest)), 1)
+
+            # Membership suspension is a PTB-23 command. Exercise it through the
+            # trusted account-only platform capability, permission resolver,
+            # CSRF check and the same request-scoped UoW used by the live API.
+            with TestClient(app, base_url="https://testserver") as client:
+                suspended = client.post(
+                    f"/api/identity/platform/memberships/{self.membership_id}/state",
+                    json={
+                        "new_state": "suspended",
+                        "reason_code": "CI_MEMBERSHIP_SUSPEND",
+                    },
+                    cookies={SESSION_COOKIE_NAME: platform_secret},
+                    headers={"X-CSRF-Token": platform_csrf},
                 )
+                self.assertEqual(suspended.status_code, 200, suspended.text)
+
             with self.app_engine.begin() as connection:
                 self.assertEqual(self._bootstrap(connection, raw_digest), [])
                 self.assertEqual(self._visible_attendance(connection), [])
         finally:
             with self.admin_engine.begin() as admin:
+                # Restore only the disposable target row for test isolation.
+                # The append-only lifecycle event is intentionally retained.
                 admin.execute(
-                    text("UPDATE identity.memberships SET membership_state='active',ended_at=NULL WHERE membership_id=:id"),
+                    text(
+                        "UPDATE identity.memberships "
+                        "SET membership_state='active',ended_at=NULL "
+                        "WHERE membership_id=:id"
+                    ),
                     {"id": self.membership_id},
                 )
                 admin.execute(
@@ -5308,18 +5336,33 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     proof = session.execute(
                         text(
                             """
-                            SELECT c.backend_pid, c.transaction_id,
-                                   pg_catalog.pg_backend_pid() AS current_pid,
-                                   pg_catalog.pg_current_xact_id()::TEXT AS current_xid
-                              FROM private_auth.request_contexts AS c
-                             WHERE c.capability_id =
-                                   pg_catalog.current_setting('app.request_context_id')::UUID
+                            SELECT pg_catalog.pg_backend_pid() AS current_pid,
+                                   pg_catalog.pg_current_xact_id()::TEXT AS current_xid,
+                                   NULLIF(
+                                       pg_catalog.current_setting('app.request_context_id', true),
+                                       ''
+                                   ) AS capability_id,
+                                   trusted.context_kind,
+                                   trusted.user_id,
+                                   trusted.session_id,
+                                   trusted.organization_id,
+                                   trusted.branch_id
+                              FROM private_auth.current_request_context() AS trusted
                             """
                         )
                     ).one()
+                    # current_request_context() returns a row only after the
+                    # database has verified that the capability's saved backend
+                    # PID and transaction ID match this exact live transaction.
                     captured["same_transaction"] = (
-                        proof.backend_pid == proof.current_pid
-                        and str(proof.transaction_id) == proof.current_xid
+                        proof.capability_id is not None
+                        and proof.context_kind == "tenant_membership"
+                        and str(proof.user_id) == self.user_id
+                        and str(proof.session_id) == session_id
+                        and proof.organization_id == 1001
+                        and proof.branch_id == self.branch_id
+                        and proof.current_pid > 0
+                        and bool(proof.current_xid)
                     )
                     captured["session_active"] = session.in_transaction()
                     captured["kwargs"] = kwargs
@@ -5737,8 +5780,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"id": session_id},
                 )
                 admin.execute(text("DELETE FROM identity.sessions WHERE session_id=:id"), {"id": session_id})
-                admin.execute(text("DELETE FROM identity.memberships WHERE membership_id=:id"), {"id": membership_id})
-                admin.execute(text("DELETE FROM identity.users WHERE user_id=:id"), {"id": user_id})
+                # Membership lifecycle events are append-only and FK-protect
+                # their parent records. Keep this random test User/Membership;
+                # the disposable schemas are dropped after the suite completes.
 
 
     def test_user_organization_and_branch_lifecycle_gate_waits_for_inflight_bootstrap(self) -> None:
