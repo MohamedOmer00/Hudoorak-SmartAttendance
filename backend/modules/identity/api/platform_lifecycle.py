@@ -82,6 +82,7 @@ def reset_user_password(
     user_id: UUID,
     payload: PasswordResetInput,
     request: Request,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
 ) -> dict[str, object]:
     from backend.modules.identity.infrastructure.argon2_password_hasher import PasswordHashingUnavailable
     hasher = getattr(request.app.state, "identity_password_hasher", None)
@@ -130,6 +131,7 @@ def transition_organization_state(
     organization_id: int,
     payload: OrganizationStateChangeInput,
     request: Request,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
 ) -> dict[str, object]:
     row = execute_platform_lifecycle_command(
         request,
@@ -160,6 +162,7 @@ def transition_branch_state(
     branch_id: int,
     payload: BranchStateChangeInput,
     request: Request,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
 ) -> dict[str, object]:
     row = execute_platform_lifecycle_command(
         request,
@@ -193,6 +196,7 @@ def transition_membership_state(
     membership_id: UUID,
     payload: MembershipStateChangeInput,
     request: Request,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
 ) -> dict[str, object]:
     execute_platform_lifecycle_command(
         request,
