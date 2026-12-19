@@ -18,7 +18,7 @@ import psycopg
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 
 from sqlalchemy import create_engine, text
 from unittest.mock import patch
@@ -1481,6 +1481,39 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         connection.execute(text(statement), params)
                     connection.rollback()
 
+    def test_suspended_and_disabled_users_fail_closed(self) -> None:
+        user_id = "60000000-0000-0000-0000-000000000001"
+        for account_state in ("suspended", "disabled"):
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text(
+                        """
+                        UPDATE identity.users
+                        SET account_state=:state,
+                            suspended_at=CASE WHEN :state='suspended' THEN clock_timestamp() ELSE NULL END,
+                            disabled_at=CASE WHEN :state='disabled' THEN clock_timestamp() ELSE NULL END
+                        WHERE user_id=:user_id
+                        """
+                    ),
+                    {"state": account_state, "user_id": user_id},
+                )
+            try:
+                with self.app_engine.begin() as app:
+                    self.assertEqual(self._bootstrap(app, bytes.fromhex("a1" * 32)), [])
+                    self.assertEqual(self._visible_attendance(app), [])
+            finally:
+                with self.admin_engine.begin() as admin:
+                    admin.execute(
+                        text(
+                            """
+                            UPDATE identity.users
+                            SET account_state='active', suspended_at=NULL, disabled_at=NULL
+                            WHERE user_id=:user_id
+                            """
+                        ),
+                        {"user_id": user_id},
+                    )
+
     def test_membership_transition_command_is_the_only_application_state_change_path(self) -> None:
         with self.app_engine.begin() as connection:
             connection.execute(
@@ -2438,6 +2471,189 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     WHERE membership_id='60000000-0000-0000-0000-000000000101'
                 """))
 
+    def test_inactive_and_suspended_organization_and_branch_fail_closed(self) -> None:
+        cases = (
+            ("organization", "inactive"),
+            ("organization", "suspended"),
+            ("branch", "inactive"),
+            ("branch", "suspended"),
+        )
+        for parent_kind, status in cases:
+            with self.subTest(parent_kind=parent_kind, status=status):
+                with self.admin_engine.begin() as admin:
+                    if parent_kind == "organization":
+                        admin.execute(
+                            text("UPDATE tenant.organizations SET status=:status WHERE organization_id=1001"),
+                            {"status": status},
+                        )
+                    else:
+                        admin.execute(
+                            text(
+                                "UPDATE tenant.branches SET status=:status "
+                                "WHERE organization_id=1001 AND id=880001"
+                            ),
+                            {"status": status},
+                        )
+                try:
+                    with self.app_engine.begin() as app:
+                        self.assertEqual(self._bootstrap(app, bytes.fromhex("a1" * 32)), [])
+                        self.assertEqual(self._visible_attendance(app), [])
+                finally:
+                    with self.admin_engine.begin() as admin:
+                        if parent_kind == "organization":
+                            admin.execute(
+                                text("UPDATE tenant.organizations SET status='active' WHERE organization_id=1001")
+                            )
+                        else:
+                            admin.execute(
+                                text(
+                                    "UPDATE tenant.branches SET status='active' "
+                                    "WHERE organization_id=1001 AND id=880001"
+                                )
+                            )
+
+    def test_membership_suspension_waits_for_inflight_bootstrap_transaction(self) -> None:
+        raw_digest = hashlib.sha256(f"ptb23-{uuid.uuid4().hex}".encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        actor_id = SEED_USERS["grantor"]
+        started = Event()
+        worker_engine = create_engine(
+            APP_URL,
+            poolclass=NullPool,
+            connect_args={
+                "connect_timeout": 5,
+                "application_name": "hudoorak-ptb23-suspension-worker",
+            },
+            hide_parameters=True,
+        )
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,2,'ptb23-concurrency-ci',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": raw_digest,
+                    "csrf": b"r" * 32,
+                    "membership_id": self.membership_id,
+                },
+            )
+
+        def suspend_membership() -> None:
+            started.set()
+            with worker_engine.begin() as worker:
+                worker.execute(
+                    text(
+                        """
+                        SELECT identity.transition_membership_state(
+                            :membership_id,'suspended',:actor_id,'PTB23_CONCURRENT_SUSPENSION'
+                        )
+                        """
+                    ),
+                    {"membership_id": self.membership_id, "actor_id": actor_id},
+                )
+
+        executor = ThreadPoolExecutor(max_workers=1)
+        future = None
+        try:
+            with self.app_engine.connect() as request:
+                request_tx = request.begin()
+                try:
+                    self.assertEqual(len(self._bootstrap(request, raw_digest)), 1)
+                    future = executor.submit(suspend_membership)
+                    self.assertTrue(started.wait(timeout=5))
+
+                    # Observe the actual app worker blocked on the advisory lock
+                    # retained by the in-flight Bootstrap transaction.
+                    deadline = time.monotonic() + 5
+                    waiting_on_advisory_lock = False
+                    while time.monotonic() < deadline:
+                        with self.admin_engine.connect() as admin:
+                            waiting_on_advisory_lock = admin.execute(
+                                text(
+                                    """
+                                    SELECT EXISTS (
+                                        SELECT 1
+                                        FROM pg_catalog.pg_stat_activity
+                                        WHERE application_name='hudoorak-ptb23-suspension-worker'
+                                          AND usename='hudoorak_app'
+                                          AND state='active'
+                                          AND wait_event_type='Lock'
+                                          AND wait_event='advisory'
+                                          AND query ILIKE '%transition_membership_state%'
+                                    )
+                                    """
+                                )
+                            ).scalar_one()
+                        if waiting_on_advisory_lock:
+                            break
+                        time.sleep(0.05)
+
+                    self.assertTrue(
+                        waiting_on_advisory_lock,
+                        "Membership suspension did not wait on the in-flight Bootstrap lock.",
+                    )
+                    request_tx.commit()
+                except BaseException:
+                    if request_tx.is_active:
+                        request_tx.rollback()
+                    raise
+
+            future.result(timeout=5)
+            with self.app_engine.begin() as later_request:
+                self.assertEqual(self._bootstrap(later_request, raw_digest), [])
+                self.assertEqual(self._visible_attendance(later_request), [])
+        finally:
+            if future is not None and not future.done():
+                try:
+                    future.result(timeout=10)
+                except BaseException:
+                    # Preserve the original test failure; cleanup below still runs.
+                    pass
+            executor.shutdown(wait=True)
+            worker_engine.dispose()
+
+            with self.admin_engine.connect() as admin:
+                current_state = admin.execute(
+                    text("SELECT membership_state FROM identity.memberships WHERE membership_id=:id"),
+                    {"id": self.membership_id},
+                ).scalar_one()
+                admin.rollback()
+            if current_state == "suspended":
+                with self.app_engine.begin() as app:
+                    app.execute(
+                        text(
+                            """
+                            SELECT identity.transition_membership_state(
+                                :membership_id,'active',:actor_id,'PTB23_TEST_CLEANUP'
+                            )
+                            """
+                        ),
+                        {"membership_id": self.membership_id, "actor_id": actor_id},
+                    )
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
+
     def test_application_cannot_read_identity_or_insert_private_capability(self) -> None:
         with self.app_engine.connect() as connection:
             with self.assertRaises(DBAPIError):
@@ -2714,6 +2930,105 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         text("SELECT set_config('app.request_context_id', '', false)")
                     )
 
+    def test_sqlalchemy_capability_uow_through_pgbouncer_transaction_pooler(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        raw_secret = f"hudoorak-pgbouncer-uow-{uuid.uuid4().hex}"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        user_id = "60000000-0000-0000-0000-000000000001"
+        membership_id = "60000000-0000-0000-0000-000000000101"
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf_digest,1,
+                         'tenant_membership',:membership_id,9,'rem001-pgbouncer-ci',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": user_id,
+                    "digest": digest,
+                    "csrf_digest": b"p" * 32,
+                    "membership_id": membership_id,
+                },
+            )
+
+        pooler_engine = create_engine(
+            POOLER_URL,
+            pool_pre_ping=True,
+            pool_size=1,
+            max_overflow=0,
+            connect_args={"connect_timeout": 5, "prepare_threshold": None},
+            hide_parameters=True,
+        )
+        factory = sessionmaker(
+            bind=pooler_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(factory)
+        backend_pid = None
+        try:
+            with uow_factory() as uow:
+                context = uow.bootstrap(SessionCredential(raw_secret))
+                self.assertEqual(str(context.session_id), session_id)
+                self.assertEqual(uow.connection.execute(text("SELECT session_user")).scalar_one(), EXPECTED_APP_LOGIN)
+                self.assertIs(uow.session.connection(), uow.connection)
+                backend_pid = uow.connection.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                backend_xid = uow.connection.execute(text("SELECT pg_current_xact_id()::text")).scalar_one()
+                self.assertEqual(
+                    uow.session.execute(
+                        text("SELECT event_label FROM app_data.attendance_records ORDER BY event_label")
+                    ).scalars().all(),
+                    ["unified-branch-one"],
+                )
+                self.assertEqual(
+                    uow.connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                    backend_pid,
+                )
+                self.assertEqual(
+                    uow.connection.execute(text("SELECT pg_current_xact_id()::text")).scalar_one(),
+                    backend_xid,
+                )
+
+            # PgBouncer may hand the client a backend for a later transaction,
+            # but the previous transaction's capability must never authorize it.
+            with pooler_engine.connect() as connection:
+                with connection.begin():
+                    self.assertEqual(
+                        connection.execute(
+                            text("SELECT event_label FROM app_data.attendance_records ORDER BY event_label")
+                        ).scalars().all(),
+                        [],
+                    )
+                    current_context = connection.execute(
+                        text("SELECT NULLIF(current_setting('app.request_context_id', true), '')")
+                    ).scalar_one()
+                    self.assertIsNone(current_context)
+        finally:
+            pooler_engine.dispose()
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
+
     def test_user_credential_version_change_invalidates_existing_session(self) -> None:
         with self.admin_engine.begin() as connection:
             connection.execute(text("""
@@ -2781,6 +3096,70 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 FROM pg_roles WHERE rolname='hudoorak_context_fn_owner'
             """).fetchone()
             self.assertEqual(tuple(context_role),(False,False,False,False,False,False))
+
+    def test_public_has_no_execute_on_any_security_definer_identity_or_rbac_function(self) -> None:
+        with self.admin_engine.connect() as admin:
+            public_executable = admin.execute(
+                text(
+                    """
+                    SELECT n.nspname, p.proname, pg_catalog.pg_get_function_identity_arguments(p.oid)
+                    FROM pg_catalog.pg_proc AS p
+                    JOIN pg_catalog.pg_namespace AS n ON n.oid=p.pronamespace
+                    WHERE n.nspname IN ('identity','private_auth','private_identity','security_trial')
+                      AND p.prosecdef
+                      AND EXISTS (
+                          SELECT 1
+                          FROM pg_catalog.aclexplode(
+                              COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
+                          ) AS acl
+                          WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE'
+                      )
+                    ORDER BY n.nspname, p.proname
+                    """
+                )
+            ).all()
+            self.assertEqual(public_executable, [])
+
+            restricted_role_execute = admin.execute(
+                text(
+                    """
+                    SELECT r.rolname, n.nspname, p.proname
+                    FROM pg_catalog.pg_roles AS r
+                    CROSS JOIN pg_catalog.pg_proc AS p
+                    JOIN pg_catalog.pg_namespace AS n ON n.oid=p.pronamespace
+                    WHERE r.rolname IN ('hudoorak_worker','hudoorak_readonly')
+                      AND n.nspname IN ('identity','private_auth','private_identity','security_trial')
+                      AND p.prosecdef
+                      AND pg_catalog.has_function_privilege(r.rolname,p.oid,'EXECUTE')
+                    ORDER BY r.rolname,n.nspname,p.proname
+                    """
+                )
+            ).all()
+            self.assertEqual(restricted_role_execute, [])
+
+            cleanup_executor_rights = admin.execute(
+                text(
+                    """
+                    SELECT
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_context_cleanup_executor',
+                            'private_auth.cleanup_expired_request_contexts(integer)',
+                            'EXECUTE'
+                        ),
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_context_cleanup_executor',
+                            'private_auth.current_request_context()',
+                            'EXECUTE'
+                        ),
+                        pg_catalog.has_function_privilege(
+                            'hudoorak_context_cleanup_executor',
+                            'identity.resolve_session_bootstrap(bytea)',
+                            'EXECUTE'
+                        )
+                    """
+                )
+            ).one()
+            self.assertEqual(tuple(cleanup_executor_rights), (True, False, False))
 
     def test_second_active_membership_resolves_only_its_own_branch(self) -> None:
         with self.app_engine.begin() as connection:

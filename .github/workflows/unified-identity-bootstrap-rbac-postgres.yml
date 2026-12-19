@@ -6,6 +6,8 @@ on:
     branches:
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
       - feature/hudoorak-capability-runtime-rem001
+      - test/hudoorak-ptb06-10-17-20-23
+      - feature/hudoorak-ptb09-11-20-21-23-runtime-integration
     paths:
       - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
       - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
@@ -22,8 +24,34 @@ on:
     branches:
       - feature/hudoorak-bootstrap-identity-contract-reconciliation
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
+      - feature/hudoorak-capability-runtime-rem001
+      - test/hudoorak-ptb06-10-17-20-23
     paths:
       - "backend/database.py"
+      - "backend/main.py"
+      - "backend/modules/identity/api/session_runtime.py"
+      - "backend/modules/identity/infrastructure/session_lifecycle.py"
+      - "tests/identity/test_fastapi_session_runtime.py"
+      - "tests/identity/test_fastapi_login.py"
+      - "tests/attendance/test_gate_event_session_binding.py"
+      - "tests/identity/test_argon2id_password_hasher.py"
+      - "backend/modules/identity/infrastructure/argon2_password_hasher.py"
+      - "backend/modules/identity/infrastructure/password_hasher_runtime.py"
+      - "backend/modules/identity/infrastructure/postgres_login.py"
+      - "backend/modules/identity/api/platform_lifecycle.py"
+      - "backend/modules/identity/api/platform_authorization.py"
+      - "backend/modules/identity/infrastructure/capability_uow.py"
+      - "tests/test_unified_identity_bootstrap_rbac_catalog.py"
+      - "requirements-identity-hasher.txt"
+      - "backend/modules/attendance/api.py"
+      - "backend/modules/attendance/application/record_gate_event.py"
+      - "backend/modules/attendance/infrastructure/device_authentication.py"
+      - "tests/identity/test_fastapi_login.py"
+      - "tests/identity/test_argon2id_password_hasher.py"
+      - "backend/modules/identity/infrastructure/argon2_password_hasher.py"
+      - "backend/modules/identity/infrastructure/password_hasher_runtime.py"
+      - "backend/modules/identity/infrastructure/postgres_login.py"
+      - "requirements-identity-hasher.txt"
       - "backend/modules/identity/infrastructure/bootstrap_models.py"
       - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
       - "backend/modules/identity/infrastructure/capability_uow.py"
@@ -91,10 +119,15 @@ jobs:
           python-version: "3.13"
 
       - name: Install PostgreSQL test dependencies
-        run: >-
-          python -m pip install
-          "SQLAlchemy>=2.0,<3"
-          "psycopg[binary]>=3.2,<4"
+        run: |
+          python -m pip install \
+            "SQLAlchemy>=2.0,<3" \
+            "psycopg[binary]>=3.2,<4" \
+            "fastapi>=0.115,<1" \
+            "httpx>=0.27,<1"
+          if [ -f requirements-identity-hasher.txt ]; then
+            python -m pip install -r requirements-identity-hasher.txt
+          fi
 
       - name: Provision isolated direct application LOGIN and NOLOGIN owners
         run: |
@@ -107,7 +140,7 @@ jobs:
           app_password = os.environ["HUDOORAK_UNIFIED_TEST_APP_PASSWORD"]
           libpq_url = admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
 
-          owner_roles = (
+          no_login_roles = (
               "hudoorak_identity_owner",
               "hudoorak_tenant_owner",
               "hudoorak_security_owner",
@@ -119,6 +152,8 @@ jobs:
               "hudoorak_context_cleanup_fn_owner",
               "hudoorak_context_cleanup_executor",
               "hudoorak_restore_operator",
+              "hudoorak_worker",
+              "hudoorak_readonly",
           )
           restore_admin_url = os.environ["HUDOORAK_UNIFIED_TEST_RESTORE_ADMIN_DATABASE_URL"]
           clusters = (
@@ -138,7 +173,7 @@ jobs:
                           f"Refusing role provisioning outside disposable database {expected_database}."
                       )
 
-                  for role in owner_roles:
+                  for role in no_login_roles:
                       connection.execute(
                           sql.SQL(
                               "CREATE ROLE {} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
@@ -255,6 +290,34 @@ jobs:
             exit 1
           fi
           docker logs hudoorak-pgbouncer
+
+      - name: Exercise identity tests present on this branch
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          checks = (
+              ("FastAPI login/session", Path("tests/identity"), "test_fastapi_*.py"),
+              ("Argon2id password hasher", Path("tests/identity"), "test_argon2id_password_hasher.py"),
+              ("Attendance session binding", Path("tests/attendance"), "test_gate_event_session_binding.py"),
+          )
+          for label, directory, pattern in checks:
+              matching = sorted(directory.glob(pattern)) if directory.is_dir() else []
+              if not matching:
+                  print(f"SKIP: {label} tests are not part of this branch snapshot.")
+                  continue
+              result = subprocess.run(
+                  [
+                      sys.executable, "-m", "unittest", "discover",
+                      "-s", str(directory), "-p", pattern, "-v",
+                  ],
+                  check=False,
+              )
+              if result.returncode:
+                  raise SystemExit(result.returncode)
+          PY
 
       - name: Validate unified Identity / Bootstrap / RLS / RoleAssignment catalogue
         run: >-
