@@ -7,6 +7,7 @@ This remains a PostgreSQL conformance prototype, not production DDL or grants.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -20,9 +21,18 @@ from pathlib import Path
 from threading import Barrier
 
 from sqlalchemy import create_engine, text
+from unittest.mock import patch
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from backend.modules.identity.domain.errors import DependencyUnavailable
+from backend.modules.identity.domain.value_objects import SessionCredential
+from backend.modules.identity.infrastructure.postgres_bootstrap import SqlAlchemyPostgresIdentityBootstrap
+from backend.modules.identity.infrastructure.capability_uow import (
+    SqlAlchemyCapabilityUnitOfWorkFactory,
+)
 
 
 ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL")
@@ -4043,6 +4053,168 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self._physical_container_exec(
                 "rm", "-rf", root, check=False, timeout=60
             )
+
+
+    def test_sqlalchemy_capability_uow_sha256_same_connection_rls_and_pool_reuse(self) -> None:
+        raw_secret = f"hud-rem001-{uuid.uuid4().hex}"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        session_id = str(uuid.uuid4())
+        user_id = "60000000-0000-0000-0000-000000000001"
+        membership_id = "60000000-0000-0000-0000-000000000101"
+
+        with self.admin_engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf_digest,1,
+                         'tenant_membership',:membership_id,7,'rem001-ci-policy-v1',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": user_id,
+                    "digest": digest,
+                    "csrf_digest": b"z" * 32,
+                    "membership_id": membership_id,
+                },
+            )
+
+        isolated_app_engine = create_engine(
+            APP_URL,
+            pool_pre_ping=True,
+            pool_size=1,
+            max_overflow=0,
+            connect_args={"connect_timeout": 5},
+            echo=True,
+            hide_parameters=True,
+        )
+        factory = sessionmaker(
+            bind=isolated_app_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(factory)
+        backend_pid = None
+        try:
+            # Force a real PostgreSQL error inside the Bootstrap adapter. The
+            # adapter must expose only a generic dependency failure, while
+            # SQLAlchemy's engine log must hide the bound BYTEA digest.
+            failed_bootstrap = SqlAlchemyPostgresIdentityBootstrap()
+            failed_factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+                factory, bootstrap_adapter=failed_bootstrap
+            )
+            with patch.object(
+                SqlAlchemyPostgresIdentityBootstrap,
+                "_BOOTSTRAP_SQL",
+                text("SELECT CAST(:session_secret_digest AS integer)"),
+            ):
+                with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as failed_logs:
+                    with self.assertRaises(DependencyUnavailable) as failed_error:
+                        with failed_factory() as failed_uow:
+                            failed_uow.bootstrap(SessionCredential(raw_secret))
+            self.assertEqual(
+                str(failed_error.exception),
+                "Identity persistence is temporarily unavailable.",
+            )
+            self.assertNotIn(raw_secret, str(failed_error.exception))
+            self.assertNotIn(digest.hex(), str(failed_error.exception))
+            failed_log_text = "\\n".join(failed_logs.output)
+            self.assertNotIn(raw_secret, failed_log_text)
+            self.assertNotIn(digest.hex(), failed_log_text)
+            with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as bootstrap_logs:
+                with uow_factory() as uow:
+                    context = uow.bootstrap(SessionCredential(raw_secret))
+                    self.assertEqual(str(context.session_id), session_id)
+                    self.assertEqual(str(context.user_id), user_id)
+                    self.assertEqual(str(context.membership_id), membership_id)
+                    self.assertEqual(context.scope_type, "branch")
+                    self.assertEqual(context.organization_id, 1001)
+                    self.assertEqual(context.branch_id, 880001)
+                    self.assertEqual(context.context_version, 7)
+
+                    # Bootstrap, capability verification and protected repository reads
+                    # must share the same SQLAlchemy Session and physical Connection.
+                    self.assertIs(uow.session.connection(), uow.connection)
+                    backend_pid = uow.connection.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
+
+                    # Caller-controlled legacy identity GUCs are deliberately forged.
+                    # They must not alter the DB-issued capability or widen RLS access.
+                    uow.session.execute(
+                        text(
+                            """
+                            SELECT
+                                set_config('app.user_id', 'forged-user', true),
+                                set_config('app.membership_id', 'forged-membership', true),
+                                set_config('app.organization_id', '1001', true),
+                                set_config('app.branch_id', '880002', true)
+                            """
+                        )
+                    )
+                    visible = uow.session.execute(
+                        text(
+                            "SELECT event_label FROM app_data.attendance_records "
+                            "ORDER BY event_label"
+                        )
+                    ).scalars().all()
+                    self.assertEqual(visible, ["unified-branch-one"])
+
+            bootstrap_log_text = "\n".join(bootstrap_logs.output)
+            self.assertNotIn(raw_secret, bootstrap_log_text)
+            self.assertNotIn(digest.hex(), bootstrap_log_text)
+            self.assertNotIn(repr(digest), bootstrap_log_text)
+
+            # SQLAlchemy StatementError text and engine logs must also redact BYTEA.
+            with isolated_app_engine.connect() as connection:
+                with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as error_logs:
+                    with self.assertRaises(DBAPIError) as database_error:
+                        connection.execute(
+                            text("SELECT CAST(:session_secret_digest AS integer)"),
+                            {"session_secret_digest": digest},
+                        )
+                self.assertNotIn(digest.hex(), str(database_error.exception))
+                self.assertNotIn(repr(digest), str(database_error.exception))
+                self.assertNotIn(raw_secret, str(database_error.exception))
+                error_log_text = "\n".join(error_logs.output)
+                self.assertNotIn(digest.hex(), error_log_text)
+                self.assertNotIn(repr(digest), error_log_text)
+                connection.rollback()
+
+            # The same pooled backend is reused, but transaction-local capability
+            # state must be gone after commit; the next transaction sees no rows.
+            with isolated_app_engine.connect() as connection:
+                self.assertEqual(
+                    connection.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+                    backend_pid,
+                )
+                visible_after_commit = connection.execute(
+                    text(
+                        "SELECT event_label FROM app_data.attendance_records "
+                        "ORDER BY event_label"
+                    )
+                ).scalars().all()
+                self.assertEqual(visible_after_commit, [])
+                connection.rollback()
+        finally:
+            isolated_app_engine.dispose()
+            with self.admin_engine.begin() as connection:
+                connection.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
+                connection.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:session_id"),
+                    {"session_id": session_id},
+                )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,42 @@
+name: HUD-REM-001 Bootstrap ORM and Capability Adapter
+
+on:
+  push:
+    branches:
+      - feature/hudoorak-capability-runtime-rem001
+    paths:
+      - "backend/modules/identity/infrastructure/bootstrap_models.py"
+      - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
+      - "backend/modules/identity/infrastructure/capability_uow.py"
+      - "tests/identity/test_bootstrap_sqlalchemy_models.py"
+      - "tests/identity/test_postgres_bootstrap_adapter.py"
+      - ".github/workflows/hud-rem001-bootstrap-orm-contract.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hud-rem001-bootstrap-contract
+  cancel-in-progress: true
+
+jobs:
+  bootstrap-orm-and-adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install ORM test dependency
+        run: python -m pip install "SQLAlchemy>=2.0,<3"
+      - name: Compile identity ORM, Bootstrap adapter and tests
+        run: >-
+          python -m compileall -q
+          backend/modules/identity/infrastructure
+          tests/identity
+      - name: Run canonical Bootstrap ORM contract tests
+        run: python -m unittest tests.identity.test_bootstrap_sqlalchemy_models -v
+      - name: Run digest, Bootstrap adapter and UnitOfWork tests
+        run: python -m unittest tests.identity.test_postgres_bootstrap_adapter -v
