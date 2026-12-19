@@ -44,7 +44,9 @@ engine = create_engine(
     DATABASE_URL,
     connect_args=connect_args,
     pool_pre_ping=True,
-    echo=False
+    echo=False,
+    # Never expose bound credentials/digests in SQLAlchemy engine logs or StatementError text.
+    hide_parameters=True
 )
 
 
