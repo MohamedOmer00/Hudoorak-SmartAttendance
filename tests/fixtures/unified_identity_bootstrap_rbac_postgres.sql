@@ -2048,6 +2048,10 @@ BEGIN
         RETURN;
     END IF;
 
+    -- Session issuance participates in the shared lifecycle gate so global
+    -- state transitions drain both authenticated requests and login commits.
+    PERFORM pg_catalog.pg_advisory_xact_lock_shared(20261215, 77001);
+
     -- Same User lock used by Bootstrap and lifecycle transitions.
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:identity:user:' || p_user_id::TEXT, 20261215)
