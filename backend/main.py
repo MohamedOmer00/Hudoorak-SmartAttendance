@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from backend.database import DATABASE_URL, SessionLocal, engine
 from backend.recognition import FaceRecognizer
 from backend.modules.identity.api.session_runtime import router as identity_session_router
+from backend.modules.identity.api.platform_lifecycle import router as identity_platform_lifecycle_router
 from backend.modules.identity.infrastructure.capability_uow import (
     SqlAlchemyCapabilityUnitOfWorkFactory,
 )
@@ -79,6 +80,7 @@ app.state.identity_login_session_factory = (
 )
 
 app.include_router(identity_session_router)
+app.include_router(identity_platform_lifecycle_router)
 app.include_router(gate_attendance_router)
 app.include_router(attendance_admin_router)
 
