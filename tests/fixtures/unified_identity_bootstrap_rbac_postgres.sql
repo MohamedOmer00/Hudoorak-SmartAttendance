@@ -1380,7 +1380,7 @@ BEGIN
     SELECT u.credential_version INTO v_user_credential_version
       FROM identity.users AS u
      WHERE u.user_id = v_user_id AND u.account_state = 'active'
-     FOR SHARE;
+;
     IF NOT FOUND THEN RETURN; END IF;
 
     SELECT s.context_version INTO v_context_version
@@ -1394,7 +1394,7 @@ BEGIN
        AND s.secret_version > 0
        AND s.idle_expires_at > pg_catalog.clock_timestamp()
        AND s.absolute_expires_at > pg_catalog.clock_timestamp()
-     FOR SHARE;
+;
     IF NOT FOUND THEN RETURN; END IF;
 
     IF v_selected_context_kind = 'tenant_membership' THEN
@@ -1403,7 +1403,7 @@ BEGIN
           FROM identity.memberships AS m
          WHERE m.membership_id = v_membership_id AND m.user_id = v_user_id
            AND m.membership_state = 'active' AND m.ended_at IS NULL
-         FOR SHARE;
+    ;
         IF NOT FOUND THEN RETURN; END IF;
 
         SELECT o.status INTO v_organization_status
@@ -1415,7 +1415,7 @@ BEGIN
             SELECT b.status INTO v_branch_status
               FROM tenant.branches AS b
              WHERE b.organization_id = v_organization_id AND b.id = v_branch_id
-             FOR SHARE;
+        ;
             IF NOT FOUND OR v_branch_status <> 'active' THEN RETURN; END IF;
         ELSIF v_scope_type <> 'organization' OR v_branch_id IS NOT NULL THEN
             RETURN;
@@ -1459,7 +1459,7 @@ GRANT EXECUTE ON FUNCTION identity.resolve_session_bootstrap(BYTEA) TO hudoorak_
 CREATE FUNCTION private_auth.current_request_context()
 RETURNS TABLE (context_kind TEXT, scope_type TEXT, organization_id INTEGER, branch_id INTEGER)
 LANGUAGE SQL
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
@@ -1479,6 +1479,9 @@ AS $function$
       LEFT JOIN identity.memberships AS m
         ON m.user_id = c.user_id AND m.membership_id = c.membership_id
        AND m.membership_state = 'active' AND m.ended_at IS NULL
+       AND m.organization_id = c.organization_id
+       AND m.scope_type = c.scope_type
+       AND m.branch_id IS NOT DISTINCT FROM c.branch_id
       LEFT JOIN tenant.organizations AS o
         ON o.organization_id = c.organization_id AND o.status = 'active'
       LEFT JOIN tenant.branches AS b
@@ -1602,12 +1605,23 @@ AS $function$
                    NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
            AND c.backend_pid = pg_catalog.pg_backend_pid()
            AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
-           AND c.scope_type = 'branch'
-           AND m.scope_type = 'branch'
+           AND c.context_kind = 'tenant_membership'
            AND m.organization_id = c.organization_id
-           AND m.branch_id = c.branch_id
            AND m.membership_state = 'active'
            AND m.ended_at IS NULL
+           AND (
+               (c.scope_type = 'branch' AND m.scope_type = 'branch' AND m.branch_id = c.branch_id)
+               OR (c.scope_type = 'organization')
+           )
+           AND EXISTS (
+               SELECT 1 FROM private_auth.current_request_context() AS trusted
+               WHERE trusted.context_kind = 'tenant_membership'
+                 AND trusted.organization_id = c.organization_id
+                 AND (
+                     (trusted.scope_type = 'branch' AND trusted.branch_id = c.branch_id)
+                     OR trusted.scope_type = 'organization'
+                 )
+           )
     )
 $function$;
 
