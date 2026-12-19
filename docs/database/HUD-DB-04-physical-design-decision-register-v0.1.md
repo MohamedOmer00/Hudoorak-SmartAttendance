@@ -23,7 +23,8 @@ This register records design choices based on the accepted product baseline and 
 | DB-T11 | AcademicGroup | Stable by StudyLevel + Specialization + cohort/context; no AcademicTerm FK | BASELINE | Same-organization composite FK and unique key |
 | DB-T12 | StudentTermEnrollment | Effective-dated history; no overlapping periods per student/term | RESOLVED | PostgreSQL exclusion constraint with btree_gist; serialized-lock fallback only if extension cannot be approved |
 | DB-T13 | Course attempts | Append-only attempts; unique attempt_number per course enrollment | BASELINE | Concurrent allocation and immutability tests |
-| DB-T14 | Course results | One result per attempt; corrections are explicit audited amendments, never overwrite | RESOLVED | Correction workflow and audit tests |
+| DB-T14 | Course results | One immutable initial result per attempt; corrections are explicit audited amendments, never overwrite | RESOLVED | Correction workflow and audit tests |
+| DB-T14A | Result amendment history | Persist each correction in course_result_amendments with old/new values, reason, actor and time | RESOLVED | Append-only amendment history; no overwrite of initial result |
 | DB-T15 | OutstandingCourse | Derived query/view first; materialize only after measured need | RESOLVED | Performance benchmark before materialization |
 | DB-T16 | Academic calendar | Organization owns timezone/calendar; Branch override only by explicit policy | BASELINE | IANA validation and precedence tests |
 | DB-T17 | Room | Organization + Branch ownership; positive capacity; branch-local room code uniqueness | BASELINE | Composite FK, CHECK, unique tests |
