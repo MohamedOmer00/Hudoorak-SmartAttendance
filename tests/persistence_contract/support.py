@@ -195,11 +195,11 @@ def seed_core(engine, *, room_capacity: int = 40) -> dict:
         )
         session.flush()
         session.add_all([
-            LectureSessionOffering(organization_id=ORG, lecture_session_id=LECTURE, course_offering_id=OFFERING, study_level_id=LEVEL),
-            LectureSessionOffering(organization_id=ORG, lecture_session_id=LECTURE, course_offering_id=OFFERING_2, study_level_id=LEVEL),
+            LectureSessionOffering(organization_id=ORG, lecture_session_id=LECTURE, course_offering_id=OFFERING, schedule_slot_id=SCHEDULE_SLOT, study_level_id=LEVEL),
+            LectureSessionOffering(organization_id=ORG, lecture_session_id=LECTURE, course_offering_id=OFFERING_2, schedule_slot_id=SCHEDULE_SLOT, study_level_id=LEVEL),
             LectureSessionGroup(
                 organization_id=ORG, lecture_session_id=LECTURE, academic_group_id=GROUP,
-                study_level_id=LEVEL, scheduled_start_at=START, scheduled_end_at=END,
+                schedule_slot_id=SCHEDULE_SLOT, study_level_id=LEVEL, scheduled_start_at=START, scheduled_end_at=END,
             ),
         ])
         session.commit()
