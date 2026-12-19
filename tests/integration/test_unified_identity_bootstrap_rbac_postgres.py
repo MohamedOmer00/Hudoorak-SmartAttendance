@@ -5672,6 +5672,198 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 admin.execute(text("DELETE FROM identity.memberships WHERE membership_id=:id"), {"id": membership_id})
                 admin.execute(text("DELETE FROM identity.users WHERE user_id=:id"), {"id": user_id})
 
+
+    def test_user_organization_and_branch_lifecycle_gate_waits_for_inflight_bootstrap(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        platform_secret = f"platform-race-cookie-{uuid.uuid4().hex}"
+        platform_csrf = f"platform-race-csrf-{uuid.uuid4().hex}"
+        self._set_platform_test_cookie(
+            "60000000-0000-0000-0000-000000000204",
+            platform_secret,
+            platform_csrf,
+        )
+
+        cases = [
+            {
+                "kind": "user",
+                "organization_id": None,
+                "branch_id": None,
+                "path": None,
+                "payload": {"new_state": "suspended", "reason": "PTB23 concurrent user suspension"},
+            },
+            {
+                "kind": "organization",
+                "organization_id": 1002,
+                "branch_id": 880003,
+                "path": "/api/identity/platform/organizations/1002/state",
+                "payload": {"new_status": "suspended", "reason": "PTB23 concurrent organization suspension"},
+            },
+            {
+                "kind": "branch",
+                "organization_id": 1001,
+                "branch_id": 880001,
+                "path": "/api/identity/platform/organizations/1001/branches/880001/state",
+                "payload": {"new_status": "suspended", "reason": "PTB23 concurrent branch suspension"},
+            },
+        ]
+
+        worker_engine = create_engine(
+            self.pooler_engine.url,
+            poolclass=NullPool,
+            connect_args={
+                "connect_timeout": 5,
+                "application_name": "hudoorak-ptb23-global-lifecycle-worker",
+            },
+            hide_parameters=True,
+        )
+        worker_sessions = sessionmaker(
+            bind=worker_engine, autoflush=False, expire_on_commit=False
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(worker_sessions)
+        app.include_router(identity_platform_lifecycle_router)
+
+        created = []
+        executor = ThreadPoolExecutor(max_workers=1)
+        try:
+            for case in cases:
+                user_id = new_id()
+                session_id = new_id()
+                raw_secret = f"ptb23-{case['kind']}-target-{uuid.uuid4().hex}"
+                raw_digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+                membership_id = new_id() if case["organization_id"] is not None else None
+
+                with self.admin_engine.begin() as admin:
+                    admin.execute(
+                        text("INSERT INTO identity.users(user_id,account_state) VALUES (:u,'active')"),
+                        {"u": user_id},
+                    )
+                    if membership_id is not None:
+                        admin.execute(
+                            text(
+                                """
+                                INSERT INTO identity.memberships
+                                    (membership_id,user_id,organization_id,scope_type,branch_id,membership_state)
+                                VALUES (:m,:u,:org,'branch',:branch,'active')
+                                """
+                            ),
+                            {
+                                "m": membership_id,
+                                "u": user_id,
+                                "org": case["organization_id"],
+                                "branch": case["branch_id"],
+                            },
+                        )
+                    admin.execute(
+                        text(
+                            """
+                            INSERT INTO identity.sessions
+                                (session_id,user_id,session_secret_digest,csrf_token_digest,
+                                 credential_version,selected_context_kind,selected_membership_id,
+                                 context_version,session_policy_version,issued_at,last_activity_at,
+                                 idle_expires_at,absolute_expires_at,last_reauthenticated_at,
+                                 last_secret_rotated_at,secret_version)
+                            VALUES
+                                (:session_id,:u,:digest,:csrf,1,:context_kind,:membership_id,
+                                 1,'ptb23-global-lock-race',clock_timestamp(),clock_timestamp(),
+                                 clock_timestamp()+interval '1 hour',clock_timestamp()+interval '8 hours',
+                                 clock_timestamp(),clock_timestamp(),1)
+                            """
+                        ),
+                        {
+                            "session_id": session_id,
+                            "u": user_id,
+                            "digest": raw_digest,
+                            "csrf": b"r" * 32,
+                            "context_kind": "tenant_membership" if membership_id else "none",
+                            "membership_id": membership_id,
+                        },
+                    )
+                created.append((user_id, membership_id, session_id))
+
+                path = case["path"] or f"/api/identity/platform/users/{user_id}/state"
+                with self.app_engine.connect() as inflight:
+                    transaction = inflight.begin()
+                    self.assertEqual(len(self._bootstrap(inflight, raw_digest)), 1)
+
+                    def send_lifecycle_request():
+                        with TestClient(app, base_url="https://testserver") as client:
+                            return client.post(
+                                path,
+                                json=case["payload"],
+                                cookies={SESSION_COOKIE_NAME: platform_secret},
+                                headers={"X-CSRF-Token": platform_csrf},
+                            )
+
+                    future = executor.submit(send_lifecycle_request)
+                    deadline = time.monotonic() + 10
+                    observed_wait = False
+                    while time.monotonic() < deadline:
+                        with self.admin_engine.connect() as admin:
+                            observed_wait = admin.execute(
+                                text(
+                                    """
+                                    SELECT EXISTS (
+                                        SELECT 1 FROM pg_catalog.pg_stat_activity
+                                        WHERE application_name='hudoorak-ptb23-global-lifecycle-worker'
+                                          AND usename='hudoorak_app'
+                                          AND state='active'
+                                          AND wait_event_type='Lock'
+                                          AND wait_event='advisory'
+                                          AND query ILIKE '%pg_advisory_xact_lock%'
+                                    )
+                                    """
+                                )
+                            ).scalar_one()
+                            admin.rollback()
+                        if observed_wait:
+                            break
+                        time.sleep(0.05)
+
+                    self.assertTrue(
+                        observed_wait,
+                        f"{case['kind']} lifecycle command did not wait for the in-flight Bootstrap.",
+                    )
+                    transaction.commit()
+                    response = future.result(timeout=20)
+                    self.assertEqual(response.status_code, 200, response.text)
+
+                with self.app_engine.begin() as later:
+                    self.assertEqual(
+                        self._bootstrap(later, raw_digest),
+                        [],
+                        f"{case['kind']} transition did not invalidate the waiting capability.",
+                    )
+
+                if case["kind"] == "organization":
+                    with self.admin_engine.begin() as admin:
+                        admin.execute(
+                            text("UPDATE tenant.organizations SET status='active' WHERE organization_id=1002")
+                        )
+                elif case["kind"] == "branch":
+                    with self.admin_engine.begin() as admin:
+                        admin.execute(
+                            text("UPDATE tenant.branches SET status='active' WHERE organization_id=1001 AND id=880001")
+                        )
+        finally:
+            executor.shutdown(wait=True)
+            worker_engine.dispose()
+            with self.admin_engine.begin() as admin:
+                for user_id, membership_id, session_id in created:
+                    admin.execute(
+                        text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                        {"id": session_id},
+                    )
+                    admin.execute(text("DELETE FROM identity.sessions WHERE session_id=:id"), {"id": session_id})
+                    if membership_id:
+                        admin.execute(
+                            text("DELETE FROM identity.memberships WHERE membership_id=:id"),
+                            {"id": membership_id},
+                        )
+                    admin.execute(text("DELETE FROM identity.users WHERE user_id=:id"), {"id": user_id})
+
     def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
         if self.pooler_engine is None:
             self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
