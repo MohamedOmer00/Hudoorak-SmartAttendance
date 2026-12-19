@@ -41,6 +41,11 @@ from backend.modules.identity.infrastructure.postgres_bootstrap import SqlAlchem
 from backend.modules.identity.infrastructure.capability_uow import (
     SqlAlchemyCapabilityUnitOfWorkFactory,
 )
+from backend.modules.identity.infrastructure.argon2_password_hasher import (
+    Argon2idPasswordHasher,
+    Argon2idPasswordHasherConfig,
+)
+from backend.modules.identity.infrastructure.postgres_login import SqlAlchemyPostgresLoginStore
 
 
 ADMIN_URL = os.getenv("HUDOORAK_UNIFIED_TEST_ADMIN_DATABASE_URL")
@@ -4874,6 +4879,161 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 admin.execute(
                     text("UPDATE identity.sessions SET session_secret_digest=decode(repeat('a1',32),'hex') WHERE session_id=:id"),
                     {"id": "60000000-0000-0000-0000-000000000201"},
+                )
+
+
+    def test_verified_password_login_issues_account_only_session_through_pgbouncer(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        login_user_id = new_id()
+        identifier = f"{uuid.uuid4().hex}@login.example.org"
+        password = "Synthetic integration password — preserve exact whitespace "
+        hasher = Argon2idPasswordHasher(
+            Argon2idPasswordHasherConfig(
+                memory_cost_kib=19_456,
+                time_cost=2,
+                parallelism=1,
+                salt_len=16,
+                hash_len=32,
+                max_verify_memory_cost_kib=65_536,
+                max_verify_time_cost=2,
+                max_verify_parallelism=1,
+                max_verify_salt_len=64,
+                max_verify_hash_len=64,
+                max_encoded_hash_length=512,
+                max_concurrent_operations=1,
+                concurrent_memory_budget_kib=65_536,
+                capacity_wait_seconds=3.0,
+                profile_id="ci-argon2id-login",
+                config_version=1,
+            )
+        )
+        password_hash = hasher.hash(password)
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text("INSERT INTO identity.users(user_id,account_state) VALUES (:u,'active')"),
+                {"u": login_user_id},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.user_login_identifiers
+                        (identifier_id,user_id,identifier_type,identifier_normalized,verified_at)
+                    VALUES (:id,:u,'email',:identifier,clock_timestamp())
+                    """
+                ),
+                {"id": new_id(), "u": login_user_id, "identifier": identifier},
+            )
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.user_credentials
+                        (user_id,password_hash,credential_version)
+                    VALUES (:u,:password_hash,1)
+                    """
+                ),
+                {"u": login_user_id, "password_hash": password_hash.value},
+            )
+
+        pooler_sessions = sessionmaker(
+            bind=self.pooler_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(pooler_sessions)
+        app.state.identity_login_session_factory = pooler_sessions
+        app.state.identity_login_store = SqlAlchemyPostgresLoginStore(
+            pooler_sessions,
+            session_policy_version="ci-session-policy-v1",
+            idle_seconds=1800,
+            absolute_seconds=28800,
+        )
+        app.state.identity_password_hasher = hasher
+        app.include_router(identity_session_router)
+
+        issued_session_id = None
+        try:
+            with TestClient(app, base_url="https://testserver") as client:
+                rejected = client.post(
+                    "/api/identity/session/login",
+                    json={"identifier": identifier, "password": "incorrect password"},
+                )
+                self.assertEqual(rejected.status_code, 401, rejected.text)
+                with self.admin_engine.connect() as admin:
+                    self.assertEqual(
+                        admin.execute(
+                            text("SELECT count(*) FROM identity.sessions WHERE user_id=:u"),
+                            {"u": login_user_id},
+                        ).scalar_one(),
+                        0,
+                    )
+                    admin.rollback()
+
+                login = client.post(
+                    "/api/identity/session/login",
+                    json={"identifier": identifier.upper(), "password": password},
+                )
+                self.assertEqual(login.status_code, 200, login.text)
+                self.assertTrue(login.json()["authenticated"])
+                issued_session_id = login.json()["session_id"]
+                raw_secret = client.cookies.get(SESSION_COOKIE_NAME)
+                csrf_token = client.cookies.get(CSRF_COOKIE_NAME)
+                self.assertTrue(raw_secret)
+                self.assertTrue(csrf_token)
+
+                with self.admin_engine.connect() as admin:
+                    stored_digest = admin.execute(
+                        text("SELECT session_secret_digest FROM identity.sessions WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    ).scalar_one()
+                    self.assertEqual(
+                        stored_digest,
+                        hashlib.sha256(raw_secret.encode("utf-8")).digest(),
+                    )
+                    self.assertNotEqual(stored_digest, raw_secret.encode("utf-8"))
+                    admin.rollback()
+
+                context = client.get("/api/identity/session/context")
+                self.assertEqual(context.status_code, 200, context.text)
+                self.assertEqual(context.json()["context_kind"], "account_only")
+                self.assertEqual(context.json()["user_id"], login_user_id)
+                self.assertIsNone(context.json()["membership_id"])
+
+                logout = client.post(
+                    "/api/identity/session/revoke",
+                    headers={"X-CSRF-Token": csrf_token},
+                )
+                self.assertEqual(logout.status_code, 200, logout.text)
+                stale = client.get("/api/identity/session/context")
+                self.assertEqual(stale.status_code, 401, stale.text)
+        finally:
+            with self.admin_engine.begin() as admin:
+                if issued_session_id:
+                    admin.execute(
+                        text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    )
+                    admin.execute(
+                        text("DELETE FROM identity.session_audit_events WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    )
+                    admin.execute(
+                        text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                        {"id": issued_session_id},
+                    )
+                admin.execute(
+                    text("DELETE FROM identity.user_login_identifiers WHERE identifier_normalized=:identifier"),
+                    {"identifier": identifier},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.user_credentials WHERE user_id=:u"),
+                    {"u": login_user_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.users WHERE user_id=:u"),
+                    {"u": login_user_id},
                 )
 
     def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
