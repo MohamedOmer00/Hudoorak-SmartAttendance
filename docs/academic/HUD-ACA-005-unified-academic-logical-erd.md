@@ -1,7 +1,7 @@
 # HUD-ACA-005 — Unified Academic ERD
 
-**Version:** 0.1  
-**Status:** LOGICAL DRAFT — derived from approved HUD-ACA-005 v1.0  
+**Version:** 0.2  
+**Status:** RECONCILED LOGICAL DRAFT — MVP decisions T-001..T-009 adjudicated; physical ERD not approved  
 **Purpose:** Review entity boundaries and relationships before physical schema design.
 
 > This is a logical ERD. It intentionally does not prescribe SQL types, schema names, physical foreign-key names, or migrations. Those remain subject to the open technical decisions in the HUD-ACA-005 decision register.
@@ -35,20 +35,31 @@ erDiagram
     ORGANIZATION ||--o{ ACADEMIC_YEAR : owns
     ACADEMIC_YEAR ||--o{ ACADEMIC_TERM : contains
     ORGANIZATION ||--o{ SPECIALIZATION : defines
+    ORGANIZATION ||--o{ STUDENT : owns
+    BRANCH o|--o{ STUDENT : optional_home_branch
     STUDY_LEVEL ||--o{ ACADEMIC_GROUP : classifies
     SPECIALIZATION ||--o{ ACADEMIC_GROUP : organizes
-    ACADEMIC_TERM ||--o{ ACADEMIC_GROUP : schedules
     STUDENT ||--o{ STUDENT_TERM_ENROLLMENT : has
     ACADEMIC_TERM ||--o{ STUDENT_TERM_ENROLLMENT : contains
     ACADEMIC_GROUP ||--o{ STUDENT_TERM_ENROLLMENT : assigns
+    STUDENT ||--o{ STUDENT_COURSE_ENROLLMENT : enrolls
+    COURSE_OFFERING ||--o{ STUDENT_COURSE_ENROLLMENT : offers
+    STUDENT_COURSE_ENROLLMENT ||--o{ STUDENT_COURSE_ATTEMPT : attempts
+    STUDENT_COURSE_ATTEMPT ||--o| COURSE_RESULT : assessed_by
+    EMPLOYEE ||--o{ COURSE_RESULT : approves
+    STUDENT ||--o{ STUDENT_PROGRESSION_DECISION : receives
+    STUDY_LEVEL ||--o{ STUDENT_PROGRESSION_DECISION : level_decision
     STUDENT ||--o{ ACADEMIC_YEAR_FREEZE : requests
     ACADEMIC_YEAR ||--o{ ACADEMIC_YEAR_FREEZE : freezes
     ACADEMIC_YEAR_FREEZE ||--o{ FREEZE_HISTORY : records
 ```
 
 Rules:
-- StudentTermEnrollment is the source of the student's effective group/term context.
+- A Student belongs to one Organization; Branch affiliation is optional and does not replace Organization ownership.
+- AcademicGroup is defined by StudyLevel, Specialization, and cohort/context; it is not owned by AcademicTerm.
+- StudentTermEnrollment is the source of the student's effective group/term context and links one student to the applicable group for each term.
 - Group transfers preserve prior effective enrollment periods.
+- The pilot uses one group per level/specialization/cohort context and has no A/B sections.
 - AcademicYearFreeze applies across the full academic year and its applicable term enrollments.
 - Resumption restores the same pre-freeze course/group context.
 - If that context is unavailable, create an explicit unresolved academic exception; do not silently reassign.
@@ -93,7 +104,29 @@ Rules:
 - Current HUD-ACA-004 release: one responsible doctor and one room per recurring slot.
 - Conflicts and capacity violations are hard blockers.
 
+## 3. Course registration, attempts, results, and progression
+
+The course lifecycle is separate from whole-year freeze:
+
+- `StudentCourseEnrollment` links a Student to a term-specific `CourseOffering`. Its lifecycle supports withdrawal without freezing other terms or courses.
+- `StudentCourseAttempt` is append-only. Every retake creates a new attempt; no later result overwrites a prior failed/passed attempt.
+- `CourseResult` belongs to one attempt and retains result/approval metadata, including the approving doctor/employee and timestamp where applicable.
+- `OutstandingCourse` is a derived or maintained projection of courses still required to be passed; it does not replace attempt history.
+- `StudentProgressionDecision` records the administrative progression/repeat decision. `CourseRegistrationEligibility` is a distinct rules outcome and blocks next-level registration while required outstanding courses remain.
+- Promotion approval does not automatically make an academically ineligible student eligible for the next-level course registrations.
+
+```mermaid
+erDiagram
+    STUDENT ||--o{ STUDENT_COURSE_ENROLLMENT : registers
+    COURSE_OFFERING ||--o{ STUDENT_COURSE_ENROLLMENT : receives
+    STUDENT_COURSE_ENROLLMENT ||--o{ STUDENT_COURSE_ATTEMPT : has
+    STUDENT_COURSE_ATTEMPT ||--o| COURSE_RESULT : receives
+    EMPLOYEE ||--o{ COURSE_RESULT : approves
+    STUDENT ||--o{ STUDENT_PROGRESSION_DECISION : progression_history
+```
+
 ## 4. Freeze and resumption lifecycle
+
 
 ```mermaid
 stateDiagram-v2
@@ -108,17 +141,23 @@ Both student-requested transitions execute automatically on submission. The stat
 
 ## 5. Physical-design questions intentionally deferred
 
-1. Exact Organization/Branch ownership keys for Student, Employee, AcademicGroup, and Room.
-2. Branch composite uniqueness and composite foreign-key strategy.
-3. Current `public` schema compatibility versus the `tenant` prototype.
-4. Exact course-withdrawal and enrollment lifecycle columns.
-5. Effective-dating strategy and constraints preventing overlapping enrollment periods.
-6. Academic calendar source, institution timezone, and recurrence persistence.
-7. Permission keys and production identity Gate B approval.
+The MVP functional decisions below are resolved, but their physical database representation is not approved:
+
+1. Student-to-Organization ownership and optional Branch FK/index strategy.
+2. AcademicGroup composite identity/uniqueness over StudyLevel, Specialization, and cohort/context.
+3. Effective-dated StudentTermEnrollment uniqueness and non-overlap constraints.
+4. StudentCourseEnrollment withdrawal state representation, attempt numbering, and immutable result constraints.
+5. Persistence or derivation strategy for OutstandingCourse and CourseRegistrationEligibility.
+6. Organization academic calendar/timezone configuration and explicit Branch override precedence.
+7. Room composite Organization/Branch FK, branch-local room-code uniqueness, capacity/status constraints.
+8. Current public-schema compatibility; no move to tenant schema is authorized.
+9. Production permission identifiers, RLS policy and session-lifecycle security evidence.
+10. Email/WhatsApp provider configuration, secrets, consent and delivery policy.
 
 ## 6. Review status
 
-- Conceptual boundaries: ready for implementation planning.
-- Logical relationships: draft for review and consistency checks.
-- Physical ERD: not approved.
-- ORM/migrations: not authorized by this document alone.
+- Conceptual boundaries: reconciled against MVP T-001..T-009.
+- Logical relationships: reconciled draft; course withdrawal/attempt/progression and AcademicGroup ownership are explicit.
+- Identity Gate B: OPEN / BLOCKED pending security/runtime evidence and sign-off.
+- Physical ERD: NOT APPROVED.
+- ORM/migrations: NOT AUTHORIZED by this document; require separate physical design approval.
