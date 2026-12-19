@@ -9,7 +9,7 @@
 
 ## 1. Executive result
 
-The first G2 draft had material mismatches with the current source schema. The correction package now aligns existing table names and integer keys, explicitly separates the legacy SQLite attendance script from the canonical MVP attendance model, includes the existing biometric tables, and records the source Alembic revision chain.
+The first G2 draft had material mismatches with the current source schema. The correction package now aligns existing table names and integer keys, explicitly separates the legacy SQLite attendance script from the canonical MVP attendance model, includes the existing biometric tables, maps the logical UserContact entity, and records the source Alembic revision chain.
 
 This removes the original source-compatibility blockers at the **design-document level**. It does not mean G2 is approved: the revised candidate still requires internal consistency checks, current-head CI verification, independent database/security review, and project-owner approval. No DDL, ORM model, Alembic revision, data, role, grant, RLS policy, or production configuration was changed.
 
@@ -22,6 +22,7 @@ Files inspected at the baseline source commit:
 - `backend/models/branch.py`: `branches`, integer PK, organization_id FK, unique (organization_id,code).
 - `backend/models/student.py`: `students`, integer PK, organization_id and nullable branch_id; current branch FK targets branches.id only; unique (organization_id,student_code).
 - `backend/models/biometric_consent.py`: `biometric_consents`, integer PK, student FK, purpose/action/policy/source/recorded_at.
+- `docs/academic/HUD-ACA-005-unified-academic-logical-erd.md`: logical identity includes UserContact; the physical candidate maps it to `user_contacts` rather than duplicating contact fields on `users`.
 - `backend/biometric_consent.py`: an additional, unregistered BiometricConsent class with differing field lengths/index naming; it is not imported by `backend/models/__init__.py` and is not part of the Alembic metadata.
 - `backend/models/face_embedding.py`: `face_embeddings`, integer PK, student and consent FKs, binary embedding, model metadata, active/normalization flags.
 - `backend/models/__init__.py`: registers the five ORM models with shared metadata.
@@ -63,7 +64,7 @@ The inspected source tree contains no authoritative ORM/Alembic model for approv
 
 | Check | Required evidence | Current status |
 |---|---|---|
-| Document cross-consistency | Same table names, PK types, FKs, indexes, RLS classes and decisions across HUD-DB-03/04/05 | PENDING |
+| Document cross-consistency | Same table names, PK types, FKs, indexes, RLS classes and decisions across HUD-DB-03/04/05, including UserContact and lifecycle constraints | PENDING FINAL RECHECK |
 | Source compatibility | All existing table/column/constraint facts trace to inspected source files | PASS BY SOURCE REVIEW; recheck on current PR base |
 | Branch ownership | Composite unique/FK plan and zero-mismatch preflight query design | DESIGN SPECIFIED; data not inspected |
 | Biometric ownership | Same-student consent/template composite FK and withdrawal transaction | DESIGN SPECIFIED; data not inspected |
