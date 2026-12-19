@@ -2570,7 +2570,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         future = None
         try:
             with self.app_engine.connect() as request:
-                with request.begin() as request_tx:
+                request_tx = request.begin()
+                try:
                     self.assertEqual(len(self._bootstrap(request, raw_digest)), 1)
                     future = executor.submit(suspend_membership)
                     self.assertTrue(started.wait(timeout=5))
@@ -2606,6 +2607,10 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         "Membership suspension did not wait on the in-flight Bootstrap lock.",
                     )
                     request_tx.commit()
+                except BaseException:
+                    if request_tx.is_active:
+                        request_tx.rollback()
+                    raise
 
             future.result(timeout=5)
             with self.app_engine.begin() as later_request:
