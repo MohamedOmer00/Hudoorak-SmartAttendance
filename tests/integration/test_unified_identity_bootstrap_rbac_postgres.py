@@ -4716,5 +4716,17 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             )
             self.assertEqual(stale.status_code, 401)
 
+            logout = client.post(
+                "/api/identity/session/revoke",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+                headers={"X-CSRF-Token": new_csrf},
+            )
+            self.assertEqual(logout.status_code, 200, logout.text)
+            after_logout = client.get(
+                "/api/identity/session/context",
+                cookies={SESSION_COOKIE_NAME: new_secret},
+            )
+            self.assertEqual(after_logout.status_code, 401)
+
 if __name__ == "__main__":
     unittest.main()
