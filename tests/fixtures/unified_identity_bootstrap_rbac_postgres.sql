@@ -2065,3 +2065,60 @@ GRANT SELECT ON identity.user_login_identifiers, identity.user_credentials
 GRANT INSERT ON identity.sessions TO hudoorak_security_fn_owner;
 GRANT INSERT ON identity.session_audit_events TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity TO hudoorak_security_fn_owner;
+
+
+-- Resolve permissions only from the transaction-bound, database-issued Membership context.
+CREATE FUNCTION security_trial.current_permission_keys()
+RETURNS TABLE (permission_key TEXT)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+BEGIN
+    IF session_user <> 'hudoorak_app' THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT DISTINCT p.permission_key
+      FROM private_auth.current_request_context() AS ctx
+      JOIN identity.memberships AS m
+        ON m.membership_id = ctx.membership_id
+       AND m.user_id = ctx.user_id
+      JOIN security_trial.role_assignments AS ra
+        ON ra.membership_id = m.membership_id
+       AND ra.user_id = m.user_id
+       AND ra.assignment_state = 'active'
+      JOIN security_trial.role_templates AS rt
+        ON rt.role_template_id = ra.role_template_id
+       AND rt.template_state = 'published'
+      JOIN security_trial.role_policy_versions AS pv
+        ON pv.policy_version_id = ra.policy_version_id
+       AND pv.policy_state = 'published'
+      JOIN security_trial.role_template_permissions AS rtp
+        ON rtp.role_template_id = rt.role_template_id
+      JOIN security_trial.permissions AS p
+        ON p.permission_id = rtp.permission_id
+       AND p.permission_state = 'published'
+      JOIN security_trial.role_template_scope_compatibility AS compatibility
+        ON compatibility.role_template_id = rt.role_template_id
+       AND compatibility.scope_type = m.scope_type
+     WHERE ctx.context_kind = 'tenant_membership'
+       AND ctx.membership_id IS NOT NULL
+       AND ctx.organization_id = m.organization_id
+       AND ctx.scope_type = m.scope_type
+       AND ctx.branch_id IS NOT DISTINCT FROM m.branch_id
+       AND (
+           (m.scope_type = 'branch' AND p.scope_kind IN ('BRANCH','SELF','ASSIGNED_RESOURCE'))
+           OR
+           (m.scope_type = 'organization' AND p.scope_kind IN ('ORGANIZATION','SELF','ASSIGNED_RESOURCE'))
+       );
+END;
+$function$;
+ALTER FUNCTION security_trial.current_permission_keys()
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION security_trial.current_permission_keys() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION security_trial.current_permission_keys() TO hudoorak_app;
+GRANT EXECUTE ON FUNCTION private_auth.current_request_context()
+    TO hudoorak_security_fn_owner;
