@@ -38,6 +38,15 @@ on:
       - "backend/modules/identity/infrastructure/password_hasher_runtime.py"
       - "backend/modules/identity/infrastructure/postgres_login.py"
       - "requirements-identity-hasher.txt"
+      - "backend/modules/attendance/api.py"
+      - "backend/modules/attendance/application/record_gate_event.py"
+      - "backend/modules/attendance/infrastructure/device_authentication.py"
+      - "tests/identity/test_fastapi_login.py"
+      - "tests/identity/test_argon2id_password_hasher.py"
+      - "backend/modules/identity/infrastructure/argon2_password_hasher.py"
+      - "backend/modules/identity/infrastructure/password_hasher_runtime.py"
+      - "backend/modules/identity/infrastructure/postgres_login.py"
+      - "requirements-identity-hasher.txt"
       - "backend/modules/identity/infrastructure/bootstrap_models.py"
       - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
       - "backend/modules/identity/infrastructure/capability_uow.py"
@@ -111,6 +120,7 @@ jobs:
           "psycopg[binary]>=3.2,<4"
           "fastapi>=0.115,<1"
           "httpx>=0.27,<1"
+          -r requirements-identity-hasher.txt
 
       - name: Provision isolated direct application LOGIN and NOLOGIN owners
         run: |
