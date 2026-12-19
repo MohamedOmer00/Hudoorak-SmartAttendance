@@ -1086,7 +1086,7 @@ $function$;
 GRANT USAGE ON SCHEMA identity, security_trial, private_identity TO hudoorak_security_fn_owner;
 GRANT SELECT (user_id) ON identity.users TO hudoorak_security_fn_owner;
 GRANT UPDATE (session_secret_digest, csrf_token_digest, secret_version,
-              last_secret_rotated_at, updated_at)
+              last_secret_rotated_at, revoked_at, revocation_reason, updated_at)
     ON identity.sessions TO hudoorak_security_fn_owner;
 GRANT SELECT (session_id, user_id, session_secret_digest, csrf_token_digest,
               secret_version, revoked_at, revocation_reason, idle_expires_at, absolute_expires_at)
