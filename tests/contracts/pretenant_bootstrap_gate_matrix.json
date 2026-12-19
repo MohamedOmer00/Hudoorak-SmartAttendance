@@ -369,11 +369,27 @@
       "status": "PARTIAL_SYNTHETIC",
       "evidence": [
         {
-          "file": "tests/integration/test_trusted_postgres_context.py",
-          "method": "test_membership_suspension_serializes_after_an_inflight_bootstrap"
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_session_revocation_serializes_after_inflight_bootstrap",
+          "detail": "Proves the in-flight request holds the Session advisory lock and that a later Bootstrap rejects a revoked Session; it does not run a concurrent revocation worker waiting on that lock."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_user_membership_and_session_locks_are_held_until_request_commit",
+          "detail": "Asserts User, Membership and Session advisory locks remain held until request transaction end."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_membership_suspension_invalidates_future_bootstrap",
+          "detail": "Sequential suspension then Bootstrap denial; not a concurrent suspension race."
+        },
+        {
+          "file": "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py",
+          "method": "test_user_credential_version_change_invalidates_existing_session",
+          "detail": "Sequential credential-version invalidation; not a concurrent reset race."
         }
       ],
-      "remaining_gap": "Only one Membership-suspension/bootstrap race is tested. Session revocation, context switching, User suspension, credential reset, Organization/Branch state mutation and deadlock ordering remain open."
+      "remaining_gap": "Current tests prove lock retention and sequential fail-closed behavior, but do not execute true concurrent mutation workers racing Bootstrap and assert wait/serialization outcomes. Session context switching, User suspension, credential reset, Organization/Branch state mutation and deterministic lock-order/deadlock stress remain open."
     },
     {
       "id": "PTB-24",
