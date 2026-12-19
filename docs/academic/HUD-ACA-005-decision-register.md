@@ -1,7 +1,7 @@
 # HUD-ACA-005 — Decision Register
 
-**Version:** 1.0  
-**Status:** Approved functional decisions + tracked technical decisions  
+**Version:** 1.1  
+**Status:** T-001..T-009 resolved for MVP functional/logical design; T-010 remains OPEN / BLOCKED  
 **Contract:** [HUD-ACA-005 Unified Integration Contract](./HUD-ACA-005-unified-identity-membership-academic-integration.md)
 
 | ID | Decision | Source | Status / boundary |
@@ -35,20 +35,36 @@
 | D-027 | Student may resume at any time; resumption is automatic on submission | Project owner | Approved |
 | D-028 | Resumption restores the same pre-freeze course/group context; unavailable context requires explicit resolution, never silent reassignment | Project owner | Approved |
 
-## Technical decisions still open
+## T-001..T-010 — MVP adjudication
 
-| ID | Open item | Why it remains open | Required treatment |
-|---|---|---|---|
-| T-001 | Student-to-Organization/Branch physical ownership | Existing schema and academic policy need reconciliation | Show in logical ERD; defer physical FK |
-| T-002 | AcademicGroup ownership/validity | Cross-level/specialization/term rules need physical constraints | Model logical relations and list constraints |
-| T-003 | Course withdrawal state vocabulary | Must distinguish course withdrawal from year freeze | Use separate lifecycle concepts; finalize physical enum later |
-| T-004 | Academic calendar and timezone source | Required for deterministic schedule generation | No production recurrence generation until configured |
-| T-005 | Room schema and branch composite FK | Current Branch schema lacks all required composite constraints | Defer migrations |
-| T-006 | public versus tenant schema | Current app and identity prototype differ | Preserve current schema; no move |
-| T-007 | Permission identifiers | Exact authorization catalogue remains open | Deny by default; do not infer permissions |
-| T-008 | Multi-doctor shared lecture policy | Current HUD-ACA-004 release supports one responsible doctor per slot | Keep current rule unless separately approved |
-| T-009 | Email/WhatsApp provider | Provider not selected/configured | Keep outbox abstraction; no delivery claims |
-| T-010 | Identity Gate B and production RBAC | Formal security/database approvals remain open | No production auth/schema sign-off |
+The following decisions were adjudicated under the owner's MVP decision delegation. T-001 through T-009 are resolved at the functional/logical level. Their physical database encoding remains deferred until the logical model is reviewed and separately approved.
+
+| ID | Adjudicated MVP decision | Status |
+|---|---|---|
+| T-001 | Student belongs to Organization; Branch is optional. StudentTermEnrollment is the academic term/group placement authority. | RESOLVED — logical |
+| T-002 | AcademicGroup is defined by StudyLevel + Specialization + cohort/context, not by AcademicTerm. StudentTermEnrollment relates the student to the applicable group each term. Pilot: one group per level/specialization/cohort context; no A/B sections. | RESOLVED — logical |
+| T-003 | Course withdrawal is independent of year freeze. Attempts/results are append-only; retake creates a new StudentCourseAttempt; prior failures are not overwritten. OutstandingCourse remains until a passing attempt. Administrative progression and next-level registration eligibility are separate. | RESOLVED — logical |
+| T-004 | Organization owns academic calendar and IANA timezone. Branch overrides require explicit institutional policy. | RESOLVED — functional |
+| T-005 | Room belongs to one Organization and Branch; branch-local room-code uniqueness; positive capacity; unavailable rooms and conflicts/capacity overflow are hard blockers. Shared-course students count once. | RESOLVED — functional |
+| T-006 | Keep the current public-schema compatibility baseline for MVP; no tenant-schema move or shadow identity/organization tables. | RESOLVED — compatibility |
+| T-007 | Deny by default. Server-side permission and Organization/Branch scope validation on every protected action. Caller-supplied actor/tenant/membership/role IDs are untrusted. | RESOLVED — security rule; Gate B proof open |
+| T-008 | One responsible doctor, one time, one room per actual lecture session. A shared lecture is one session linked to multiple CourseOfferings of the same StudyLevel; one attendance per student/session. | RESOLVED — functional |
+| T-009 | Email and WhatsApp notifications use a durable outbox and separate provider adapters. Delivery failure does not roll back academic/attendance transactions. Provider and operational configuration remain deployment work. | RESOLVED — functional |
+| T-010 | Identity Gate B / production RBAC: current-head evidence, real credential-to-session integration, lifecycle authorization and concurrency, PostgreSQL/RLS/PgBouncer/FastAPI checks, operational controls, and Security/Database/Operations sign-off. | OPEN / BLOCKED |
+
+### Gate B closure checklist
+
+- [ ] Verified login flow proves real credential lookup + Argon2id verification + database-backed session issuance in one integrated test.
+- [ ] Account-only context cannot read or mutate tenant rows.
+- [ ] Every tenant request resolves exactly one active Membership for the authenticated User and permitted scope.
+- [ ] Cross-Organization and unauthorized cross-Branch reads/writes are denied at application and database layers.
+- [ ] Session secret storage, rotation, revocation, CSRF, expiry, and replay handling are tested.
+- [ ] User, Organization, Branch, Membership, and Session lifecycle commands are authorized and concurrency-safe.
+- [ ] Current-head PostgreSQL, RLS, PgBouncer, and FastAPI integration CI passes on the relevant branches.
+- [ ] Production grants/RLS, secrets, logs/APM, monitoring, migration/rollback preflight, incident response, and recovery are reviewed.
+- [ ] Security, Database, and Operations sign-off is recorded.
+
+A passing synthetic/unit suite is useful evidence but does not check the production-readiness items above.
 
 ## Implementation boundary
 
