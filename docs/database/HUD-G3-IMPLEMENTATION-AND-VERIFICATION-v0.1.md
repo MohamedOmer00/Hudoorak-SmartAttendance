@@ -71,10 +71,10 @@ Append-only triggers for attempts/results and PostgreSQL GiST exclusion constrai
 | G3-05 | Academic integrity | 🟡 | Calendar/catalog, placement, course registration, attempt/result and term-freeze context slice added; progression decisions, full freeze-course contexts and some interval rules remain |
 | G3-06 | Scheduling/shared lecture | 🟡 | Room/Employee/Group overlaps, room capacity and shared-offering level checks added; SchedulePlan/Slot publication, timezone validation and full student-overlap reservation coverage remain |
 | G3-07 | History/concurrency | 🟡 | Transfer, withdrawal, result-version, freeze/resumption and concurrent uniqueness/conflict tests added; atomic schedule publication and additional concurrency interleavings remain |
-| G3-08 | CI and evidence | 🟡 | Fail-closed run #25 passed on implementation head `aa3051ff109ed1fa4e5cdeb082d36f7e6eafebde`: PostgreSQL 18.7, 20 tests passed; G3-wide coverage remains incomplete until the outstanding dictionary areas are tested |
+| G3-08 | CI and evidence | 🟡 | Fail-closed run #29 passed on implementation head `4d568a6a554e5a98faa4f9838b8476aa164c99da`: PostgreSQL 18.7, 20 tests passed; G3-wide coverage remains incomplete until the outstanding dictionary areas are tested |
 | G3-09 | Implementation review/migration decision | ☐ | No Alembic revision is proposed in this package. A separate disposable migration/rehearsal work package is not yet ready for approval |
 
-A yellow status means the artifact or test was authored, not that it has passed. No task is marked complete solely because a file exists. The 20 test cases passed on implementation commit `aa3051ff109ed1fa4e5cdeb082d36f7e6eafebde` in GitHub Actions run `50488802834` (job `155786677372`). PostgreSQL reported `server_version_num=180007` (18.7); pytest reported `20 passed in 3.96s`. This is a passing result for the implemented slice, not a claim that all G3 dictionary coverage is complete.
+A yellow status means the artifact or test was authored, not that it has passed. No task is marked complete solely because a file exists. The 20 test cases passed on implementation commit `4d568a6a554e5a98faa4f9838b8476aa164c99da` in GitHub Actions run `50489053307` (job `155787437650`). PostgreSQL reported `server_version_num=180007` (18.7); pytest reported `20 passed in 5.66s`. This is a passing result for the implemented slice, not a claim that all G3 dictionary coverage is complete.
 
 ## 5. Explicitly deferred from this implementation slice
 
@@ -117,12 +117,12 @@ The G3 implementation branch is stacked on the accepted G2 branch. Any G3 review
 | Item | Evidence |
 |---|---|
 | Workflow | `G3 PostgreSQL 18.7 persistence contract` |
-| Run | `50488802834` (push run #25) |
-| Job | `155786677372` — success |
-| Tested commit | `aa3051ff109ed1fa4e5cdeb082d36f7e6eafebde` |
+| Run | `50489053307` (push run #29) |
+| Job | `155787437650` — success |
+| Tested commit | `4d568a6a554e5a98faa4f9838b8476aa164c99da` |
 | PostgreSQL | `18.7`, `server_version_num=180007` |
 | SQLAlchemy | `2.1.10` |
 | Test discovery | 20 tests collected; fail-closed check passed |
-| Test result | **20 passed in 3.96s** |
+| Test result | **20 passed in 5.66s** |
 
-The earlier test runs found setup and test-fixture defects. Those defects were corrected, and the recorded successful run above is the first fully green result for all 20 current tests. The latest report-only change will invoke the same workflow again through the documentation path filter; the final branch head must be rechecked separately.
+The earlier test runs found setup and test-fixture defects. Those defects were corrected, and the recorded successful run above is the first fully green result for all 20 current tests. This report revision also matches the workflow documentation path filter, so it will generate a fresh exact-head run. The branch must be checked again after that run completes.
