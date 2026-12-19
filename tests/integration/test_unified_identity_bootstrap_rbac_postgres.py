@@ -4090,6 +4090,8 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             pool_size=1,
             max_overflow=0,
             connect_args={"connect_timeout": 5},
+            echo=True,
+            hide_parameters=True,
         )
         factory = sessionmaker(
             bind=isolated_app_engine,
@@ -4099,8 +4101,9 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         uow_factory = SqlAlchemyCapabilityUnitOfWorkFactory(factory)
         backend_pid = None
         try:
-            with uow_factory() as uow:
-                context = uow.bootstrap(SessionCredential(raw_secret))
+            with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as bootstrap_logs:
+                with uow_factory() as uow:
+                    context = uow.bootstrap(SessionCredential(raw_secret))
                 self.assertEqual(str(context.session_id), session_id)
                 self.assertEqual(str(context.user_id), user_id)
                 self.assertEqual(str(context.membership_id), membership_id)
@@ -4135,7 +4138,28 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                         "ORDER BY event_label"
                     )
                 ).scalars().all()
-                self.assertEqual(visible, ["unified-branch-one"])
+                    self.assertEqual(visible, ["unified-branch-one"])
+
+            bootstrap_log_text = "\\n".join(bootstrap_logs.output)
+            self.assertNotIn(raw_secret, bootstrap_log_text)
+            self.assertNotIn(digest.hex(), bootstrap_log_text)
+            self.assertNotIn(repr(digest), bootstrap_log_text)
+
+            # SQLAlchemy StatementError text must also redact the BYTEA verifier.
+            with isolated_app_engine.connect() as connection:
+                with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as error_logs:
+                    with self.assertRaises(DBAPIError) as database_error:
+                        connection.execute(
+                            text("SELECT CAST(:session_secret_digest AS integer)"),
+                            {"session_secret_digest": digest},
+                        )
+                self.assertNotIn(digest.hex(), str(database_error.exception))
+                self.assertNotIn(repr(digest), str(database_error.exception))
+                self.assertNotIn(raw_secret, str(database_error.exception))
+                error_log_text = "\\n".join(error_logs.output)
+                self.assertNotIn(digest.hex(), error_log_text)
+                self.assertNotIn(repr(digest), error_log_text)
+                connection.rollback()
 
             # The same pooled backend is reused, but transaction-local capability
             # state must be gone after commit; the next transaction sees no rows.
