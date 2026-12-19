@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - feature/hudoorak-bootstrap-identity-contract-reconciliation
+      - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
     paths:
       - "tests/fixtures/unified_identity_bootstrap_rbac_postgres.sql"
       - "tests/integration/test_unified_identity_bootstrap_rbac_postgres.py"
