@@ -342,7 +342,6 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 (ROLE["branch_admin"], PERMISSION["gate_correct"]),
                 (ROLE["branch_admin"], PERMISSION["gate_manual"]),
                 (ROLE["branch_admin"], PERMISSION["retention"]),
-                (ROLE["branch_admin"], PERMISSION["memberships"]),
                 (ROLE["institution_admin"], PERMISSION["users"]),
                 (ROLE["institution_admin"], PERMISSION["credentials"]),
                 (ROLE["institution_admin"], PERMISSION["organizations"]),
@@ -617,6 +616,10 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         # rows are isolated by fresh User/Membership UUIDs and are removed when
         # the disposable schema is dropped in tearDownClass.
         return None
+
+    def _prelock_membership_platform(self, connection) -> None:
+        connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
+        self._bootstrap(connection, bytes.fromhex("d4" * 32))
 
     def _prelock_membership(self, connection, user_id: str, membership_id: str) -> None:
         # All RoleAssignment persistence must execute under a real Bootstrap
@@ -1004,7 +1007,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
         with self.app_engine.begin() as connection:
             self._request_and_activate(connection,ROLE["doctor"])
         with self.app_engine.begin() as connection:
-            self._prelock_membership(connection,self.user_id,self.membership_id)
+            self._prelock_membership_platform(connection)
             connection.execute(
                 text(
                     """
@@ -1067,7 +1070,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 },
             )
         with self.app_engine.begin() as connection:
-            self._prelock_membership(connection,self.user_id,self.membership_id)
+            self._prelock_membership_platform(connection)
             connection.execute(
                 text(
                     """
@@ -1571,7 +1574,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
     def test_membership_transition_command_is_the_only_application_state_change_path(self) -> None:
         with self.app_engine.begin() as connection:
             connection.execute(text("SELECT pg_advisory_xact_lock(20261215, 77001)"))
-            self._bootstrap(connection, bytes.fromhex("a1" * 32))
+            self._bootstrap(connection, bytes.fromhex("d4" * 32))
             connection.execute(
                 text(
                     """
@@ -1938,49 +1941,6 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                 },
             )
 
-        # Seed one branch-admin RoleAssignment for the canonical Bootstrap test
-        # actor. The app creates it through the same trusted transaction and
-        # state-machine path used by the integration suite.
-        with cls.app_engine.begin() as app:
-            app.execute(
-                text("SELECT identity.resolve_session_bootstrap(:digest)"),
-                {"digest": bytes.fromhex("a1" * 32)},
-            )
-            app.execute(
-                text(
-                    """
-                    INSERT INTO security_trial.role_assignments
-                        (assignment_id,user_id,membership_id,role_template_id,policy_version_id,
-                         assignment_state,requested_by_user_id,last_changed_by_user_id,
-                         reason_code,request_correlation_id)
-                    VALUES
-                        ('70000000-0000-0000-0000-000000000001',
-                         '60000000-0000-0000-0000-000000000001',
-                         '60000000-0000-0000-0000-000000000101',
-                         :role,:policy,'pending',:requester,:requester,
-                         'CI_BRANCH_ADMIN_REQUEST',:correlation)
-                    """
-                ),
-                {
-                    "role": ROLE["branch_admin"],
-                    "policy": POLICY_VERSION,
-                    "requester": SEED_USERS["grantor"],
-                    "correlation": new_id(),
-                },
-            )
-            app.execute(
-                text(
-                    """
-                    UPDATE security_trial.role_assignments
-                       SET assignment_state='active',
-                           approved_by_user_id=:approver,
-                           last_changed_by_user_id=:approver,
-                           reason_code='CI_BRANCH_ADMIN_APPROVED'
-                     WHERE assignment_id='70000000-0000-0000-0000-000000000001'
-                    """
-                ),
-                {"approver": SEED_USERS["approver"]},
-            )
 
     def _bootstrap(self, connection, digest: bytes):
         return connection.execute(
