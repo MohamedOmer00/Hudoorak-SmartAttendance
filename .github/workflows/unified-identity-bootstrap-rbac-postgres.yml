@@ -14,6 +14,10 @@ on:
       - "backend/modules/identity/infrastructure/bootstrap_models.py"
       - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
       - "backend/modules/identity/infrastructure/capability_uow.py"
+      - "backend/modules/identity/api/session_runtime.py"
+      - "backend/modules/identity/infrastructure/session_lifecycle.py"
+      - "backend/main.py"
+      - "tests/identity/test_fastapi_session_runtime.py"
       - "tests/identity/test_bootstrap_sqlalchemy_models.py"
       - "tests/identity/test_postgres_bootstrap_adapter.py"
       - "tests/contracts/identity_role_assignment_postgres_contracts.json"
@@ -27,6 +31,10 @@ on:
       - feature/hudoorak-capability-runtime-rem001
     paths:
       - "backend/database.py"
+      - "backend/main.py"
+      - "backend/modules/identity/api/session_runtime.py"
+      - "backend/modules/identity/infrastructure/session_lifecycle.py"
+      - "tests/identity/test_fastapi_session_runtime.py"
       - "backend/modules/identity/infrastructure/bootstrap_models.py"
       - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
       - "backend/modules/identity/infrastructure/capability_uow.py"
@@ -98,6 +106,8 @@ jobs:
           python -m pip install
           "SQLAlchemy>=2.0,<3"
           "psycopg[binary]>=3.2,<4"
+          "fastapi>=0.115,<1"
+          "httpx>=0.27,<1"
 
       - name: Provision isolated direct application LOGIN and NOLOGIN owners
         run: |
@@ -260,6 +270,11 @@ jobs:
             exit 1
           fi
           docker logs hudoorak-pgbouncer
+
+      - name: Exercise FastAPI identity request and session runtime contracts
+        run: >-
+          python -m unittest discover -s tests/identity
+          -p "test_fastapi_session_runtime.py" -v
 
       - name: Validate unified Identity / Bootstrap / RLS / RoleAssignment catalogue
         run: >-
