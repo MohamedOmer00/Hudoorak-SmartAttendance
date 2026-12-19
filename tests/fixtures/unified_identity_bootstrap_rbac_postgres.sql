@@ -2802,3 +2802,9 @@ REVOKE ALL ON FUNCTION security_trial.lock_and_guard_role_assignment() FROM PUBL
 REVOKE ALL ON FUNCTION security_trial.record_role_assignment_event() FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.assert_exact_active_role_set(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION security_trial.deferred_role_set_check() FROM PUBLIC;
+
+GRANT SELECT (
+    membership_id, user_id, organization_id, branch_id, scope_type, membership_state
+) ON identity.memberships TO hudoorak_security_fn_owner;
+GRANT UPDATE (membership_state, ended_at, updated_at)
+    ON identity.memberships TO hudoorak_security_fn_owner;
