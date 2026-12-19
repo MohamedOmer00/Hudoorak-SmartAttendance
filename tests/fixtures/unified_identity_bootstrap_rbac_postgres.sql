@@ -2132,3 +2132,382 @@ REVOKE ALL ON FUNCTION security_trial.current_permission_keys() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION security_trial.current_permission_keys() TO hudoorak_app;
 GRANT EXECUTE ON FUNCTION private_auth.current_request_context()
     TO hudoorak_security_fn_owner;
+
+
+-- Platform grants are deliberately separate from tenant Membership RoleAssignments.
+-- A normal account-only Session has no platform authority unless a grant exists here.
+CREATE TABLE security_trial.platform_admin_grants (
+    user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    permission_key TEXT NOT NULL REFERENCES security_trial.permissions(permission_key) ON DELETE RESTRICT,
+    grant_state TEXT NOT NULL CHECK (grant_state IN ('active','suspended','revoked')),
+    granted_by_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    reason_code TEXT NOT NULL CHECK (pg_catalog.length(pg_catalog.btrim(reason_code)) BETWEEN 1 AND 128),
+    granted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, permission_key)
+);
+ALTER TABLE security_trial.platform_admin_grants OWNER TO hudoorak_security_owner;
+
+CREATE TABLE private_identity.account_lifecycle_events (
+    event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
+    event_id UUID PRIMARY KEY,
+    actor_user_id UUID NOT NULL REFERENCES identity.users(user_id) ON DELETE RESTRICT,
+    target_type TEXT NOT NULL CHECK (target_type IN ('USER','ORGANIZATION','BRANCH')),
+    target_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('STATE_CHANGED','CREDENTIAL_RESET')),
+    previous_state TEXT NULL,
+    new_state TEXT NULL,
+    reason TEXT NOT NULL CHECK (pg_catalog.length(pg_catalog.btrim(reason)) BETWEEN 1 AND 500),
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE private_identity.account_lifecycle_events OWNER TO hudoorak_security_owner;
+
+CREATE TRIGGER trg_trial_account_lifecycle_event_immutable
+BEFORE UPDATE OR DELETE ON private_identity.account_lifecycle_events
+FOR EACH ROW EXECUTE FUNCTION private_identity.reject_lifecycle_event_mutation();
+
+CREATE FUNCTION security_trial.current_platform_permission_keys()
+RETURNS TABLE (permission_key TEXT)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT g.permission_key
+      FROM private_auth.current_account_context() AS ctx
+      JOIN identity.users AS u
+        ON u.user_id = ctx.user_id AND u.account_state = 'active'
+      JOIN security_trial.platform_admin_grants AS g
+        ON g.user_id = ctx.user_id AND g.grant_state = 'active'
+      JOIN security_trial.permissions AS p
+        ON p.permission_key = g.permission_key
+       AND p.permission_state = 'published'
+       AND p.scope_kind = 'PLATFORM'
+     WHERE session_user = 'hudoorak_app'
+$function$;
+ALTER FUNCTION security_trial.current_platform_permission_keys()
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION security_trial.current_platform_permission_keys() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION security_trial.current_platform_permission_keys()
+    TO hudoorak_app;
+GRANT EXECUTE ON FUNCTION private_auth.current_account_context()
+    TO hudoorak_security_fn_owner;
+GRANT SELECT ON security_trial.platform_admin_grants
+    TO hudoorak_security_fn_owner;
+
+CREATE FUNCTION identity.transition_user_state(
+    p_target_user_id UUID,
+    p_new_state TEXT,
+    p_reason TEXT
+)
+RETURNS TABLE (
+    target_user_id UUID,
+    previous_state TEXT,
+    new_state TEXT,
+    new_credential_version BIGINT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_actor_user_id UUID;
+    v_old_state TEXT;
+    v_new_version BIGINT;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_target_user_id IS NULL
+       OR p_new_state NOT IN ('active','suspended','disabled')
+       OR p_reason IS NULL
+       OR pg_catalog.length(pg_catalog.btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN
+        RETURN;
+    END IF;
+
+    SELECT user_id INTO v_actor_user_id
+      FROM private_auth.current_account_context();
+    IF NOT FOUND OR v_actor_user_id = p_target_user_id THEN RETURN; END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM security_trial.current_platform_permission_keys()
+        WHERE permission_key = 'platform.users.manage'
+    ) THEN
+        RETURN;
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || p_target_user_id::TEXT, 20261215)
+    );
+
+    SELECT account_state INTO v_old_state
+      FROM identity.users
+     WHERE user_id = p_target_user_id
+     FOR UPDATE;
+    IF NOT FOUND OR v_old_state = p_new_state THEN RETURN; END IF;
+
+    IF v_old_state = 'disabled' AND p_new_state = 'active' THEN
+        RETURN;
+    END IF;
+
+    UPDATE identity.users
+       SET account_state = p_new_state,
+           credential_version = credential_version + 1,
+           suspended_at = CASE WHEN p_new_state = 'suspended' THEN v_now ELSE NULL END,
+           disabled_at = CASE WHEN p_new_state = 'disabled' THEN v_now ELSE NULL END,
+           updated_at = v_now
+     WHERE user_id = p_target_user_id
+     RETURNING credential_version INTO v_new_version;
+
+    UPDATE identity.sessions
+       SET revoked_at = v_now,
+           revocation_reason = 'USER_STATE_CHANGED',
+           updated_at = v_now
+     WHERE user_id = p_target_user_id
+       AND revoked_at IS NULL
+       AND revocation_reason IS NULL;
+
+    INSERT INTO private_identity.account_lifecycle_events (
+        event_id, actor_user_id, target_type, target_id, action,
+        previous_state, new_state, reason, occurred_at
+    ) VALUES (
+        pg_catalog.gen_random_uuid(), v_actor_user_id, 'USER',
+        p_target_user_id::TEXT, 'STATE_CHANGED',
+        v_old_state, p_new_state, pg_catalog.btrim(p_reason), v_now
+    );
+
+    RETURN QUERY SELECT p_target_user_id, v_old_state, p_new_state, v_new_version;
+END;
+$function$;
+ALTER FUNCTION identity.transition_user_state(UUID, TEXT, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.transition_user_state(UUID, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.transition_user_state(UUID, TEXT, TEXT)
+    TO hudoorak_app;
+
+CREATE FUNCTION identity.reset_user_password(
+    p_target_user_id UUID,
+    p_new_password_hash TEXT,
+    p_reason TEXT
+)
+RETURNS TABLE (target_user_id UUID, new_credential_version BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_actor_user_id UUID;
+    v_old_version BIGINT;
+    v_new_version BIGINT;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_target_user_id IS NULL
+       OR p_new_password_hash IS NULL
+       OR pg_catalog.length(p_new_password_hash) NOT BETWEEN 64 AND 1024
+       OR p_new_password_hash NOT LIKE '$argon2id$%'
+       OR p_reason IS NULL
+       OR pg_catalog.length(pg_catalog.btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN
+        RETURN;
+    END IF;
+
+    SELECT user_id INTO v_actor_user_id
+      FROM private_auth.current_account_context();
+    IF NOT FOUND OR v_actor_user_id = p_target_user_id THEN RETURN; END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM security_trial.current_platform_permission_keys()
+        WHERE permission_key = 'platform.credentials.reset'
+    ) THEN
+        RETURN;
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || p_target_user_id::TEXT, 20261215)
+    );
+
+    SELECT credential_version INTO v_old_version
+      FROM identity.users
+     WHERE user_id = p_target_user_id
+     FOR UPDATE;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    v_new_version := v_old_version + 1;
+    UPDATE identity.users
+       SET credential_version = v_new_version,
+           updated_at = v_now
+     WHERE user_id = p_target_user_id;
+
+    UPDATE identity.user_credentials
+       SET password_hash = p_new_password_hash,
+           credential_version = v_new_version,
+           password_changed_at = v_now,
+           updated_at = v_now
+     WHERE user_id = p_target_user_id;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    UPDATE identity.sessions
+       SET revoked_at = v_now,
+           revocation_reason = 'CREDENTIAL_RESET',
+           updated_at = v_now
+     WHERE user_id = p_target_user_id
+       AND revoked_at IS NULL
+       AND revocation_reason IS NULL;
+
+    INSERT INTO private_identity.account_lifecycle_events (
+        event_id, actor_user_id, target_type, target_id, action,
+        previous_state, new_state, reason, occurred_at
+    ) VALUES (
+        pg_catalog.gen_random_uuid(), v_actor_user_id, 'USER',
+        p_target_user_id::TEXT, 'CREDENTIAL_RESET',
+        v_old_version::TEXT, v_new_version::TEXT,
+        pg_catalog.btrim(p_reason), v_now
+    );
+
+    RETURN QUERY SELECT p_target_user_id, v_new_version;
+END;
+$function$;
+ALTER FUNCTION identity.reset_user_password(UUID, TEXT, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.reset_user_password(UUID, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.reset_user_password(UUID, TEXT, TEXT)
+    TO hudoorak_app;
+
+CREATE FUNCTION tenant.transition_organization_state(
+    p_organization_id INTEGER,
+    p_new_status TEXT,
+    p_reason TEXT
+)
+RETURNS TABLE (organization_id INTEGER, previous_status TEXT, new_status TEXT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_actor_user_id UUID;
+    v_old_status TEXT;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_organization_id IS NULL
+       OR p_new_status NOT IN ('active','inactive','suspended')
+       OR p_reason IS NULL
+       OR pg_catalog.length(pg_catalog.btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN
+        RETURN;
+    END IF;
+    SELECT user_id INTO v_actor_user_id FROM private_auth.current_account_context();
+    IF NOT FOUND THEN RETURN; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM security_trial.current_platform_permission_keys()
+        WHERE permission_key = 'platform.organizations.manage'
+    ) THEN RETURN; END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:tenant:organization:' || p_organization_id::TEXT, 20261215)
+    );
+    SELECT status INTO v_old_status
+      FROM tenant.organizations
+     WHERE organization_id = p_organization_id
+     FOR UPDATE;
+    IF NOT FOUND OR v_old_status = p_new_status THEN RETURN; END IF;
+
+    UPDATE tenant.organizations
+       SET status = p_new_status
+     WHERE organization_id = p_organization_id;
+
+    INSERT INTO private_identity.account_lifecycle_events (
+        event_id, actor_user_id, target_type, target_id, action,
+        previous_state, new_state, reason, occurred_at
+    ) VALUES (
+        pg_catalog.gen_random_uuid(), v_actor_user_id, 'ORGANIZATION',
+        p_organization_id::TEXT, 'STATE_CHANGED',
+        v_old_status, p_new_status, pg_catalog.btrim(p_reason), v_now
+    );
+    RETURN QUERY SELECT p_organization_id, v_old_status, p_new_status;
+END;
+$function$;
+ALTER FUNCTION tenant.transition_organization_state(INTEGER, TEXT, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION tenant.transition_organization_state(INTEGER, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION tenant.transition_organization_state(INTEGER, TEXT, TEXT)
+    TO hudoorak_app;
+
+CREATE FUNCTION tenant.transition_branch_state(
+    p_organization_id INTEGER,
+    p_branch_id INTEGER,
+    p_new_status TEXT,
+    p_reason TEXT
+)
+RETURNS TABLE (organization_id INTEGER, branch_id INTEGER, previous_status TEXT, new_status TEXT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_actor_user_id UUID;
+    v_old_status TEXT;
+    v_now TIMESTAMPTZ := pg_catalog.clock_timestamp();
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_organization_id IS NULL OR p_branch_id IS NULL
+       OR p_new_status NOT IN ('active','inactive','suspended')
+       OR p_reason IS NULL
+       OR pg_catalog.length(pg_catalog.btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN
+        RETURN;
+    END IF;
+    SELECT user_id INTO v_actor_user_id FROM private_auth.current_account_context();
+    IF NOT FOUND THEN RETURN; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM security_trial.current_platform_permission_keys()
+        WHERE permission_key = 'platform.branches.manage'
+    ) THEN RETURN; END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:tenant:organization:' || p_organization_id::TEXT, 20261215)
+    );
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:tenant:branch:' || p_organization_id::TEXT || ':' || p_branch_id::TEXT, 20261215)
+    );
+    SELECT status INTO v_old_status
+      FROM tenant.branches
+     WHERE organization_id = p_organization_id AND id = p_branch_id
+     FOR UPDATE;
+    IF NOT FOUND OR v_old_status = p_new_status THEN RETURN; END IF;
+
+    UPDATE tenant.branches
+       SET status = p_new_status
+     WHERE organization_id = p_organization_id AND id = p_branch_id;
+
+    INSERT INTO private_identity.account_lifecycle_events (
+        event_id, actor_user_id, target_type, target_id, action,
+        previous_state, new_state, reason, occurred_at
+    ) VALUES (
+        pg_catalog.gen_random_uuid(), v_actor_user_id, 'BRANCH',
+        p_branch_id::TEXT, 'STATE_CHANGED',
+        v_old_status, p_new_status, pg_catalog.btrim(p_reason), v_now
+    );
+    RETURN QUERY SELECT p_organization_id, p_branch_id, v_old_status, p_new_status;
+END;
+$function$;
+ALTER FUNCTION tenant.transition_branch_state(INTEGER, INTEGER, TEXT, TEXT)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION tenant.transition_branch_state(INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION tenant.transition_branch_state(INTEGER, INTEGER, TEXT, TEXT)
+    TO hudoorak_app;
+
+-- Exact, least-privilege column grants for the lifecycle SECURITY DEFINER owner.
+GRANT SELECT (user_id, account_state, credential_version)
+    ON identity.users TO hudoorak_security_fn_owner;
+GRANT UPDATE (account_state, credential_version, suspended_at, disabled_at, updated_at)
+    ON identity.users TO hudoorak_security_fn_owner;
+GRANT UPDATE (password_hash, credential_version, password_changed_at, updated_at)
+    ON identity.user_credentials TO hudoorak_security_fn_owner;
+GRANT SELECT ON identity.user_credentials TO hudoorak_security_fn_owner;
+GRANT UPDATE (revoked_at, revocation_reason, updated_at)
+    ON identity.sessions TO hudoorak_security_fn_owner;
+GRANT INSERT ON private_identity.account_lifecycle_events
+    TO hudoorak_security_fn_owner;
+GRANT SELECT (organization_id, status), UPDATE (status)
+    ON tenant.organizations TO hudoorak_security_fn_owner;
+GRANT SELECT (organization_id, id, status), UPDATE (status)
+    ON tenant.branches TO hudoorak_security_fn_owner;
+GRANT USAGE ON SCHEMA identity, tenant, private_identity, security_trial, private_auth
+    TO hudoorak_security_fn_owner;
