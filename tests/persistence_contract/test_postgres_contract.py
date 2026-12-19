@@ -21,7 +21,7 @@ from tests.persistence_contract.models import (
 )
 from tests.persistence_contract.scheduling import assert_session_capacity
 from tests.persistence_contract.support import (
-    ATTEMPT, COURSE_ENROLLMENT, EMPLOYEE, EMPLOYEE_3, END, GROUP, GROUP_2, LECTURE,
+    ATTEMPT, COURSE_ENROLLMENT, COURSE_2, EMPLOYEE, EMPLOYEE_2, EMPLOYEE_3, END, GROUP, GROUP_2, LECTURE,
     MEMBERSHIP, OFFERING, ORG, RESULT, ROOM, START, SPECIALIZATION, STUDENT,
     TERM, TERM_ENROLLMENT, USER, USER_2, USER_3, YEAR, seed_core, uid,
 )
@@ -32,7 +32,7 @@ UTC = timezone.utc
 
 def _session_row(session_id: UUID, *, room_id=ROOM, employee_id=EMPLOYEE, start=START, end=END):
     return LectureSession(
-        lecture_session_id=session_id, organization_id=ORG, study_level_id=uid(501),
+        lecture_session_id=session_id, organization_id=ORG, study_level_id=LEVEL,
         responsible_employee_id=employee_id, room_id=room_id,
         scheduled_start_at=start, scheduled_end_at=end, session_state="scheduled",
     )
@@ -41,11 +41,11 @@ def _session_row(session_id: UUID, *, room_id=ROOM, employee_id=EMPLOYEE, start=
 def _add_second_employee(session: Session) -> UUID:
     from tests.persistence_contract.models import IdentityEmployee
     session.add(IdentityEmployee(
-        employee_id=uid(202), organization_id=ORG, user_id=USER_2,
+        employee_id=EMPLOYEE_2, organization_id=ORG, user_id=USER_2,
         employee_reference="EMP-2", employment_state="active",
     ))
     session.flush()
-    return uid(202)
+    return EMPLOYEE_2
 
 
 def _add_third_employee(session: Session) -> UUID:
@@ -367,7 +367,7 @@ def test_shared_lecture_accepts_multiple_offerings_only_at_same_study_level(g3_e
         session.flush()
         session.add(CourseOffering(
             course_offering_id=uid(1802), organization_id=ORG,
-            course_id=uid(802), academic_term_id=TERM,
+            course_id=COURSE_2, academic_term_id=TERM,
             study_level_id=uid(1801), offering_code="IS101-L2", state="published",
         ))
         session.flush()
@@ -503,7 +503,7 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
                 barrier.wait(timeout=10)
                 conn.execute(insert(LectureSession).values(
                     lecture_session_id=uid(2400 + number), organization_id=ORG,
-                    study_level_id=uid(501), responsible_employee_id=uid(201 + number),
+                    study_level_id=uid(501), responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
                     room_id=ROOM, scheduled_start_at=START, scheduled_end_at=END,
                     session_state="scheduled",
                 ))
