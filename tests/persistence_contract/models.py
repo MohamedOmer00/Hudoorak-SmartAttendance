@@ -234,6 +234,7 @@ class StudentIdentityLink(G3Base):
     link_state: Mapped[str] = mapped_column(String(12), nullable=False)
     linked_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
+    evidence_reference: Mapped[str | None] = mapped_column(String(160))
     created_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 
@@ -254,6 +255,7 @@ class IdentityEmployee(G3Base):
     employment_state: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     updated_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    ended_at: Mapped[object | None] = mapped_column(DateTime(timezone=True))
 
 
 class AcademicYear(G3Base):
@@ -389,6 +391,7 @@ class AcademicCourse(G3Base):
     organization_id: Mapped[int] = mapped_column(Integer, nullable=False)
     course_code: Mapped[str] = mapped_column(String(40), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
     state: Mapped[str] = mapped_column(String(16), nullable=False)
 
 
@@ -433,6 +436,7 @@ class StudentCourseEnrollment(G3Base):
         ForeignKeyConstraint(["organization_id", "course_offering_id", "academic_term_id"], ["academic.course_offerings.organization_id", "academic.course_offerings.course_offering_id", "academic.course_offerings.academic_term_id"], name="fk_g3_sce_offering_term", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "course_offering_id", "academic_group_id"], ["academic.course_offering_groups.organization_id", "academic.course_offering_groups.course_offering_id", "academic.course_offering_groups.academic_group_id"], name="fk_g3_sce_eligible_group", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "student_course_enrollment_id", name="uq_g3_sce_org_id"),
+        UniqueConstraint("organization_id", "student_course_enrollment_id", "student_id", "course_offering_id", name="uq_g3_sce_attendance_context"),
         CheckConstraint("enrollment_state IN ('active', 'withdrawn', 'completed')", name="ck_g3_sce_state"),
         CheckConstraint("(enrollment_state = 'withdrawn' AND withdrawn_at IS NOT NULL) OR (enrollment_state <> 'withdrawn' AND withdrawn_at IS NULL)", name="ck_g3_sce_withdrawal"),
         Index("uq_g3_sce_current_offering", "organization_id", "student_id", "course_offering_id", unique=True, postgresql_where=text("enrollment_state = 'active'")),
@@ -540,6 +544,7 @@ class AcademicRoom(G3Base):
         ForeignKeyConstraint(["organization_id", "branch_id"], ["public.branches.organization_id", "public.branches.id"], name="fk_g3_room_branch_org", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "branch_id", "room_code", name="uq_g3_room_branch_code"),
         UniqueConstraint("organization_id", "room_id", name="uq_g3_room_org_id"),
+        UniqueConstraint("organization_id", "branch_id", "room_id", name="uq_g3_room_branch_room_id"),
         CheckConstraint("capacity > 0", name="ck_g3_room_capacity"),
         CheckConstraint("room_state IN ('active', 'inactive', 'maintenance')", name="ck_g3_room_state"),
         {"schema": "academic"},
@@ -628,6 +633,7 @@ class LectureAttendance(G3Base):
         ForeignKeyConstraint(["organization_id", "lecture_session_id"], ["academic.lecture_sessions.organization_id", "academic.lecture_sessions.lecture_session_id"], name="fk_g3_attendance_session", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "student_id"], ["public.students.organization_id", "public.students.id"], name="fk_g3_attendance_student", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", "student_id", name="uq_g3_attendance_student_session"),
+        UniqueConstraint("organization_id", "lecture_attendance_id", "student_id", name="uq_g3_attendance_identity_student"),
         CheckConstraint("attendance_state IN ('present', 'late', 'absent', 'excused', 'manual')", name="ck_g3_attendance_state"),
         {"schema": "academic"},
     )
