@@ -5060,6 +5060,105 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
                     {"u": login_user_id},
                 )
 
+
+    def test_attendance_admin_authorization_uses_capability_and_published_role_permissions(self) -> None:
+        if self.pooler_engine is None:
+            self.skipTest("Requires the isolated PgBouncer transaction-pooling endpoint.")
+
+        raw_secret = f"ptb20-admin-cookie-{uuid.uuid4().hex}"
+        csrf = f"ptb20-admin-csrf-{uuid.uuid4().hex}"
+        digest = hashlib.sha256(raw_secret.encode("utf-8")).digest()
+        csrf_digest = hashlib.sha256(csrf.encode("utf-8")).digest()
+        session_id = new_id()
+
+        with self.admin_engine.begin() as admin:
+            admin.execute(
+                text(
+                    """
+                    INSERT INTO identity.sessions
+                        (session_id,user_id,session_secret_digest,csrf_token_digest,
+                         credential_version,selected_context_kind,selected_membership_id,
+                         context_version,session_policy_version,idle_expires_at,
+                         absolute_expires_at,secret_version)
+                    VALUES
+                        (:session_id,:user_id,:digest,:csrf,1,
+                         'tenant_membership',:membership_id,1,'ptb20-admin-test',
+                         clock_timestamp()+interval '1 hour',
+                         clock_timestamp()+interval '8 hours',1)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "user_id": self.user_id,
+                    "digest": digest,
+                    "csrf": csrf_digest,
+                    "membership_id": self.membership_id,
+                },
+            )
+
+        factory = SqlAlchemyCapabilityUnitOfWorkFactory(
+            sessionmaker(bind=self.pooler_engine, autoflush=False, expire_on_commit=False)
+        )
+        app = FastAPI()
+        app.state.identity_uow_factory = factory
+        app.include_router(identity_session_router)
+
+        from fastapi import Depends
+        from backend.modules.attendance.api import (
+            AttendanceAdminPrincipal,
+            _require_admin_permission,
+        )
+
+        @app.get("/test/attendance-admin")
+        def read_admin_principal(
+            actor: AttendanceAdminPrincipal = Depends(
+                _require_admin_permission("attendance.devices.manage")
+            ),
+        ):
+            return {
+                "user_id": actor.user_id,
+                "organization_id": actor.organization_id,
+                "branch_id": actor.branch_id,
+                "has_device_permission": "attendance.devices.manage" in actor.permissions,
+            }
+
+        try:
+            with TestClient(app, base_url="https://testserver") as client:
+                denied = client.get(
+                    "/test/attendance-admin",
+                    cookies={SESSION_COOKIE_NAME: raw_secret},
+                )
+                self.assertEqual(denied.status_code, 403, denied.text)
+
+                with self.app_engine.begin() as connection:
+                    self._request_and_activate(connection, ROLE["branch_admin"])
+
+                allowed = client.get(
+                    "/test/attendance-admin",
+                    cookies={SESSION_COOKIE_NAME: raw_secret},
+                )
+                self.assertEqual(allowed.status_code, 200, allowed.text)
+                self.assertEqual(allowed.json()["user_id"], self.user_id)
+                self.assertEqual(allowed.json()["organization_id"], 1001)
+                self.assertEqual(allowed.json()["branch_id"], self.branch_id)
+                self.assertTrue(allowed.json()["has_device_permission"])
+
+                account_only = client.get(
+                    "/test/attendance-admin",
+                    cookies={SESSION_COOKIE_NAME: "account-only-must-not-authorize"},
+                )
+                self.assertEqual(account_only.status_code, 401)
+        finally:
+            with self.admin_engine.begin() as admin:
+                admin.execute(
+                    text("DELETE FROM private_auth.request_contexts WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+                admin.execute(
+                    text("DELETE FROM identity.sessions WHERE session_id=:id"),
+                    {"id": session_id},
+                )
+
     def test_real_fastapi_request_path_uses_pg_bouncer_capability_uow(self) -> None:
         if self.pooler_engine is None:
             self.skipTest("Requires the disposable PgBouncer transaction-pooling endpoint.")
