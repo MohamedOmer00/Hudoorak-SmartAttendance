@@ -24,14 +24,16 @@ These statuses never mean production approval. The SQL fixture and test roles ar
 
 ## 2. Current evidence summary
 
-The trusted-context prototype is covered by **23 PostgreSQL direct-login tests and 10 static checks**. Its latest completed code/test evidence is GitHub Actions run **49586905863**, job **152693252128**, PostgreSQL 18.7. The integration tests used a direct `hudoorak_app` LOGIN; they did not use `SET ROLE`. The 23 integration tests and 10 static checks completed successfully.
+The unified trusted-context / RLS / RoleAssignment prototype is covered by **72 PostgreSQL direct-login integration tests and 11 static catalogue checks** in GitHub Actions run **50456002868**, job **155684604241**, commit `1865ec4cd9f24c0dbe1cb85fd111e629f7c5e79f`, against PostgreSQL 18.7. The application assertions use a direct `hudoorak_app` LOGIN; they do not use `SET ROLE`. Both suites completed successfully (83/83 total).
 
-Across the 24 PTB requirements, the disposition is:
-- 14 PASS_SYNTHETIC;
+PTB-24 was subsequently implemented as a fault-injection test in PR **#37** and passed in that same run: after the function is created, ownership changed, PUBLIC privileges revoked and the intended application grant applied, an injected invalid-role grant aborts the transaction; the test verifies the function no longer exists. A positive control then verifies the successful install's owner and ACL. This is synthetic transactional DDL/ACL evidence, not production-installer approval.
+
+Across the 24 PTB requirements, the current disposition is:
+- 15 PASS_SYNTHETIC;
 - 8 PARTIAL_SYNTHETIC;
-- 2 OPEN.
+- 1 OPEN (PTB-21).
 
-The exact case-by-case map, method names and remaining gaps is the machine-readable file in the repository.
+The exact case-by-case map, method names, CI evidence and remaining gaps are in the machine-readable file.
 
 ## 3. Important interpretation changes
 
@@ -63,14 +65,14 @@ The prototype tests one positive Branch Membership path. NONE and PLATFORM are r
 
 No production identity DDL, SQLAlchemy ORM, Alembic revision, FastAPI Session adapter, UnitOfWork integration, production role, GRANT/REVOKE, RLS policy or effective RBAC permission has been created.
 
-PR #24 integrates RoleAssignment foreign keys with the canonical proposed Identity table names and tests 35 persistence cases, but the fixture is synthetic. It deliberately does not add RLS to `security_trial.role_assignments`. That workstream proves persistence integrity and FK ownership only; it is **not** proof that RoleAssignment rows are tenant-filtered through the selected trusted Membership.
+PR #27 supersedes the earlier split fixtures with one disposable PostgreSQL 18.7 integration fixture for canonical Organization, Branch, User, Membership and Session rows. It adds FORCE RLS to `security_trial.role_assignments`, binds the policy helper to the protected transaction/backend Capability, and tests no-context denial plus cross-Branch target Membership denial. This is meaningful synthetic tenant-visibility evidence; it remains a prototype and does not enable effective business permissions or prove the production application adapter.
 
-The shared User/Membership/Session/RoleAssignment race model is also incomplete. One Membership-suspension/bootstrap race is tested, but Session context switching, Session revocation, credential reset, User suspension and Organization/Branch status transitions remain open.
+The shared User/Membership/Session/RoleAssignment race model is still incomplete. The unified fixture now covers Session revocation serialization, Membership suspension and multiple related lifecycle races, but the full mutation matrix across context switching, credential reset, User suspension and Organization/Branch status transitions is not yet proven through production application services.
 
 ## 5. Required work before Gate B closure
 
 The next closure work is not ORM or Alembic. It is:
-1. Add the outstanding PTB tests: disabled User, suspended Organization/Branch, valid account-only NONE operation, Organization-scope policy, explicit PUBLIC ACL inspection, SQLAlchemy BYTEA/logging, and atomic install failure/rollback.
+1. Add the outstanding PTB tests: disabled User, suspended Organization/Branch, valid account-only NONE operation, Organization-scope policy, explicit PUBLIC ACL inspection, and the SQLAlchemy BYTEA/logging adapter (PTB-21). PTB-24 synthetic rollback now passes; production installer parity remains a deployment gate.
 2. Add transaction rollback and second-backend capability-replay tests, then connect the same-transaction contract to the real application UnitOfWork when that adapter is ready.
 3. Complete concurrency tests for context selection, Session revocation/rotation, credential reset, User/Membership state changes and consistent lock order.
 4. Define stale capability cleanup, retention, metrics and prepared-transaction restrictions.
