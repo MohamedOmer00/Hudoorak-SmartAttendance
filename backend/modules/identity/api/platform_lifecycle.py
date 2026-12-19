@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
@@ -51,10 +51,12 @@ def transition_user_state(
     user_id: UUID,
     payload: UserStateChangeInput,
     request: Request,
+    csrf_token: str = Header(..., alias="X-CSRF-Token"),
 ) -> dict[str, object]:
     row = execute_platform_lifecycle_command(
         request,
         permission="platform.users.manage",
+        csrf_token=csrf_token,
         statement=text(
             """
             SELECT target_user_id, previous_state, new_state, new_credential_version
@@ -103,6 +105,7 @@ def reset_user_password(
     row = execute_platform_lifecycle_command(
         request,
         permission="platform.credentials.reset",
+        csrf_token=csrf_token,
         statement=text(
             """
             SELECT target_user_id, new_credential_version
@@ -131,6 +134,7 @@ def transition_organization_state(
     row = execute_platform_lifecycle_command(
         request,
         permission="platform.organizations.manage",
+        csrf_token=csrf_token,
         statement=text(
             """
             SELECT organization_id, previous_status, new_status
@@ -160,6 +164,7 @@ def transition_branch_state(
     row = execute_platform_lifecycle_command(
         request,
         permission="platform.branches.manage",
+        csrf_token=csrf_token,
         statement=text(
             """
             SELECT organization_id, branch_id, previous_status, new_status
@@ -192,6 +197,7 @@ def transition_membership_state(
     execute_platform_lifecycle_command(
         request,
         permission="platform.memberships.manage",
+        csrf_token=csrf_token,
         statement=text(
             """
             SELECT identity.transition_membership_state(
