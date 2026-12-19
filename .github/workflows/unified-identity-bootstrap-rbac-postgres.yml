@@ -14,6 +14,10 @@ on:
       - "backend/modules/identity/infrastructure/bootstrap_models.py"
       - "backend/modules/identity/infrastructure/postgres_bootstrap.py"
       - "backend/modules/identity/infrastructure/capability_uow.py"
+      - "backend/modules/identity/api/session_runtime.py"
+      - "backend/modules/identity/infrastructure/session_lifecycle.py"
+      - "backend/main.py"
+      - "tests/identity/test_fastapi_session_runtime.py"
       - "tests/identity/test_bootstrap_sqlalchemy_models.py"
       - "tests/identity/test_postgres_bootstrap_adapter.py"
       - "tests/contracts/identity_role_assignment_postgres_contracts.json"
@@ -25,7 +29,6 @@ on:
       - feature/hudoorak-bootstrap-identity-contract-reconciliation
       - feature/hudoorak-unified-identity-bootstrap-rbac-postgres
       - feature/hudoorak-capability-runtime-rem001
-      - test/hudoorak-ptb06-10-17-20-23
     paths:
       - "backend/database.py"
       - "backend/main.py"
@@ -267,6 +270,11 @@ jobs:
             exit 1
           fi
           docker logs hudoorak-pgbouncer
+
+      - name: Exercise FastAPI identity request and session runtime contracts
+        run: >-
+          python -m unittest discover -s tests/identity
+          -p "test_fastapi_session_runtime.py" -v
 
       - name: Validate unified Identity / Bootstrap / RLS / RoleAssignment catalogue
         run: >-
