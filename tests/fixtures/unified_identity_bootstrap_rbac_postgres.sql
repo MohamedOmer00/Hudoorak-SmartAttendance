@@ -2776,3 +2776,13 @@ ALTER TABLE identity.login_attempt_throttles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.login_attempt_throttles FORCE ROW LEVEL SECURITY;
 CREATE POLICY security_fn_manages_login_throttles ON identity.login_attempt_throttles
     FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
+
+GRANT SELECT (
+    session_id, user_id, session_secret_digest, csrf_token_digest,
+    credential_version, secret_version, revoked_at, revocation_reason,
+    idle_expires_at, absolute_expires_at
+) ON identity.sessions TO hudoorak_security_fn_owner;
+GRANT UPDATE (
+    session_secret_digest, csrf_token_digest, secret_version,
+    last_secret_rotated_at, updated_at, revoked_at, revocation_reason
+) ON identity.sessions TO hudoorak_security_fn_owner;
