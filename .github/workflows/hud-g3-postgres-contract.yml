@@ -11,7 +11,7 @@ on:
       - "docs/database/HUD-G3-IMPLEMENTATION-AND-VERIFICATION-v0.1.md"
   pull_request:
     branches:
-      - main
+      - feature/hud-g2-physical-erd
     paths:
       - "tests/persistence_contract/**"
       - ".github/workflows/hud-g3-postgres-contract.yml"
