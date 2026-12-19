@@ -22,6 +22,7 @@ Files inspected at the baseline source commit:
 - `backend/models/branch.py`: `branches`, integer PK, organization_id FK, unique (organization_id,code).
 - `backend/models/student.py`: `students`, integer PK, organization_id and nullable branch_id; current branch FK targets branches.id only; unique (organization_id,student_code).
 - `backend/models/biometric_consent.py`: `biometric_consents`, integer PK, student FK, purpose/action/policy/source/recorded_at.
+- `backend/biometric_consent.py`: an additional, unregistered BiometricConsent class with differing field lengths/index naming; it is not imported by `backend/models/__init__.py` and is not part of the Alembic metadata.
 - `backend/models/face_embedding.py`: `face_embeddings`, integer PK, student and consent FKs, binary embedding, model metadata, active/normalization flags.
 - `backend/models/__init__.py`: registers the five ORM models with shared metadata.
 - `attendance.py`: creates a SQLite `attendance` table directly with student_name/date/time and UNIQUE(student_name,attendance_date); it is not an ORM model and is not in Alembic revisions.
