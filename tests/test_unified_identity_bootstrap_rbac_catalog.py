@@ -41,7 +41,7 @@ class UnifiedIdentityBootstrapRbacCatalogueTests(unittest.TestCase):
         self.assertIn("pg_current_xact_id_if_assigned()", sql)
         self.assertIn("app.request_context_id", sql)
         self.assertIn("session_user <> 'hudoorak_app'", sql)
-        self.assertIn("one tenant context is already bound to this transaction", sql)
+        self.assertIn("one identity context is already bound to this transaction", sql)
 
     def test_force_rls_and_roleassignment_schema_are_in_same_fixture(self) -> None:
         sql = FIXTURE.read_text(encoding="utf-8")
