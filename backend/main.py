@@ -5,6 +5,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
 
 from backend.database import engine
 from backend.recognition import FaceRecognizer
@@ -75,12 +76,7 @@ app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-
 
 @app.get("/")
 async def home():
-    return {
-        "project": "Hudoorak",
-        "name": "حضورك الذكي",
-        "message": "Welcome to Hudoorak API",
-        "status": "running"
-    }
+    return RedirectResponse(url="/app/", status_code=307)
 
 
 @app.get("/api/health")
