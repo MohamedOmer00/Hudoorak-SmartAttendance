@@ -31,9 +31,9 @@ The SQLAlchemy capability adapter was exercised against the disposable PostgreSQ
 PTB-24 was implemented as a fault-injection test in PR **#37** and passed in PostgreSQL 18.7 CI run **50456462442**: after the function is created, ownership changed, PUBLIC privileges revoked and the intended application grant applied, an injected invalid-role grant aborts the transaction; the test verifies the function no longer exists. A positive control then verifies the successful install's owner and ACL. This is synthetic transactional DDL/ACL evidence, not production-installer approval.
 
 Across the 24 PTB requirements, the current disposition is:
-- 14 PASS_SYNTHETIC;
+- 15 PASS_SYNTHETIC;
 - 9 PARTIAL_SYNTHETIC;
-- 1 OPEN (PTB-21 remains OPEN only for the production/session-issuance and FastAPI integration gaps; the SQLAlchemy adapter proof is PARTIAL_SYNTHETIC).
+- 0 OPEN requirement rows; Gate B remains OPEN because nine requirements retain partial-evidence gaps and production integration/operational decisions remain outstanding.
 
 The exact case-by-case map, method names, CI evidence and remaining gaps are in the machine-readable file.
 
