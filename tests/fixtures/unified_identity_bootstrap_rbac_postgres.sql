@@ -1085,6 +1085,10 @@ $function$;
 
 GRANT USAGE ON SCHEMA identity, security_trial, private_identity TO hudoorak_security_fn_owner;
 GRANT SELECT (user_id) ON identity.users TO hudoorak_security_fn_owner;
+GRANT UPDATE (session_secret_digest, csrf_token_digest, secret_version,
+              last_secret_rotated_at, updated_at)
+    ON identity.sessions TO hudoorak_security_fn_owner;
+
 GRANT SELECT (membership_id, user_id, organization_id, scope_type,
               membership_state, ended_at)
     ON identity.memberships TO hudoorak_security_fn_owner;
@@ -1214,6 +1218,8 @@ ALTER TABLE identity.sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE identity.sessions FORCE ROW LEVEL SECURITY;
 CREATE POLICY bootstrap_reads_sessions ON identity.sessions
     FOR SELECT TO hudoorak_bootstrap_fn_owner USING (true);
+CREATE POLICY security_fn_manages_sessions ON identity.sessions
+    FOR ALL TO hudoorak_security_fn_owner USING (true) WITH CHECK (true);
 CREATE POLICY context_fn_reads_sessions ON identity.sessions
     FOR SELECT TO hudoorak_context_fn_owner USING (true);
 
@@ -1529,6 +1535,116 @@ $function$;
 ALTER FUNCTION private_auth.current_account_context() OWNER TO hudoorak_context_fn_owner;
 REVOKE ALL ON FUNCTION private_auth.current_account_context() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private_auth.current_account_context() TO hudoorak_app;
+
+CREATE FUNCTION private_auth.current_session_identity()
+RETURNS TABLE (session_id UUID, user_id UUID, context_kind TEXT)
+LANGUAGE SQL
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT c.session_id, c.user_id, c.context_kind
+      FROM private_auth.request_contexts AS c
+      JOIN private_auth.current_request_context() AS trusted ON true
+     WHERE c.capability_id::TEXT =
+           NULLIF(pg_catalog.current_setting('app.request_context_id', true), '')
+       AND c.backend_pid = pg_catalog.pg_backend_pid()
+       AND c.transaction_id = pg_catalog.pg_current_xact_id_if_assigned()
+     LIMIT 1
+$function$;
+
+ALTER FUNCTION private_auth.current_session_identity() OWNER TO hudoorak_context_fn_owner;
+REVOKE ALL ON FUNCTION private_auth.current_session_identity() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private_auth.current_session_identity()
+    TO hudoorak_app, hudoorak_security_fn_owner;
+
+
+CREATE FUNCTION identity.rotate_current_session_secret(
+    p_current_secret_digest BYTEA,
+    p_current_csrf_digest BYTEA,
+    p_new_secret_digest BYTEA,
+    p_new_csrf_digest BYTEA
+)
+RETURNS TABLE (rotated_session_id UUID, rotated_secret_version BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $function$
+DECLARE
+    v_session_id UUID;
+    v_user_id UUID;
+    v_context_kind TEXT;
+    v_updated_version BIGINT;
+BEGIN
+    IF session_user <> 'hudoorak_app'
+       OR p_current_secret_digest IS NULL OR pg_catalog.octet_length(p_current_secret_digest) <> 32
+       OR p_current_csrf_digest IS NULL OR pg_catalog.octet_length(p_current_csrf_digest) <> 32
+       OR p_new_secret_digest IS NULL OR pg_catalog.octet_length(p_new_secret_digest) <> 32
+       OR p_new_csrf_digest IS NULL OR pg_catalog.octet_length(p_new_csrf_digest) <> 32
+       OR p_current_secret_digest = p_new_secret_digest THEN
+        RETURN;
+    END IF;
+
+    SELECT identity.session_id, identity.user_id, identity.context_kind
+      INTO v_session_id, v_user_id, v_context_kind
+      FROM private_auth.current_session_identity() AS identity;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:user:' || v_user_id::TEXT, 20261215)
+    );
+    IF v_context_kind = 'tenant_membership' THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended(
+                'hudoorak:tenant:organization:' ||
+                (SELECT organization_id::TEXT FROM private_auth.request_contexts
+                  WHERE session_id=v_session_id AND backend_pid=pg_catalog.pg_backend_pid()
+                    AND transaction_id=pg_catalog.pg_current_xact_id_if_assigned()),
+                20261215
+            )
+        );
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+            pg_catalog.hashtextextended(
+                'hudoorak:identity:membership:' ||
+                (SELECT membership_id::TEXT FROM private_auth.request_contexts
+                  WHERE session_id=v_session_id AND backend_pid=pg_catalog.pg_backend_pid()
+                    AND transaction_id=pg_catalog.pg_current_xact_id_if_assigned()),
+                20261215
+            )
+        );
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('hudoorak:identity:session:' || v_session_id::TEXT, 20261215)
+    );
+
+    UPDATE identity.sessions AS s
+       SET session_secret_digest = p_new_secret_digest,
+           csrf_token_digest = p_new_csrf_digest,
+           secret_version = s.secret_version + 1,
+           last_secret_rotated_at = pg_catalog.clock_timestamp(),
+           updated_at = pg_catalog.clock_timestamp()
+     WHERE s.session_id = v_session_id
+       AND s.user_id = v_user_id
+       AND s.session_secret_digest = p_current_secret_digest
+       AND s.csrf_token_digest = p_current_csrf_digest
+       AND s.revoked_at IS NULL
+       AND s.revocation_reason IS NULL
+       AND s.idle_expires_at > pg_catalog.clock_timestamp()
+       AND s.absolute_expires_at > pg_catalog.clock_timestamp()
+    RETURNING s.secret_version INTO v_updated_version;
+
+    IF NOT FOUND THEN RETURN; END IF;
+    RETURN QUERY SELECT v_session_id, v_updated_version;
+END;
+$function$;
+
+ALTER FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
+    OWNER TO hudoorak_security_fn_owner;
+REVOKE ALL ON FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.rotate_current_session_secret(BYTEA, BYTEA, BYTEA, BYTEA)
+    TO hudoorak_app;
+
 
 
 -- Test-only cleanup proof. The 24-hour threshold and 10-row hard ceiling
