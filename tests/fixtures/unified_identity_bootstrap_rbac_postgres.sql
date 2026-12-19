@@ -1408,7 +1408,7 @@ BEGIN
 
         SELECT o.status INTO v_organization_status
           FROM tenant.organizations AS o
-         WHERE o.organization_id = v_organization_id FOR SHARE;
+         WHERE o.organization_id = v_organization_id;
         IF NOT FOUND OR v_organization_status <> 'active' THEN RETURN; END IF;
 
         IF v_scope_type = 'branch' THEN
@@ -1591,7 +1591,7 @@ CREATE FUNCTION private_auth.role_assignment_target_in_current_branch(
 )
 RETURNS BOOLEAN
 LANGUAGE SQL
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
