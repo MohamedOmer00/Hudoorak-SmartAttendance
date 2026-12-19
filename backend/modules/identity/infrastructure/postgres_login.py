@@ -27,6 +27,12 @@ class LoginCredentialRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class LoginThrottleDecision:
+    is_blocked: bool
+    retry_after_seconds: int
+
+
+@dataclass(frozen=True, slots=True)
 class IssuedLoginSession:
     session_id: UUID
     session_secret: str = field(repr=False)
@@ -51,7 +57,8 @@ class SqlAlchemyPostgresLoginStore:
         FROM identity.issue_verified_session(
             :user_id, :credential_version, :session_id,
             :session_secret_digest, :csrf_token_digest,
-            :session_policy_version, :idle_seconds, :absolute_seconds
+            :session_policy_version, :idle_seconds, :absolute_seconds,
+            :identifier_digest
         )
         """
     )
@@ -93,6 +100,29 @@ class SqlAlchemyPostgresLoginStore:
                 raise ValueError("Enter a phone number in international E.164 format.")
         return normalized
 
+    def begin_login_attempt(self, identifier: str) -> LoginThrottleDecision:
+        normalized = self.normalize_identifier(identifier)
+        digest = hashlib.sha256(normalized.encode("utf-8")).digest()
+        try:
+            with self._session_factory.begin() as session:
+                row = session.execute(
+                    text(
+                        """
+                        SELECT is_blocked, retry_after_seconds
+                        FROM identity.begin_login_attempt(:identifier_digest)
+                        """
+                    ),
+                    {"identifier_digest": digest},
+                ).mappings().one()
+        except SQLAlchemyError:
+            raise DependencyUnavailable(
+                "Identity persistence is temporarily unavailable."
+            ) from None
+        return LoginThrottleDecision(
+            is_blocked=bool(row["is_blocked"]),
+            retry_after_seconds=max(0, int(row["retry_after_seconds"])),
+        )
+
     def lookup(self, identifier: str) -> LoginCredentialRecord | None:
         normalized = self.normalize_identifier(identifier)
         try:
@@ -119,7 +149,7 @@ class SqlAlchemyPostgresLoginStore:
             ) from None
 
     def issue_verified_session(
-        self, credential: LoginCredentialRecord
+        self, credential: LoginCredentialRecord, identifier: str
     ) -> IssuedLoginSession:
         session_secret = secrets.token_urlsafe(32)
         csrf_token = secrets.token_urlsafe(32)
@@ -133,6 +163,9 @@ class SqlAlchemyPostgresLoginStore:
             "session_policy_version": self._policy_version,
             "idle_seconds": self._idle_seconds,
             "absolute_seconds": self._absolute_seconds,
+            "identifier_digest": hashlib.sha256(
+                self.normalize_identifier(identifier).encode("utf-8")
+            ).digest(),
         }
         try:
             with self._session_factory.begin() as session:
