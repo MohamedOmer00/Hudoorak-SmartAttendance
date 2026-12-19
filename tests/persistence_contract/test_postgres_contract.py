@@ -555,3 +555,455 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
     with ThreadPoolExecutor(max_workers=2) as pool:
         outcomes = list(pool.map(reserve, (1, 2)))
     assert sorted(outcomes) == ["conflict", "inserted"]
+
+
+
+def test_verified_contacts_are_globally_unique_and_primary_is_per_user_channel(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(IdentityUserContact(
+            contact_id=uid(3001), user_id=USER, channel="email",
+            display_value="User One <one@example.test>", canonical_value="one@example.test",
+            verification_state="verified", verified_at=START, is_primary=True,
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        session.add(IdentityUserContact(
+            contact_id=uid(3002), user_id=USER_2, channel="email",
+            display_value="Duplicate <one@example.test>", canonical_value="one@example.test",
+            verification_state="verified", verified_at=START, is_primary=False,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+
+    with Session(g3_engine) as session:
+        session.add(IdentityUserContact(
+            contact_id=uid(3003), user_id=USER, channel="email",
+            display_value="Second address <two@example.test>", canonical_value="two@example.test",
+            verification_state="verified", verified_at=START, is_primary=True,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_pending_contact_does_not_reserve_verified_identity_or_be_primary(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add_all([
+            IdentityUserContact(
+                contact_id=uid(3011), user_id=USER, channel="phone",
+                display_value="249000000001", canonical_value="+249000000001",
+                verification_state="pending", is_primary=False,
+            ),
+            IdentityUserContact(
+                contact_id=uid(3012), user_id=USER_2, channel="phone",
+                display_value="249000000001", canonical_value="+249000000001",
+                verification_state="pending", is_primary=False,
+            ),
+        ])
+        session.commit()
+
+    with Session(g3_engine) as session:
+        session.add(IdentityUserContact(
+            contact_id=uid(3013), user_id=USER, channel="phone",
+            display_value="Unverified primary", canonical_value="+249000000002",
+            verification_state="pending", is_primary=True,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_calendar_override_intervals_cannot_overlap_for_same_branch(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(OrganizationCalendarSettings(
+            organization_id=ORG, timezone_name="Africa/Khartoum",
+            week_starts_on=0, policy_version="pilot-v1",
+        ))
+        session.add(BranchCalendarOverride(
+            organization_id=ORG, branch_id=10, effective_from=date(2026, 9, 1),
+            effective_to=date(2027, 1, 1), timezone_override="Africa/Khartoum",
+            week_start_override=0, policy_version="pilot-v1",
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        session.add(BranchCalendarOverride(
+            organization_id=ORG, branch_id=10, effective_from=date(2026, 12, 1),
+            effective_to=date(2027, 6, 1), timezone_override="UTC",
+            week_start_override=1, policy_version="pilot-v2",
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+    with Session(g3_engine) as session:
+        session.add(BranchCalendarOverride(
+            organization_id=ORG, branch_id=10, effective_from=date(2027, 1, 1),
+            effective_to=date(2027, 6, 1), timezone_override="UTC",
+            week_start_override=1, policy_version="pilot-v2",
+        ))
+        session.commit()
+
+
+def test_timezone_policy_accepts_iana_names_and_rejects_guesses(g3_engine):
+    validate_iana_timezone_name("Africa/Khartoum")
+    validate_iana_timezone_name("UTC")
+    with pytest.raises(ValueError, match="Unknown IANA timezone"):
+        validate_iana_timezone_name("Africa/NotARealCity")
+    with pytest.raises(ValueError):
+        validate_iana_timezone_name(" Africa/Khartoum ")
+
+
+def test_academic_term_date_window_must_fit_parent_year(g3_engine):
+    seed_core(g3_engine)
+    with g3_engine.connect() as connection:
+        with connection.begin():
+            assert_term_within_year(
+                connection, ORG, YEAR,
+                date(2026, 9, 1), date(2027, 1, 31),
+            )
+            with pytest.raises(ValueError, match="must fit within"):
+                assert_term_within_year(
+                    connection, ORG, YEAR,
+                    date(2026, 8, 1), date(2027, 1, 31),
+                )
+            with pytest.raises(ValueError, match="must fit within"):
+                assert_term_within_year(
+                    connection, ORG, YEAR,
+                    date(2027, 1, 31), date(2027, 8, 1),
+                )
+
+
+def test_schedule_plan_requires_independent_approval_and_valid_lifecycle(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(SchedulePlan(
+            schedule_plan_id=uid(3101), organization_id=ORG, branch_id=10,
+            academic_term_id=TERM, plan_version=2, plan_state="published",
+            prepared_by_user_id=USER_2, approved_by_user_id=USER_2,
+            prepared_at=START, approved_at=START, published_at=START,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_recurring_schedule_slot_rejects_doctor_and_room_collisions(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        _add_second_employee(session)
+        # Same doctor, different room: the employee exclusion must reject it.
+        session.add(AcademicRoom(
+            room_id=uid(3201), organization_id=ORG, branch_id=10,
+            room_code="R-SLOT-2", name="Slot Room 2", capacity=30, room_state="active",
+        ))
+        session.flush()
+        session.add(ScheduleSlot(
+            schedule_slot_id=uid(3202), organization_id=ORG,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM,
+            weekday=0, local_start=time(9, 30), local_end=time(10, 30),
+            valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+            responsible_employee_id=EMPLOYEE, room_id=uid(3201), slot_state="active",
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+
+    with Session(g3_engine) as session:
+        _add_second_employee(session)
+        # Different doctor, same room: the room exclusion must reject it.
+        session.add(ScheduleSlot(
+            schedule_slot_id=uid(3203), organization_id=ORG,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM,
+            weekday=0, local_start=time(9, 30), local_end=time(10, 30),
+            valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+            responsible_employee_id=EMPLOYEE_2, room_id=ROOM, slot_state="active",
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_recurring_slot_exactly_adjacent_period_is_allowed(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(ScheduleSlot(
+            schedule_slot_id=uid(3211), organization_id=ORG,
+            schedule_plan_id=SCHEDULE_PLAN, branch_id=10, academic_term_id=TERM,
+            weekday=0, local_start=time(10, 0), local_end=time(11, 0),
+            valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+            responsible_employee_id=EMPLOYEE, room_id=ROOM, slot_state="active",
+        ))
+        session.commit()
+
+
+def test_schedule_publication_rejects_recurring_group_overlap(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        _add_second_employee(session)
+        session.add(AcademicRoom(
+            room_id=uid(3221), organization_id=ORG, branch_id=10,
+            room_code="R-GROUP-2", name="Group Room 2", capacity=30, room_state="active",
+        ))
+        session.flush()
+        plan_id = uid(3222)
+        slot_id = uid(3223)
+        session.add(SchedulePlan(
+            schedule_plan_id=plan_id, organization_id=ORG, branch_id=10,
+            academic_term_id=TERM, plan_version=2, plan_state="approved",
+            prepared_by_user_id=USER_2, approved_by_user_id=USER_3,
+            prepared_at=START, approved_at=START,
+        ))
+        session.flush()
+        session.add(ScheduleSlot(
+            schedule_slot_id=slot_id, organization_id=ORG,
+            schedule_plan_id=plan_id, branch_id=10, academic_term_id=TERM,
+            weekday=0, local_start=time(9, 30), local_end=time(10, 30),
+            valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+            responsible_employee_id=EMPLOYEE_2, room_id=uid(3221), slot_state="active",
+        ))
+        session.flush()
+        session.add(ScheduleSlotGroup(
+            organization_id=ORG, schedule_slot_id=slot_id, academic_group_id=GROUP,
+        ))
+        session.commit()
+
+    with g3_engine.begin() as connection:
+        with pytest.raises(ValueError, match="AcademicGroup overlap"):
+            publish_schedule_plan(connection, plan_id, USER_3, END)
+
+
+def test_schedule_publication_succeeds_when_resource_rosters_do_not_overlap(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        _add_second_employee(session)
+        session.add(AcademicRoom(
+            room_id=uid(3231), organization_id=ORG, branch_id=10,
+            room_code="R-NO-OVERLAP", name="No Overlap Room", capacity=30, room_state="active",
+        ))
+        session.flush()
+        plan_id = uid(3232)
+        slot_id = uid(3233)
+        session.add(SchedulePlan(
+            schedule_plan_id=plan_id, organization_id=ORG, branch_id=10,
+            academic_term_id=TERM, plan_version=2, plan_state="approved",
+            prepared_by_user_id=USER_2, approved_by_user_id=USER_3,
+            prepared_at=START, approved_at=START,
+        ))
+        session.flush()
+        session.add(ScheduleSlot(
+            schedule_slot_id=slot_id, organization_id=ORG,
+            schedule_plan_id=plan_id, branch_id=10, academic_term_id=TERM,
+            weekday=1, local_start=time(9, 0), local_end=time(10, 0),
+            valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+            responsible_employee_id=EMPLOYEE_2, room_id=uid(3231), slot_state="active",
+        ))
+        session.flush()
+        session.add(ScheduleSlotGroup(
+            organization_id=ORG, schedule_slot_id=slot_id, academic_group_id=GROUP_2,
+        ))
+        session.commit()
+
+    with g3_engine.begin() as connection:
+        publish_schedule_plan(connection, plan_id, USER_3, END)
+        state = connection.execute(
+            text("SELECT plan_state FROM academic.schedule_plans WHERE schedule_plan_id=:id"),
+            {"id": plan_id},
+        ).scalar_one()
+        assert state == "published"
+
+
+def test_student_progression_decisions_are_append_only(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(StudentProgressionDecision(
+            progression_decision_id=uid(3301), organization_id=ORG,
+            student_id=STUDENT, academic_year_id=YEAR, from_level_id=LEVEL,
+            decision="retained", to_level_id=None,
+            decided_by_employee_id=EMPLOYEE, decided_at=START,
+            reason="Synthetic pilot review",
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        decision = session.get(StudentProgressionDecision, uid(3301))
+        decision.reason = "Changed after decision"
+        with pytest.raises(DBAPIError):
+            session.flush()
+
+
+def test_freeze_course_context_is_exact_and_append_only(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(AcademicYearFreeze(
+            academic_year_freeze_id=uid(3401), organization_id=ORG,
+            student_id=STUDENT, academic_year_id=YEAR,
+            submitted_at=START, freeze_state="approved",
+        ))
+        session.flush()
+        session.add(FreezeCourseContext(
+            freeze_course_context_id=uid(3402), organization_id=ORG,
+            academic_year_freeze_id=uid(3401), student_id=STUDENT,
+            academic_year_id=YEAR, student_course_enrollment_id=COURSE_ENROLLMENT,
+            course_offering_id=OFFERING,
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        context = session.get(FreezeCourseContext, uid(3402))
+        context.course_offering_id = OFFERING_2
+        with pytest.raises(DBAPIError):
+            session.flush()
+
+
+def test_teaching_assignment_has_only_one_current_primary_per_offering(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        _add_second_employee(session)
+        first = AcademicTeachingAssignment(
+            teaching_assignment_id=uid(3501), organization_id=ORG,
+            course_offering_id=OFFERING, employee_id=EMPLOYEE,
+            assignment_kind="primary", effective_from=START,
+            assigned_by_user_id=USER, reason="Initial assignment",
+        )
+        session.add(first)
+        session.commit()
+
+    with Session(g3_engine) as session:
+        session.add(AcademicTeachingAssignment(
+            teaching_assignment_id=uid(3502), organization_id=ORG,
+            course_offering_id=OFFERING, employee_id=EMPLOYEE_2,
+            assignment_kind="primary", effective_from=END,
+            assigned_by_user_id=USER_2, reason="Conflicting primary assignment",
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+
+    with Session(g3_engine) as session:
+        first = session.get(AcademicTeachingAssignment, uid(3501))
+        first.effective_to = END
+        session.add(AcademicTeachingAssignment(
+            teaching_assignment_id=uid(3503), organization_id=ORG,
+            course_offering_id=OFFERING, employee_id=EMPLOYEE_2,
+            assignment_kind="primary", effective_from=END,
+            assigned_by_user_id=USER_2, reason="Replacement primary assignment",
+        ))
+        session.commit()
+
+
+def test_attendance_course_context_supports_shared_offering_scores(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(StudentCourseEnrollment(
+            student_course_enrollment_id=uid(3601), organization_id=ORG,
+            student_term_enrollment_id=TERM_ENROLLMENT, student_id=STUDENT,
+            academic_term_id=TERM, academic_group_id=GROUP,
+            course_offering_id=OFFERING_2, enrollment_state="active",
+        ))
+        session.add(LectureAttendance(
+            lecture_attendance_id=uid(3602), organization_id=ORG,
+            lecture_session_id=LECTURE, student_id=STUDENT,
+            attendance_state="present", marked_at=START, attendance_source="face",
+        ))
+        session.flush()
+        session.add_all([
+            AttendanceCourseContext(
+                attendance_course_context_id=uid(3603), organization_id=ORG,
+                lecture_attendance_id=uid(3602), student_id=STUDENT,
+                student_course_enrollment_id=COURSE_ENROLLMENT, course_offering_id=OFFERING,
+            ),
+            AttendanceCourseContext(
+                attendance_course_context_id=uid(3604), organization_id=ORG,
+                lecture_attendance_id=uid(3602), student_id=STUDENT,
+                student_course_enrollment_id=uid(3601), course_offering_id=OFFERING_2,
+            ),
+        ])
+        session.flush()
+        session.add(AttendanceScoringPolicy(
+            attendance_scoring_policy_id=uid(3605), organization_id=ORG,
+            course_offering_id=OFFERING, policy_version=1,
+            effective_from=date(2026, 9, 1), maximum_points=Decimal("10.00"),
+            created_by_employee_id=EMPLOYEE,
+        ))
+        session.flush()
+        session.add(AttendanceScoringRule(
+            attendance_scoring_rule_id=uid(3606), organization_id=ORG,
+            attendance_scoring_policy_id=uid(3605), policy_version=1,
+            attendance_state="present", awarded_points=Decimal("8.00"),
+        ))
+        session.flush()
+        session.add(LectureAttendanceScore(
+            lecture_attendance_score_id=uid(3607), organization_id=ORG,
+            attendance_course_context_id=uid(3603), student_id=STUDENT,
+            course_offering_id=OFFERING, attendance_scoring_policy_id=uid(3605),
+            policy_version=1, attendance_state="present",
+            awarded_points=Decimal("8.00"), maximum_points=Decimal("10.00"),
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        score = session.get(LectureAttendanceScore, uid(3607))
+        score.awarded_points = Decimal("9.00")
+        with pytest.raises(DBAPIError):
+            session.flush()
+
+
+def test_notification_outbox_is_idempotent_per_organization_and_branch_scoped(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(NotificationOutbox(
+            notification_id=uid(3701), organization_id=ORG, branch_id=10,
+            recipient_user_id=USER, channel="email", template_key="attendance.reminder",
+            payload_version=1, payload={"student_name": "Synthetic User", "message": "Reminder"},
+            idempotency_key="reminder:student-100:2027-01-04",
+            delivery_state="pending", attempt_count=0,
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        session.add(NotificationOutbox(
+            notification_id=uid(3702), organization_id=ORG, branch_id=10,
+            recipient_user_id=USER_2, channel="whatsapp", template_key="attendance.reminder",
+            payload_version=1, payload={"message": "Duplicate intent"},
+            idempotency_key="reminder:student-100:2027-01-04",
+            delivery_state="pending", attempt_count=0,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+
+    with Session(g3_engine) as session:
+        session.add(NotificationOutbox(
+            notification_id=uid(3703), organization_id=2, branch_id=None,
+            recipient_user_id=USER_2, channel="email", template_key="attendance.reminder",
+            payload_version=1, payload={"message": "Separate tenant same key"},
+            idempotency_key="reminder:student-100:2027-01-04",
+            delivery_state="pending", attempt_count=0,
+        ))
+        session.commit()
+
+    with Session(g3_engine) as session:
+        session.add(NotificationOutbox(
+            notification_id=uid(3704), organization_id=ORG, branch_id=20,
+            recipient_user_id=USER, channel="email", template_key="attendance.reminder",
+            payload_version=1, payload={"message": "Wrong branch owner"},
+            idempotency_key="wrong-branch",
+            delivery_state="pending", attempt_count=0,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_outbox_delivery_channel_state_and_attempts_are_validated(g3_engine):
+    seed_core(g3_engine)
+    with Session(g3_engine) as session:
+        session.add(NotificationOutbox(
+            notification_id=uid(3711), organization_id=ORG, branch_id=None,
+            recipient_user_id=USER, channel="sms", template_key="attendance.reminder",
+            payload_version=1, payload={"message": "Invalid channel"},
+            idempotency_key="invalid-channel",
+            delivery_state="pending", attempt_count=0,
+        ))
+        with pytest.raises(IntegrityError):
+            session.flush()
