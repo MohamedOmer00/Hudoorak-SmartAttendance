@@ -9,7 +9,7 @@
 
 ## 1. Executive result
 
-The first G2 draft had material mismatches with the current source schema. The correction package now aligns existing table names and integer keys, explicitly separates the legacy SQLite attendance script from the canonical MVP attendance model, includes the existing biometric tables, maps the logical UserContact entity, and records the source Alembic revision chain.
+The first G2 draft had material mismatches with the current source schema. The correction package now aligns existing table names and integer keys, explicitly separates the legacy SQLite attendance script from the canonical MVP attendance model, includes the existing biometric tables, maps the logical UserContact entity, adds effective-dated branch calendar overrides and append-only course-result amendments, and records the source Alembic revision chain.
 
 This removes the original source-compatibility blockers at the **design-document level**. It does not mean G2 is approved: the revised candidate still requires internal consistency checks, current-head CI verification, independent database/security review, and project-owner approval. No DDL, ORM model, Alembic revision, data, role, grant, RLS policy, or production configuration was changed.
 
