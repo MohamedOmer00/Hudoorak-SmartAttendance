@@ -315,3 +315,105 @@ Not included as approved physical tables:
 - Any table/data used only by the test fixture's `tenant.*` namespace.
 
 These require separate decisions and reviews; they are not silently introduced by the academic ERD.
+
+
+## 7. Composite foreign-key target keys and exact referential integrity
+
+PostgreSQL composite FKs require a matching unique/primary key over the referenced column set. A globally unique integer or UUID inside one column does not replace the exact composite candidate key needed by the FK definition.
+
+### 7.1 Legacy parent keys
+
+| Parent relation | Required candidate key | Current status |
+|---|---|---|
+| `public.branches` | `UNIQUE (organization_id, id)` | Not present in the inspected main migration chain; additive design prerequisite |
+| `public.students` | `UNIQUE (organization_id, id)` | Not present in the inspected main migration chain; additive design prerequisite |
+| `public.organizations` | Existing `PRIMARY KEY (id)` | Existing and retained |
+
+These two unique constraints are additive compatibility keys; they do not replace or alter the legacy primary keys. Their actual presence, names, validity, and index status must be inspected on the approved target before planning any migration.
+
+### 7.2 Required candidate keys for new composite references
+
+The following exact candidate keys are part of the proposed physical design:
+
+| Parent table | Candidate unique key | Why it is needed |
+|---|---|---|
+| `identity.memberships` | `UNIQUE (user_id, membership_id)` | Proves Session-selected Membership belongs to the Session User |
+| `identity.employees` | `UNIQUE (organization_id, employee_id)` | Proves teaching/staff references stay in one Organization |
+| `academic.academic_years` | `UNIQUE (organization_id, academic_year_id)` | Same-Organization references from Terms and freezes |
+| `academic.academic_terms` | `UNIQUE (organization_id, academic_term_id, academic_year_id)` | Proves term/year hierarchy |
+| `academic.study_levels` | `UNIQUE (organization_id, study_level_id)` | Same-Organization Group and Offering references |
+| `academic.specializations` | `UNIQUE (organization_id, specialization_id)` | Same-Organization Group references |
+| `academic.academic_groups` | `UNIQUE (organization_id, academic_group_id, study_level_id, specialization_id)` | Proves Group classification identity |
+| `academic.student_term_enrollments` | `UNIQUE (organization_id, student_term_enrollment_id, student_id, academic_term_id, academic_group_id)` | Proves Student, term, and group context for course registration |
+| `academic.course_offerings` | `UNIQUE (organization_id, course_offering_id, academic_term_id, study_level_id)` | Proves Offering's Organization, term, and StudyLevel |
+| `academic.course_offering_groups` | `PRIMARY KEY (organization_id, course_offering_id, academic_group_id)` | Proves group is eligible for that offering |
+| `academic.student_course_enrollments` | `UNIQUE (organization_id, student_course_enrollment_id, student_id, course_offering_id, academic_group_id)` | Proves the student/course/group context for attendance |
+| `academic.rooms` | `UNIQUE (organization_id, branch_id, room_id)` | Proves Room belongs to the schedule/session Branch |
+| `academic.schedule_plans` | `UNIQUE (organization_id, schedule_plan_id, branch_id, academic_term_id)` | Proves schedule plan scope |
+| `academic.schedule_slots` | `UNIQUE (organization_id, schedule_slot_id, schedule_plan_id)` | Proves slot belongs to the referenced plan |
+| `academic.lecture_sessions` | `UNIQUE (organization_id, lecture_session_id, schedule_slot_id)` | Proves occurrence belongs to the referenced slot |
+| `academic.lecture_attendance` | `UNIQUE (organization_id, lecture_attendance_id, student_id)` plus `UNIQUE (organization_id, lecture_session_id, student_id)` | Proves attendance identity and prevents duplicate student/session events |
+| `academic.attendance_course_contexts` | `UNIQUE (organization_id, attendance_course_context_id, student_id, course_offering_id)` | Proves the course context belongs to the same student/attendance |
+
+These candidate keys may be implemented as named UNIQUE constraints or unique indexes where PostgreSQL FK requirements and the final migration review permit. Names shown in this section are semantic labels; exact production constraint names are frozen only in the approved DDL plan.
+
+### 7.3 Composite FK relationships that use these keys
+
+The implementation proposal must express these relationships with tenant-qualified composite FKs, not only separate single-column references:
+
+1. `identity.memberships(organization_id, branch_id)` → `public.branches(organization_id, id)`.
+2. `identity.student_identity_links(organization_id, student_id)` → `public.students(organization_id, id)`.
+3. `identity.sessions(user_id, selected_membership_id)` → `identity.memberships(user_id, membership_id)`.
+4. `identity.employees(organization_id, user_id)` → `identity.users(user_id)` by User FK plus explicit Organization ownership; the Employee's Organization is not derived from a User tenant column.
+5. AcademicTerm → AcademicYear using both Organization and AcademicYear ID.
+6. AcademicGroup → StudyLevel and Specialization using Organization in each FK.
+7. StudentTermEnrollment → Student, AcademicTerm, and AcademicGroup with matching Organization.
+8. CourseOffering → Course, AcademicTerm, and StudyLevel with matching Organization.
+9. CourseOfferingGroup → CourseOffering and AcademicGroup with matching Organization.
+10. StudentCourseEnrollment → exact StudentTermEnrollment context and exact CourseOfferingGroup eligibility, matching Student, Organization, Term, and Group.
+11. Room → exact Branch + Organization.
+12. SchedulePlan → exact Branch + AcademicTerm + Organization.
+13. ScheduleSlot → exact SchedulePlan + Employee + Room + Organization.
+14. LectureSession → exact ScheduleSlot + Employee + Room + Organization.
+15. LectureSessionOffering → exact LectureSession and CourseOffering within the same Organization.
+16. LectureAttendance → exact Student and LectureSession within the same Organization.
+17. AttendanceCourseContext → exact Attendance row and the same Student's StudentCourseEnrollment / CourseOffering context.
+
+The model must not weaken these relationships to independent integer/UUID FKs where a composite FK is needed to prevent cross-Organization association.
+
+### 7.4 Cross-row rules that require transaction logic
+
+A CHECK constraint cannot query other rows or tables. The following rules require a transactional service operation, a carefully reviewed trigger, or another database concurrency mechanism:
+
+- AcademicTerm date bounds remain inside AcademicYear bounds.
+- Effective StudentTermEnrollment periods do not overlap for the same Student/Term.
+- A StudentCourseEnrollment uses the current StudentTermEnrollment and a CourseOfferingGroup for exactly the same Student, Term, and Group.
+- A freeze captures all applicable term/course contexts and blocks new academic attendance in that AcademicYear.
+- Resumption restores only the exact captured context, otherwise it stops at `resolution_required`.
+- Every CourseOffering attached to one shared LectureSession has the same StudyLevel.
+- Room capacity counts distinct Students across every linked Group/Offering.
+- Timetable conflict validation considers Doctor, Room, Group, and actual Student rosters across a recurring interval.
+- Schedule publication repeats validation atomically with a concurrency guard; a prior non-transactional validation result is not enough.
+- Attendance absence is not posted until the actual session end/authorized close.
+- Notification outbox insert is atomic with the originating domain transaction.
+
+### 7.5 Additional table-level refinements
+
+- `academic.branch_calendar_overrides` uses a composite primary key `(organization_id, branch_id, effective_from)`; each row has an effective date interval. Overlapping override intervals for the same Branch are rejected transactionally.
+- `academic.schedule_slots` stores one responsible Employee and one Room per recurring slot. A shared lecture is expressed through multiple Offering/Group link rows, not multiple doctor or room rows.
+- `academic.lecture_sessions` stores a snapshot of the actual responsible Employee, Room, scheduled start/end instants, and occurrence state. Later ScheduleSlot changes do not rewrite a generated occurrence or its attendance.
+- `academic.lecture_attendance` stores the one actual attendance event. Course-specific points live in `academic.lecture_attendance_scores` through the normalized course-context child.
+- The score record stores awarded points, maximum points, policy ID/version, and the attendance state used for calculation. This is a historical snapshot; policy edits never recalculate old records automatically.
+- `academic.course_results` and `academic.lecture_attendance_scores` are different facts: a course result is an assessment outcome, while an attendance score is a participation/attendance component.
+- `integration.notification_outbox` is delivery intent, not proof of successful delivery. Provider state and final delivery timestamp are separate fields.
+
+## 8. Physical modelling cautions
+
+1. Do not create a duplicate `tenant.organizations` or `tenant.branches` production table to make the PR #41 test fixture pass. Adapt the fixture to the accepted public parent-key contract in a separately reviewed integration task.
+2. Do not add `identity.user_id` directly to the legacy Student row as a shortcut; keep the approved StudentIdentityLink association and its audit proof.
+3. Do not store Student academic enrollment inside Membership or RoleAssignment.
+4. Do not use a single JSONB array for CourseOfferings, Groups, role names, or permission names. Use normalized relationship rows.
+5. Do not store raw session, CSRF, MFA, password recovery, provider, or contact-verification secrets in these tables.
+6. Do not store an unrestricted JSON snapshot as a substitute for relational freeze context or grade/attendance history.
+7. Do not use `ON DELETE CASCADE` for academic or identity parent relations. Deactivation, withdrawal, freeze, revocation, and ending are explicit lifecycle events.
+8. Do not implement RLS only on a sample business table and infer full tenant isolation. Gate B requires a table-family inventory and direct application-principal cross-tenant probes.
