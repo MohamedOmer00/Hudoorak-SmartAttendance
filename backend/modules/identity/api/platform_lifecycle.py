@@ -11,12 +11,6 @@ from sqlalchemy import text
 from backend.modules.identity.api.platform_authorization import (
     execute_platform_lifecycle_command,
 )
-from backend.modules.identity.infrastructure.argon2_password_hasher import (
-    PasswordHashingUnavailable,
-)
-from backend.modules.identity.infrastructure.password_hasher_runtime import (
-    get_process_password_hasher,
-)
 
 
 router = APIRouter(prefix="/api/identity/platform", tags=["identity-platform-lifecycle"])
@@ -87,9 +81,11 @@ def reset_user_password(
     payload: PasswordResetInput,
     request: Request,
 ) -> dict[str, object]:
+    from backend.modules.identity.infrastructure.argon2_password_hasher import PasswordHashingUnavailable
     hasher = getattr(request.app.state, "identity_password_hasher", None)
     if hasher is None:
         try:
+            from backend.modules.identity.infrastructure.password_hasher_runtime import get_process_password_hasher
             hasher = get_process_password_hasher()
         except RuntimeError:
             raise HTTPException(
