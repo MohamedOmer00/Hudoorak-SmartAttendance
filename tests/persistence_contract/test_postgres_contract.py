@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from decimal import Decimal
 from threading import Barrier
 from time import sleep
@@ -415,12 +415,13 @@ def test_group_overlap_is_rejected_but_adjacent_slots_are_allowed(g3_engine):
             room_code="R-03", name="Room 3", capacity=40, room_state="active",
         ))
         session.flush()
-        overlapping = _session_row(uid(2002), room_id=uid(2001), employee_id=employee2)
+        overlap_start = START.replace(minute=15)
+        overlapping = _session_row(uid(2002), room_id=uid(2001), employee_id=employee2, start=overlap_start)
         session.add(overlapping)
         session.flush()
         session.add(LectureSessionGroup(
             organization_id=ORG, lecture_session_id=uid(2002), academic_group_id=GROUP,
-            study_level_id=LEVEL, scheduled_start_at=START, scheduled_end_at=END,
+            study_level_id=LEVEL, scheduled_start_at=overlap_start, scheduled_end_at=END,
         ))
         with pytest.raises(IntegrityError):
             session.flush()
@@ -502,6 +503,20 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
             room_id=uid(2501), organization_id=ORG, branch_id=10,
             room_code="R-RACE", name="Race Test Room", capacity=40, room_state="active",
         ))
+        session.add_all([
+            SchedulePlan(
+                schedule_plan_id=uid(2502), organization_id=ORG, branch_id=10,
+                academic_term_id=TERM, plan_version=2, plan_state="published",
+                prepared_by_user_id=USER_2, approved_by_user_id=USER_3,
+                prepared_at=START, approved_at=START, published_at=START,
+            ),
+            SchedulePlan(
+                schedule_plan_id=uid(2503), organization_id=ORG, branch_id=10,
+                academic_term_id=TERM, plan_version=3, plan_state="published",
+                prepared_by_user_id=USER_2, approved_by_user_id=USER_3,
+                prepared_at=START, approved_at=START, published_at=START,
+            ),
+        ])
         session.commit()
     barrier = Barrier(2)
 
@@ -509,15 +524,16 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
         for attempt in range(3):
             try:
                 with g3_engine.begin() as conn:
-                    # Synchronize only the first attempt. A deadlock victim retries
-                    # after its competing transaction has finished.
                     if attempt == 0:
                         barrier.wait(timeout=10)
-                    conn.execute(insert(LectureSession).values(
-                        lecture_session_id=uid(2400 + number), organization_id=ORG,
-                        study_level_id=LEVEL, responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
-                        room_id=uid(2501), scheduled_start_at=START, scheduled_end_at=END,
-                        session_state="scheduled",
+                    conn.execute(insert(ScheduleSlot).values(
+                        schedule_slot_id=uid(2400 + number), organization_id=ORG,
+                        schedule_plan_id=uid(2501 + number), branch_id=10,
+                        academic_term_id=TERM, weekday=0,
+                        local_start=time(9, 0), local_end=time(10, 0),
+                        valid_from=date(2026, 9, 1), valid_to=date(2027, 7, 1),
+                        responsible_employee_id=(EMPLOYEE_2 if number == 1 else EMPLOYEE_3),
+                        room_id=uid(2501), slot_state="active",
                     ))
                 return "inserted"
             except IntegrityError:
@@ -526,8 +542,6 @@ def test_concurrent_room_reservation_race_has_one_winner(g3_engine):
                 sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
                 if sqlstate != "40P01" or attempt == 2:
                     raise
-                # PostgreSQL can deadlock when concurrent inserts probe multiple
-                # exclusion indexes; retry only the known serialization failure.
                 sleep(0.05 * (attempt + 1))
         raise AssertionError("room reservation retries exhausted unexpectedly")
 
