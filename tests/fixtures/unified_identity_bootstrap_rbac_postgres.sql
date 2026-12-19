@@ -1189,6 +1189,8 @@ GRANT USAGE ON SCHEMA private_auth TO hudoorak_context_cleanup_executor;
 GRANT USAGE ON SCHEMA private_auth TO hudoorak_restore_operator;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, security_trial TO hudoorak_security_fn_owner;
 GRANT USAGE ON SCHEMA identity, tenant, private_auth, app_data, security_trial TO hudoorak_app;
+-- Schema visibility permits privilege introspection; private audit tables remain ungranted.
+GRANT USAGE ON SCHEMA private_identity TO hudoorak_app;
 
 CREATE TABLE private_auth.request_contexts (
     capability_id UUID PRIMARY KEY,
@@ -1508,13 +1510,22 @@ REVOKE ALL ON FUNCTION identity.resolve_session_bootstrap(BYTEA) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.resolve_session_bootstrap(BYTEA) TO hudoorak_app;
 
 CREATE FUNCTION private_auth.current_request_context()
-RETURNS TABLE (context_kind TEXT, scope_type TEXT, organization_id INTEGER, branch_id INTEGER)
+RETURNS TABLE (
+    context_kind TEXT,
+    user_id UUID,
+    session_id UUID,
+    membership_id UUID,
+    scope_type TEXT,
+    organization_id INTEGER,
+    branch_id INTEGER
+)
 LANGUAGE SQL
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT c.context_kind, c.scope_type, c.organization_id, c.branch_id
+    SELECT c.context_kind, c.user_id, c.session_id, c.membership_id,
+           c.scope_type, c.organization_id, c.branch_id
       FROM private_auth.request_contexts AS c
       JOIN private_auth.deployment_gate AS g
         ON g.singleton IS TRUE AND g.admission_state = 'active'
@@ -2489,15 +2500,15 @@ BEGIN
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:tenant:organization:' || p_organization_id::TEXT, 20261215)
     );
-    SELECT status INTO v_old_status
-      FROM tenant.organizations
-     WHERE organization_id = p_organization_id
-     FOR UPDATE;
+    SELECT o.status INTO v_old_status
+      FROM tenant.organizations AS o
+     WHERE o.organization_id = p_organization_id
+     FOR UPDATE OF o;
     IF NOT FOUND OR v_old_status = p_new_status THEN RETURN; END IF;
 
-    UPDATE tenant.organizations
+    UPDATE tenant.organizations AS o
        SET status = p_new_status
-     WHERE organization_id = p_organization_id;
+     WHERE o.organization_id = p_organization_id;
 
     INSERT INTO private_identity.account_lifecycle_events (
         event_id, actor_user_id, target_type, target_id, action,
@@ -2566,15 +2577,15 @@ BEGIN
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended('hudoorak:tenant:branch:' || p_organization_id::TEXT || ':' || p_branch_id::TEXT, 20261215)
     );
-    SELECT status INTO v_old_status
-      FROM tenant.branches
-     WHERE organization_id = p_organization_id AND id = p_branch_id
-     FOR UPDATE;
+    SELECT b.status INTO v_old_status
+      FROM tenant.branches AS b
+     WHERE b.organization_id = p_organization_id AND b.id = p_branch_id
+     FOR UPDATE OF b;
     IF NOT FOUND OR v_old_status = p_new_status THEN RETURN; END IF;
 
-    UPDATE tenant.branches
+    UPDATE tenant.branches AS b
        SET status = p_new_status
-     WHERE organization_id = p_organization_id AND id = p_branch_id;
+     WHERE b.organization_id = p_organization_id AND b.id = p_branch_id;
 
     INSERT INTO private_identity.account_lifecycle_events (
         event_id, actor_user_id, target_type, target_id, action,
