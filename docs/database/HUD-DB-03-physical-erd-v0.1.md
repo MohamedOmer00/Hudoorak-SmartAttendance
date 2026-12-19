@@ -255,6 +255,8 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | attendance_events, notification_outbox | (organization_id,id) |
 | biometric_consents | (student_id,id) |
 
+Pure association tables use composite primary keys rather than surrogate IDs: `role_permissions(role_code,permission_code)`, `course_offering_groups(organization_id,course_offering_id,academic_group_id)`, `slot_course_offerings(organization_id,schedule_slot_id,course_offering_id)`, `slot_groups(organization_id,schedule_slot_id,academic_group_id)`, `lecture_session_offerings(organization_id,lecture_session_id,course_offering_id)`, and `lecture_session_groups(organization_id,lecture_session_id,academic_group_id)`.
+
 All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. This includes actor/reviewer references, membership/session ownership, outbox delivery attempts, and association rows. Parent rows are deactivated/ended rather than deleted. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
 
 ## 6. Required indexes and uniqueness
