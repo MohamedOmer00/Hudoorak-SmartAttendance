@@ -114,7 +114,8 @@ All PKs below are integer identity columns. Tenant-owned tables carry organizati
 | Table | Required columns and integrity |
 |---|---|
 | `users` | id PK; password_hash NULL only for explicitly supported federated/account states; account_state NOT NULL; created_at/updated_at. No email or phone values are duplicated on this row; contacts are stored in user_contacts. Application requires at least one verified active login contact before password login. |
-| `user_contacts` | id PK; user_id FK -> users.id; contact_type (email/phone); value_normalized; verified_at NULL; is_primary; contact_state; created_at. Partial UNIQUE(contact_type,value_normalized) for active contacts; partial UNIQUE(user_id,contact_type) where is_primary and active; lookup index (user_id,contact_type,contact_state). No plaintext OTP. |\n| `employees` | id PK; organization_id FK; nullable branch_id; nullable user_id; employee_number; employment_state; hired_at NULL; timestamps. UNIQUE(organization_id,employee_number), UNIQUE(organization_id,id), composite branch FK, FK user_id -> users.id RESTRICT. A person may have both a Student and Employee record. |
+| `user_contacts` | id PK; user_id FK -> users.id; contact_type (email/phone); value_normalized; verified_at NULL; is_primary; contact_state; created_at. Partial UNIQUE(contact_type,value_normalized) for active contacts; partial UNIQUE(user_id,contact_type) where is_primary and active; lookup index (user_id,contact_type,contact_state). No plaintext OTP. |
+| `employees` | id PK; organization_id FK; nullable branch_id; nullable user_id; employee_number; employment_state; hired_at NULL; timestamps. UNIQUE(organization_id,employee_number), UNIQUE(organization_id,id), composite branch FK, FK user_id -> users.id RESTRICT. A person may have both a Student and Employee record. |
 | `memberships` | id PK; user_id; organization_id; nullable branch_id; scope_type; membership_state; started_at; ended_at NULL; created_at. CHECK organization scope iff branch_id IS NULL and branch scope iff branch_id IS NOT NULL; CHECK ended_at > started_at when ended. Composite branch ownership FK. Reactivation creates a new membership row; ended rows are retained. |
 | `role_assignments` | id PK; organization_id; membership_id; role_code; assigned_by_user_id NULL; valid_from; valid_until NULL; revoked_at NULL. Composite FK to membership in same organization; time-window CHECK; role allowlist is controlled by application/reference data. |
 | `permissions` | code PK (text); description; controlled catalogue, read-only to runtime app role. |
@@ -243,7 +244,9 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | academic_years, academic_terms | (organization_id,id) |
 | specializations, study_levels, academic_groups | (organization_id,id) |
 | courses, course_offerings | (organization_id,id) |
-| rooms, lecture_sessions | (organization_id,id) and (organization_id,branch_id,id) |\n| attendance_devices | (organization_id,branch_id,id) |
+| rooms, lecture_sessions | (organization_id,id) and (organization_id,branch_id,id) |
+| schedule_plans, schedule_slots | (organization_id,id) and (organization_id,branch_id,id) |
+| attendance_devices | (organization_id,branch_id,id) |
 | biometric_consents | (student_id,id) |
 
 All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. This includes actor/reviewer references, membership/session ownership, outbox delivery attempts, and association rows. Parent rows are deactivated/ended rather than deleted. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
