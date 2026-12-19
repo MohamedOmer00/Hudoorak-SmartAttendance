@@ -11,9 +11,9 @@ This note records code that has been added to the disposable PostgreSQL fixture 
 |---|---|---|
 | PTB-09 | Implemented pending CI | Organization-scope fixture, adapter and RLS tests added; CI not yet observed. |
 | PTB-11 | Implemented pending CI | Account-only capability and self-owned endpoint added; CI not yet observed. |
-| PTB-20 | Partial | Identity endpoints use the real FastAPI UoW; Attendance/Admin business routes are not yet migrated. |
-| PTB-21 | Partial | Current-session rotation/revocation implemented; trusted-login Session issuance is absent. |
-| PTB-23 | Partial | Membership and session lifecycle races covered; authorized User/Organization/Branch state transitions and races remain. |
+| PTB-20 | Implemented pending CI | Staff Attendance/Admin routes now receive the request CapabilityUow; all staff writes reuse its Session/transaction; device proof verification and gate-event writes share one device UoW Session. A real admin route test asserts the request_context backend PID and transaction ID match the route Session. |
+| PTB-21 | Implemented pending CI | Argon2id verified email/E.164 login, database-backed per-identifier throttling, Session issuance, digest-only persistence, rotation, revocation, CSRF and cookie handling are implemented. Password reset re-hashes before acquiring the exclusive lifecycle gate. |
+| PTB-23 | Implemented pending CI | User suspension/reactivation, credential reset, Organization/Branch status transitions and Membership lifecycle commands are permission-gated, audited and serialized by an exclusive global lifecycle gate; concurrent Bootstrap wait tests are added for User, Organization and Branch, with Membership race coverage retained. |
 
 
 ## PTB-09 — Organization-scope capability
@@ -85,18 +85,18 @@ Added race coverage: `test_session_revocation_waits_for_and_invalidates_waiting_
 
 ## Validation status
 
-- The workflow was updated to install FastAPI/httpx and to include the FastAPI request tests.
-- The new branch is a clean descendant of the updated PTB-23 test branch (0 commits behind at the last comparison).
-- At the time this note was written, no GitHub Actions run was returned for the new PR head SHA. Therefore no test result is claimed for this implementation slice.
+- The workflow installs FastAPI/httpx and the bounded Argon2id dependency, then runs FastAPI login, Argon2id, Attendance session-binding, static catalogue and full PostgreSQL/PgBouncer integration tests.
+- The PR branch has accumulated additional commits after the base PTB-23 branch moved; branch comparison/mergeability must be refreshed before any integration.
+- CI has run on earlier intermediate heads and exposed a static catalogue assertion mismatch, which was corrected. The current head still requires a fresh completed run and full log review before any PTB row is promoted.
 - Do not promote PTB-09, PTB-11, PTB-20, PTB-21 or PTB-23 to PASS based only on source changes.
 
 ## Gate B is still OPEN
 
 The following remain outside this synthetic implementation:
 
-1. Session issuance after trusted credential verification.
-2. Authorized User, Organization and Branch lifecycle commands and race tests.
-3. Server-side PostgreSQL logging, external APM/tracing and all separately configured Engines redaction proof.
+1. Production schema/migration and data migration preflight for the new login credential, throttle, platform grant and lifecycle audit structures.
+2. Server-side PostgreSQL logging, external APM/tracing and all separately configured Engines redaction proof.
+3. Production Argon2 resource profile, distributed edge/IP rate limits and throttle-table cleanup policy.
 4. Production schema/data migration plan, preflight audit and approved Alembic migration.
 5. Complete RLS coverage on production tables, including legacy attendance/student, audit and retention sources.
 6. Operational cleanup TTL, legal holds, batch size, scheduler identity, monitoring, alerts and recovery policy.
