@@ -134,7 +134,7 @@ All PKs below are integer identity columns. Tenant-owned tables carry organizati
 | `academic_groups` | id; organization_id; study_level_id; specialization_id; cohort_code; group_code; state. Composite FKs to same-organization level and specialization; unique (organization_id,study_level_id,specialization_id,cohort_code,group_code). No academic_term_id. |
 | `student_term_enrollments` | id; organization_id; student_id; academic_term_id; academic_group_id; effective_from; effective_until NULL; enrollment_state; recorded_at. Composite FKs enforce same organization; CHECK effective_until > effective_from; no overlapping effective periods per student/term; retain prior group placements. |
 | `academic_year_freezes` | id; organization_id; student_id; academic_year_id; requested_at; effective_at; resumed_at NULL; state; prior_context_snapshot JSONB versioned. Freeze applies to full academic year; one open freeze per student/year. |
-| `academic_freeze_events` | id; organization_id; freeze_id; event_type; actor_user_id; occurred_at; context JSONB bounded/versioned. Append-only. |
+| `academic_freeze_events` | id; organization_id; freeze_id; event_type; actor_user_id FK -> users.id; occurred_at; context JSONB bounded/versioned. Composite same-organization FK to academic_year_freezes and actor FK; append-only. |
 
 Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using `btree_gist` over student_id, academic_term_id and a half-open daterange. The migration preflight must verify extension availability and permissions. If extension installation is not authorized/available, use a documented serialized transaction locking strategy and prove it with concurrent tests; do not silently downgrade to a race-prone SELECT check.
 
@@ -219,7 +219,7 @@ Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organiz
 | rooms, lecture_sessions | (organization_id,id) |
 | biometric_consents | (student_id,id) |
 
-All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
+All foreign keys in the MVP target use `ON DELETE RESTRICT`; no business-history table uses cascading delete. This includes actor/reviewer references, membership/session ownership, outbox delivery attempts, and association rows. Parent rows are deactivated/ended rather than deleted. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
 
 ## 6. Required indexes and uniqueness
 
@@ -253,7 +253,7 @@ Do not add speculative indexes without query plans and measured write/storage co
 ## 7. Concurrency and transactional invariants
 
 1. Identity session issue/rotate/revoke is atomic; secret rotation invalidates the previous digest.
-2. Membership activation/end locks the User row and checks overlapping exact-scope periods before commit. Reactivation creates a new row. Enforce one active organization-scope membership with a partial unique index on (user_id,organization_id) where scope_type='organization' and state='active', and one active branch-scope membership per branch with a partial unique index on (user_id,organization_id,branch_id) where scope_type='branch' and state='active'; separate indexes avoid NULL-distinctness gaps.
+2. Membership activation/end locks the User row and checks overlapping exact-scope periods before commit. Reactivation creates a new row. Enforce one active organization-scope membership with a partial unique index on (user_id,organization_id) where scope_type='organization' and membership_state='active', and one active branch-scope membership per branch with a partial unique index on (user_id,organization_id,branch_id) where scope_type='branch' and membership_state='active'; separate indexes avoid NULL-distinctness gaps.
 3. Student term transfer closes the prior period and opens the next period in one transaction; exclusion constraint is the final overlap boundary.
 4. Freeze/resume locks student + academic year; writes state and append-only event atomically.
 5. Attempt-number allocation serializes on course enrollment; no duplicate attempt number.
