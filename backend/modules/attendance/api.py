@@ -271,7 +271,7 @@ def issue_device_api(
     ),
 ):
     try:
-        with SessionLocal.begin() as session:
+        with _BorrowedSessionFactory(uow.session).begin() as session:
             issued = issue_device_credential(
                 session,
                 organization_id=actor.organization_id,
@@ -307,7 +307,7 @@ def rotate_device_api(
     ),
 ):
     try:
-        with SessionLocal.begin() as session:
+        with _BorrowedSessionFactory(uow.session).begin() as session:
             issued = rotate_device_credential(
                 session,
                 device_id=device_id,
@@ -338,7 +338,7 @@ def revoke_device_api(
     ),
 ):
     try:
-        with SessionLocal.begin() as session:
+        with _BorrowedSessionFactory(uow.session).begin() as session:
             revoke_device(
                 session,
                 device_id=device_id,
@@ -670,7 +670,7 @@ def record_manual_gate_event_api(
     )
     try:
         result = record_manual_gate_event(
-            SessionLocal,
+            _BorrowedSessionFactory(uow.session),
             command=command,
             actor_id=actor.user_id,
             organization_id=actor.organization_id,
