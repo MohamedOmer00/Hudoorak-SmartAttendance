@@ -4104,40 +4104,40 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as bootstrap_logs:
                 with uow_factory() as uow:
                     context = uow.bootstrap(SessionCredential(raw_secret))
-                self.assertEqual(str(context.session_id), session_id)
-                self.assertEqual(str(context.user_id), user_id)
-                self.assertEqual(str(context.membership_id), membership_id)
-                self.assertEqual(context.scope_type, "branch")
-                self.assertEqual(context.organization_id, 1001)
-                self.assertEqual(context.branch_id, 880001)
-                self.assertEqual(context.context_version, 7)
+                    self.assertEqual(str(context.session_id), session_id)
+                    self.assertEqual(str(context.user_id), user_id)
+                    self.assertEqual(str(context.membership_id), membership_id)
+                    self.assertEqual(context.scope_type, "branch")
+                    self.assertEqual(context.organization_id, 1001)
+                    self.assertEqual(context.branch_id, 880001)
+                    self.assertEqual(context.context_version, 7)
 
-                # Bootstrap, capability verification and protected repository reads
-                # must share the same SQLAlchemy Session and physical Connection.
-                self.assertIs(uow.session.connection(), uow.connection)
-                backend_pid = uow.connection.execute(
-                    text("SELECT pg_backend_pid()")
-                ).scalar_one()
+                    # Bootstrap, capability verification and protected repository reads
+                    # must share the same SQLAlchemy Session and physical Connection.
+                    self.assertIs(uow.session.connection(), uow.connection)
+                    backend_pid = uow.connection.execute(
+                        text("SELECT pg_backend_pid()")
+                    ).scalar_one()
 
-                # Caller-controlled legacy identity GUCs are deliberately forged.
-                # They must not alter the DB-issued capability or widen RLS access.
-                uow.session.execute(
-                    text(
-                        """
-                        SELECT
-                            set_config('app.user_id', 'forged-user', true),
-                            set_config('app.membership_id', 'forged-membership', true),
-                            set_config('app.organization_id', '1001', true),
-                            set_config('app.branch_id', '880002', true)
-                        """
+                    # Caller-controlled legacy identity GUCs are deliberately forged.
+                    # They must not alter the DB-issued capability or widen RLS access.
+                    uow.session.execute(
+                        text(
+                            """
+                            SELECT
+                                set_config('app.user_id', 'forged-user', true),
+                                set_config('app.membership_id', 'forged-membership', true),
+                                set_config('app.organization_id', '1001', true),
+                                set_config('app.branch_id', '880002', true)
+                            """
+                        )
                     )
-                )
-                visible = uow.session.execute(
-                    text(
-                        "SELECT event_label FROM app_data.attendance_records "
-                        "ORDER BY event_label"
-                    )
-                ).scalars().all()
+                    visible = uow.session.execute(
+                        text(
+                            "SELECT event_label FROM app_data.attendance_records "
+                            "ORDER BY event_label"
+                        )
+                    ).scalars().all()
                     self.assertEqual(visible, ["unified-branch-one"])
 
             bootstrap_log_text = "\\n".join(bootstrap_logs.output)
@@ -4145,7 +4145,7 @@ class PostgreSQLRoleAssignmentPersistenceTests(unittest.TestCase):
             self.assertNotIn(digest.hex(), bootstrap_log_text)
             self.assertNotIn(repr(digest), bootstrap_log_text)
 
-            # SQLAlchemy StatementError text must also redact the BYTEA verifier.
+            # SQLAlchemy StatementError text and engine logs must also redact BYTEA.
             with isolated_app_engine.connect() as connection:
                 with self.assertLogs("sqlalchemy.engine.Engine", level="INFO") as error_logs:
                     with self.assertRaises(DBAPIError) as database_error:
