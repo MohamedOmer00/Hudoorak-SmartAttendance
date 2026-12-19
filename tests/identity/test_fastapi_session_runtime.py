@@ -19,6 +19,7 @@ CONTEXT = BootstrapSessionContext(
     organization_id=17,
     branch_id=23,
     context_version=4,
+    context_kind="tenant_membership",
 )
 
 
