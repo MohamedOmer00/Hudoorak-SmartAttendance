@@ -3,262 +3,339 @@
 | Field | Value |
 |---|---|
 | Project | Hudoorak SmartAttendance |
-| Version | 0.1 |
+| Version | 0.2 — schema-reconciled design candidate |
 | Target | PostgreSQL 18.7 |
-| Schema strategy | Existing `public` schema compatibility baseline |
-| Status | PROPOSED PHYSICAL DESIGN — review required; not migration-authorized |
-| Parent | HUD-ACA-005 v1.1, HUD-ACA-005 logical ERD v0.2, HUD-ACA-005 decision register v1.1 |
-| Branch | `feature/hud-db-g2-physical-erd` |
+| Schema | Existing `public` schema |
+| Status | DESIGN CANDIDATE — NOT APPROVED; no DDL/migration authorization |
+| Parent | HUD-ACA-005 v1.1, logical ERD v0.2, HUD-DB-04 v0.2, HUD-DB-05 v0.2 |
+| Baseline source ref | `feature/hud-aca-005-integration-and-enrollment-domain` @ `3bb848a0c509c535acb5d0be52bc732719583b20` |
 
-> This document is a design artifact, not executable DDL. No production database, ORM model, Alembic revision, or migration was changed by this phase.
+> This is a design document only. It does not create or alter tables, ORM models, migrations, database objects, data, roles, grants, RLS policies, or production configuration.
 
-## 1. Design objectives and boundaries
+## 1. Design principles and scope
 
-1. Preserve the existing `public` schema and current Organization/Branch compatibility. No tenant-schema move and no shadow identity tables.
-2. Separate account identity, tenant membership, student/employee records, academic enrollment, and attendance.
-3. Make Organization/Branch ownership enforceable with foreign keys, not only application conventions.
-4. Preserve academic and attendance history; prefer append-only event/result records and effective-dated relationships.
-5. Make shared lectures a single actual session with one attendance row per student/session.
-6. Make authorization fail closed. Database constraints complement, but do not replace, application authorization and verified sessions.
-7. Keep operational provider credentials outside the database and store only references/metadata.
-8. Defer all DDL/migrations until the design is reviewed and approved.
+1. Preserve existing `public` schema, existing table names, and existing integer identifiers.
+2. Use additive, expand-and-validate changes; no blanket UUID conversion, table renaming, or shadow copies.
+3. Keep account identity, student record, employee record, tenant membership, academic enrollment, and attendance as separate concepts.
+4. Organization is the tenant boundary; Branch is subordinate to one Organization.
+5. Enforce tenant ownership with composite foreign keys in addition to server-side authorization and RLS.
+6. Preserve academic, consent, attendance, and audit history. No normal workflow hard-deletes academic results or attendance events.
+7. Keep biometric templates in restricted tables separate from academic and attendance records.
+8. Use one canonical immutable event stream for institution entry/exit and a separate unique attendance record for each actual lecture session.
+9. Design database integrity independently from production Gate B approval. Gate B remains a separate production-readiness gate.
+10. No DDL or Alembic revision may be authored until this design is explicitly approved.
 
-## 2. Physical conventions
+## 2. Verified source baseline
 
-| Concern | Proposed convention |
+The review used repository source at the baseline ref above. It is not a live PostgreSQL catalog inspection.
+
+### 2.1 Existing SQLAlchemy tables
+
+| Existing table | PK | Current columns / constraints | Current disposition |
+|---|---|---|---|
+| `organizations` | `id integer` | `name varchar(200)`, `code varchar(50)` unique, `status`, `created_at`, `updated_at`; status CHECK | Preserve table, PK, code and status. Add explicit timezone through a staged nullable/backfill/validate sequence. |
+| `branches` | `id integer` | `organization_id integer FK -> organizations.id`, name, code, status, timestamps; unique (organization_id, code); status CHECK | Preserve. Add unique (organization_id,id) for composite ownership references. |
+| `students` | `id integer` | organization_id FK; nullable branch_id FK -> branches.id; student_code; full_name; status; timestamps; unique (organization_id,student_code); status CHECK; index (organization_id,status) | Preserve. Replace the branch-only FK with an organization-aware composite FK after mismatch preflight. Add nullable user_id later. |
+| `biometric_consents` | `id integer` | student_id FK -> students.id; purpose, action, policy_version, source, recorded_at; action CHECK; index (student_id,purpose,recorded_at) | Preserve append-only consent history. Add unique (student_id,id) to support a composite child FK. |
+| `face_embeddings` | `id integer` | student_id FK -> students.id; consent_id FK -> biometric_consents.id; model metadata, embedding_data bytes, dimension, dtype, is_normalized, is_active, created_at; dimension CHECK; index (student_id,is_active) | Preserve table and integer IDs. Add a composite FK so the referenced consent must belong to the same student. Restrict access. |
+
+All five existing ORM models use integer primary keys and plural table names. `backend/models/__init__.py` registers these models with the shared SQLAlchemy Base. `backend/database.py` defaults to SQLite `attendance.db`, with `DATABASE_URL` override.
+
+### 2.2 Legacy attendance script — not a managed ORM schema
+
+Root `attendance.py` creates a SQLite table at runtime using `CREATE TABLE IF NOT EXISTS attendance`:
+
+| Column | Type / rule |
 |---|---|
-| Primary keys | UUID, generated by application or PostgreSQL `gen_random_uuid()`; one strategy must be selected before implementation |
-| Time | `timestamptz` for instants; `date` for academic dates; never store local wall-clock timestamps without timezone resolution |
-| Timezone | IANA identifier in `text` (e.g. `Africa/Khartoum`); validate against supported zone database at application boundary |
-| State | `text` with CHECK constraint for MVP states; avoid PostgreSQL ENUM until lifecycle is stable |
-| Money/grades | `numeric(p,s)` only where fractional precision is explicitly defined; grade policy remains institution-configurable |
-| Counts | `integer` with positive/nonnegative CHECK constraints |
-| Identifiers | Institution/student/employee/room codes are text, normalized by domain policy; uniqueness scoped to owning organization/branch |
-| Audit timestamps | `created_at`, `updated_at` in UTC instants; audit actor and correlation identifiers |
-| Soft delete | Not a default. Use explicit lifecycle states and retention policy; do not hide historical academic records |
-| Schema | `public` for MVP compatibility |
-| Naming | snake_case tables/columns, singular domain names in docs, explicit FK names |
+| id | INTEGER PRIMARY KEY AUTOINCREMENT |
+| student_name | TEXT NOT NULL |
+| attendance_date | TEXT NOT NULL |
+| attendance_time | TEXT NOT NULL |
+| uniqueness | UNIQUE(student_name, attendance_date) |
 
-UUID generation extension choice and database ownership/grants are deployment decisions to settle before DDL. Do not enable extensions or roles as part of this document.
+This table is not represented by a SQLAlchemy model or by either current Alembic revision. It stores a name rather than a stable student FK, and its one-row-per-name-per-day uniqueness cannot represent multiple entry/exit cycles, lecture attendance, device provenance, or the MVP daily log. It is therefore **legacy prototype data, not the canonical target attendance schema**.
 
-## 3. Logical-to-physical relationship map
+No automatic name-based import is permitted. If legacy rows are ever migrated, they must be staged, matched only through an independently verified student identity, and leave ambiguous/unmatched rows quarantined for explicit review. That data migration is outside G2 design and requires its own approved preflight.
 
-```mermaid
-erDiagram
-    ORGANIZATION ||--o{ BRANCH : contains
-    ORGANIZATION ||--o{ USER : platform_accounts_optional_owner_not_tenant_data
-    USER ||--o| STUDENT : may_be
-    USER ||--o| EMPLOYEE : may_be
-    USER ||--o{ MEMBERSHIP : holds
-    MEMBERSHIP ||--o{ ROLE_ASSIGNMENT : grants
-    USER ||--o{ IDENTITY_SESSION : opens
-    ORGANIZATION ||--o{ STUDENT : owns
-    ORGANIZATION ||--o{ EMPLOYEE : employs
-    BRANCH o|--o{ STUDENT : optional_home_branch
-    BRANCH o|--o{ EMPLOYEE : optional_work_branch
-    ORGANIZATION ||--o{ ACADEMIC_YEAR : owns
-    ACADEMIC_YEAR ||--o{ ACADEMIC_TERM : contains
-    ORGANIZATION ||--o{ SPECIALIZATION : defines
-    ORGANIZATION ||--o{ STUDY_LEVEL : defines
-    STUDY_LEVEL ||--o{ ACADEMIC_GROUP : classifies
-    SPECIALIZATION ||--o{ ACADEMIC_GROUP : organizes
-    STUDENT ||--o{ STUDENT_TERM_ENROLLMENT : has
-    ACADEMIC_TERM ||--o{ STUDENT_TERM_ENROLLMENT : contains
-    ACADEMIC_GROUP ||--o{ STUDENT_TERM_ENROLLMENT : places
-    COURSE ||--o{ COURSE_OFFERING : offered
-    ACADEMIC_TERM ||--o{ COURSE_OFFERING : term
-    COURSE_OFFERING ||--o{ COURSE_OFFERING_GROUP : eligible
-    ACADEMIC_GROUP ||--o{ COURSE_OFFERING_GROUP : group
-    STUDENT ||--o{ STUDENT_COURSE_ENROLLMENT : registers
-    COURSE_OFFERING ||--o{ STUDENT_COURSE_ENROLLMENT : enrollment
-    STUDENT_COURSE_ENROLLMENT ||--o{ STUDENT_COURSE_ATTEMPT : attempts
-    STUDENT_COURSE_ATTEMPT ||--o| COURSE_RESULT : result
-    STUDENT ||--o{ ACADEMIC_YEAR_FREEZE : requests
-    ACADEMIC_YEAR ||--o{ ACADEMIC_YEAR_FREEZE : applies
-    ORGANIZATION ||--o{ ROOM : owns
-    BRANCH ||--o{ ROOM : locates
-    SCHEDULE_PLAN ||--o{ SCHEDULE_SLOT : contains
-    SCHEDULE_SLOT ||--o{ SLOT_COURSE_OFFERING : schedules
-    COURSE_OFFERING ||--o{ SLOT_COURSE_OFFERING : scheduled
-    SCHEDULE_SLOT ||--o{ LECTURE_SESSION : generates
-    LECTURE_SESSION ||--o{ LECTURE_SESSION_OFFERING : covers
-    COURSE_OFFERING ||--o{ LECTURE_SESSION_OFFERING : taught
-    LECTURE_SESSION ||--o{ LECTURE_ATTENDANCE : records
-    STUDENT ||--o{ LECTURE_ATTENDANCE : attends
-    USER ||--o{ AUDIT_EVENT : acts
-    ORGANIZATION ||--o{ NOTIFICATION_OUTBOX : scopes
-```
+### 2.3 Device and camera inventory
 
-The diagram is a domain relationship overview. Composite tenant keys and nullable branch ownership are specified below; a plain ERD edge does not imply permission to read a row.
+The inspected source tree contains no authoritative SQLAlchemy device, camera, gate, or lecture-attendance model and no corresponding Alembic revision. The design below therefore introduces a new approved-device domain. It does not claim those tables already exist. A camera is represented as a device kind/location configuration; a second parallel camera table is not introduced in MVP.
 
-## 4. Table catalogue and proposed columns
+### 2.4 Alembic graph observed in source
 
-### 4.1 Identity, organization, and authorization
+The repository contains two revision files forming one linear chain:
 
-| Table | Key columns and types | Constraints / notes |
+| Revision | Down revision | Scope |
 |---|---|---|
-| `organization` | `id uuid PK`, `code text`, `name text`, `timezone text`, `status text`, timestamps | `UNIQUE(code)`; timezone is explicit IANA name; status CHECK |
-| `branch` | `id uuid PK`, `organization_id uuid FK`, `code text`, `name text`, `status text`, timestamps | `UNIQUE(organization_id, code)`; `UNIQUE(organization_id,id)` to support composite ownership FKs |
-| `user` | `id uuid PK`, `email_normalized text NULL`, `phone_e164 text NULL`, `password_hash text NULL`, `account_state text`, `email_verified_at timestamptz NULL`, `phone_verified_at timestamptz NULL`, timestamps | Unique partial indexes on non-null normalized email and phone; at least one verified login identifier is enforced in identity workflow, not a naive row CHECK; password hash only |
-| `user_contact` | `id uuid PK`, `user_id uuid FK`, `contact_type text`, `value_normalized text`, `verified_at timestamptz NULL`, `is_primary boolean`, timestamps | Unique active contact per user/type/value; no plaintext OTP |
-| `student` | `id uuid PK`, `organization_id uuid FK`, `home_branch_id uuid NULL`, `user_id uuid NULL FK`, `student_number text`, `record_state text`, `admitted_at date NULL`, timestamps | `UNIQUE(organization_id, student_number)`; composite FK `(organization_id,home_branch_id)->branch(organization_id,id)`; optional User link; no unique user constraint unless policy confirms one student record per organization/user |
-| `employee` | `id uuid PK`, `organization_id uuid FK`, `work_branch_id uuid NULL`, `user_id uuid NULL FK`, `employee_number text`, `employment_state text`, `hired_at date NULL`, timestamps | `UNIQUE(organization_id, employee_number)`; composite branch FK; separate from Student |
-| `membership` | `id uuid PK`, `user_id uuid FK`, `organization_id uuid FK`, `branch_id uuid NULL`, `scope_type text`, `membership_state text`, `started_at timestamptz`, `ended_at timestamptz NULL`, timestamps | Scope CHECK: organization scope => branch null; branch scope => branch non-null; composite branch ownership FK; CHECK ended_at iff ended; unique active scope policy to be implemented with partial unique index after reactivation policy is confirmed |
-| `role_assignment` | `id uuid PK`, `membership_id uuid FK`, `role_code text`, `assigned_by_user_id uuid NULL`, `valid_from timestamptz`, `valid_until timestamptz NULL`, `revoked_at timestamptz NULL` | Role is attached to Membership; role code allowlist maintained by application/reference catalogue; time-window CHECK |
-| `identity_session` | `id uuid PK`, `user_id uuid FK`, `membership_id uuid NULL`, `context_type text`, `secret_digest bytea`, `csrf_digest bytea NULL`, `created_at timestamptz`, `expires_at timestamptz`, `rotated_at timestamptz NULL`, `revoked_at timestamptz NULL`, `revocation_reason text NULL` | Account-only context => membership null; tenant-membership context => membership non-null; composite FK ensures membership belongs to user; raw bearer/CSRF secrets never stored; no separate redundant session state |
-| `permission` | `code text PK`, `description text` | Controlled permission catalogue; deployment-owned |
-| `role_permission` | `role_code text`, `permission_code text FK`, composite PK | Role-to-permission allowlist; no client-defined permissions |
+| `195917a1974c` | none | organizations, branches, students |
+| `e24deb8c7079` | `195917a1974c` | biometric_consents, face_embeddings |
 
-### 4.2 Academic structure and calendar
+The source graph has one declared head: `e24deb8c7079`. This is a source-file graph observation, not proof of the revision recorded in any current database. No live DB version table was queried. `migrations/env.py` imports `backend.models`, uses the shared Base metadata, and supports SQLite batch mode. PostgreSQL 18.7 is the target runtime; SQLite is for isolated tests only.
 
-| Table | Key columns and types | Constraints / notes |
+## 3. Physical conventions
+
+| Concern | MVP design |
+|---|---|
+| Primary keys | `integer GENERATED BY DEFAULT AS IDENTITY` for new tables; preserve existing integer PKs. No UUID migration. |
+| Existing table names | Preserve plural names exactly. All new table names are plural snake_case. |
+| Schema | `public`; no tenant-schema move. |
+| Time instants | `timestamptz`; academic/calendar dates use `date`; local recurring wall-clock time uses `time` plus an explicit Organization timezone. |
+| Timezone | Add `organizations.timezone` as nullable during expansion; time-sensitive operations are blocked until configured. Backfill only from a verified institutional setting; do not silently guess for unknown organizations. |
+| Status | `text` plus named CHECK constraints for MVP lifecycle values; avoid PostgreSQL ENUM during early lifecycle changes. |
+| Tenant FKs | Composite `(organization_id,parent_id)` references to parent `UNIQUE(organization_id,id)` keys. |
+| Branch scope | A nullable branch means “no home/work branch” only where explicitly allowed. It never means “all branches.” |
+| Deletes | RESTRICT for historical/tenant parent records; lifecycle deactivation instead of hard deletion. Join-row cascades are permitted only where the join row has no independent history. |
+| Audit | UTC instants, verified actor, correlation ID, minimal redacted metadata. |
+| JSONB | Only bounded, versioned snapshots or minimal outbox payloads; normalized columns remain authoritative. |
+| Credentials | Hashes/digests only. Never store raw passwords, bearer secrets, OTPs, or provider credentials. |
+
+## 4. Target physical model
+
+### 4.1 Existing tables — additive changes only
+
+| Table | Required additions / constraints |
+|---|---|
+| `organizations` | Add nullable `timezone varchar(80)`; require a valid IANA identifier at application boundary. After every existing row is verified/backfilled, a later validation step may make it NOT NULL. Add `UNIQUE(id)` is already implied by PK; composite key is not required for Organization itself. |
+| `branches` | Add `UNIQUE(organization_id,id)` named `uq_branches_org_id_id`. Preserve `UNIQUE(organization_id,code)`. |
+| `students` | Add `UNIQUE(organization_id,id)`; add nullable `user_id integer FK -> users.id ON DELETE RESTRICT` after users exists; replace the old branch-only FK with `(organization_id,branch_id) -> branches(organization_id,id)` after data preflight. Branch mismatch must be zero before validation. |
+| `biometric_consents` | Add `UNIQUE(student_id,id)` named `uq_biometric_consents_student_id_id`. Existing action history remains append-only. |
+| `face_embeddings` | Add composite FK `(student_id,consent_id) -> biometric_consents(student_id,id)` with RESTRICT; retain the existing direct student FK if required for efficient ownership checks. No cross-student consent/template pairing is allowed. |
+
+**Student/Branch mismatch rule:** before adding the composite FK, preflight every non-null students.branch_id by joining branches and comparing organization_id. Any mismatch blocks the migration; no automatic reassignment is permitted. The existing FK's SET NULL behavior must be reconciled in the approved migration script. The target uses RESTRICT plus explicit audited reassignment/deactivation, so a referenced branch cannot silently disappear.
+
+### 4.2 Identity and access tables — new
+
+All PKs below are integer identity columns. Tenant-owned tables carry organization_id and use same-organization composite FKs.
+
+| Table | Required columns and integrity |
+|---|---|
+| `users` | id PK; email_normalized NULL; phone_e164 NULL; password_hash NULL only for explicitly supported federated/account states; account_state NOT NULL; email_verified_at NULL; phone_verified_at NULL; created_at/updated_at. Partial unique indexes on non-null normalized email and phone. Application requires at least one verified login identifier before password login. |
+| `employees` | id PK; organization_id FK; nullable branch_id; nullable user_id; employee_number; employment_state; hired_at NULL; timestamps. UNIQUE(organization_id,employee_number), UNIQUE(organization_id,id), composite branch FK, FK user_id -> users.id RESTRICT. A person may have both a Student and Employee record. |
+| `memberships` | id PK; user_id; organization_id; nullable branch_id; scope_type; membership_state; started_at; ended_at NULL; created_at. CHECK organization scope iff branch_id IS NULL and branch scope iff branch_id IS NOT NULL; CHECK ended_at > started_at when ended. Composite branch ownership FK. Reactivation creates a new membership row; ended rows are retained. |
+| `role_assignments` | id PK; organization_id; membership_id; role_code; assigned_by_user_id NULL; valid_from; valid_until NULL; revoked_at NULL. Composite FK to membership in same organization; time-window CHECK; role allowlist is controlled by application/reference data. |
+| `permissions` | code PK (text); description; controlled catalogue, read-only to runtime app role. |
+| `role_permissions` | role_code + permission_code composite PK; permission_code FK; controlled deployment catalogue. |
+| `identity_sessions` | id PK; user_id; membership_id NULL; context_type; secret_digest unique; csrf_digest NULL; created_at; expires_at; rotated_at NULL; revoked_at NULL; revocation_reason NULL. CHECK account_only => membership_id NULL; tenant_membership => membership_id NOT NULL. Composite FK ensures membership belongs to same user. Store only digests; session issuance requires verified credentials. |
+
+**Cardinality:** at most one active Student record and one active Employee record per (organization_id,user_id); Student and Employee are independent, so one User can hold both. Partial unique indexes apply only where user_id IS NOT NULL and the respective record is active. No automatic linkage by name or contact similarity. Student.user_id is nullable for preloaded/unclaimed student records.
+
+### 4.3 Academic structure and enrollment tables — new
+
+| Table | Required columns and integrity |
+|---|---|
+| `academic_years` | id; organization_id; code; starts_on; ends_on; state; timestamps. UNIQUE(organization_id,code); starts_on < ends_on; UNIQUE(organization_id,id). |
+| `academic_terms` | id; organization_id; academic_year_id; code; starts_on; ends_on; state. Composite FK to academic_years; UNIQUE(academic_year_id,code); dates contained within parent year (transactional service validation plus tests). |
+| `specializations` | id; organization_id; code; name; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
+| `study_levels` | id; organization_id; code; name; sort_order >= 0; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
+| `academic_groups` | id; organization_id; study_level_id; specialization_id; cohort_code; group_code; state. Composite FKs to same-organization level and specialization; unique (organization_id,study_level_id,specialization_id,cohort_code,group_code). No academic_term_id. |
+| `student_term_enrollments` | id; organization_id; student_id; academic_term_id; academic_group_id; effective_from; effective_until NULL; enrollment_state; recorded_at. Composite FKs enforce same organization; CHECK effective_until > effective_from; no overlapping effective periods per student/term; retain prior group placements. |
+| `academic_year_freezes` | id; organization_id; student_id; academic_year_id; requested_at; effective_at; resumed_at NULL; state; prior_context_snapshot JSONB versioned. Freeze applies to full academic year; one open freeze per student/year. |
+| `academic_freeze_events` | id; organization_id; freeze_id; event_type; actor_user_id; occurred_at; context JSONB bounded/versioned. Append-only. |
+
+Enrollment non-overlap is enforced with a PostgreSQL exclusion constraint using `btree_gist` over student_id, academic_term_id and a half-open daterange. The migration preflight must verify extension availability and permissions. If extension installation is not authorized/available, use a documented serialized transaction locking strategy and prove it with concurrent tests; do not silently downgrade to a race-prone SELECT check.
+
+### 4.4 Course, result, and progression tables — new
+
+| Table | Required columns and integrity |
+|---|---|
+| `courses` | id; organization_id; code; name; credit_units NULL; state. UNIQUE(organization_id,code), UNIQUE(organization_id,id). |
+| `course_offerings` | id; organization_id; course_id; academic_term_id; study_level_id; offering_code; state. Composite FKs enforce same organization; UNIQUE(academic_term_id,offering_code). |
+| `course_offering_groups` | organization_id; course_offering_id; academic_group_id; composite PK; same-organization composite FKs. |
+| `academic_teaching_assignments` | id; organization_id; course_offering_id; employee_id; valid_from; valid_until NULL; assignment_type. Composite FKs; at most one current primary assignment per offering. |
+| `student_course_enrollments` | id; organization_id; student_id; course_offering_id; enrollment_state; enrolled_at; withdrawn_at NULL; withdrawal_reason NULL. Same-organization FKs; withdrawal is not academic-year freeze; one current enrollment per student/offering. |
+| `student_course_attempts` | id; organization_id; student_course_enrollment_id; attempt_number > 0; attempted_at; attempt_state. UNIQUE(student_course_enrollment_id,attempt_number); append-only. |
+| `course_results` | id; organization_id; attempt_id UNIQUE; score NULL; grade_code NULL; result_state; approved_by_employee_id NULL; approved_at NULL. One result per attempt; corrections are explicit audited amendments, not overwrite. |
+| `student_progression_decisions` | id; organization_id; student_id; academic_year_id; from_level_id NULL; to_level_id NULL; decision_code; decided_by_user_id; decided_at; reason NULL. Append-only. |
+| `course_registration_eligibilities` | id; organization_id; student_id; academic_term_id; target_level_id; eligibility_state; evaluated_at; rule_version. Versioned evaluation; outstanding-course list is initially a view/query projection, not a duplicate authoritative table. |
+
+### 4.5 Rooms, timetable, lecture sessions, and lecture attendance — new
+
+| Table | Required columns and integrity |
+|---|---|
+| `rooms` | id; organization_id; branch_id; room_code; name; capacity > 0; room_state. Composite branch FK; UNIQUE(branch_id,room_code); UNIQUE(organization_id,id). |
+| `schedule_plans` | id; organization_id; branch_id; academic_term_id; plan_state; prepared_by_user_id; approved_by_user_id NULL; timestamps. Composite ownership FKs; preparer and approver must differ for approval. |
+| `schedule_slots` | id; organization_id; schedule_plan_id; weekday 1..7; starts_at; ends_at; valid_from; valid_until; slot_state. CHECK starts_at < ends_at and valid_until >= valid_from. Template only; actual conflict checks occur against dated sessions/reservations. |
+| `slot_course_offerings` | organization_id; schedule_slot_id; course_offering_id; composite PK; same-organization FKs. |
+| `slot_groups` | organization_id; schedule_slot_id; academic_group_id; composite PK; same-organization FKs. |
+| `slot_doctors` | schedule_slot_id PK; organization_id; employee_id; one responsible doctor per scheduled slot in MVP; same-organization FK. |
+| `slot_rooms` | schedule_slot_id PK; organization_id; room_id; one room per scheduled slot in MVP; same-organization FK. |
+| `lecture_sessions` | id; organization_id; branch_id; schedule_slot_id NULL; starts_at; ends_at; session_state; replacement_for_session_id NULL; created_at/updated_at. CHECK ends_at > starts_at; composite ownership FKs. One actual occurrence, not one row per linked course. |
+| `lecture_session_offerings` | organization_id; lecture_session_id; course_offering_id; composite PK; same-organization FKs; linked offerings must share StudyLevel, validated transactionally. |
+| `lecture_attendances` | id; organization_id; lecture_session_id; student_id; attendance_state; recorded_at; source_device_id NULL; audit_event_id NULL. UNIQUE(lecture_session_id,student_id); same-organization FKs. One attendance row regardless of number of linked offerings. Lecture attendance has no checkout event. |
+| `room_reservations` | id; organization_id; branch_id; room_id; lecture_session_id; starts_at; ends_at; reservation_state. Composite FKs; active overlapping reservations prohibited. |
+| `doctor_reservations` | id; organization_id; employee_id; lecture_session_id; starts_at; ends_at; reservation_state. Active overlap prohibited. |
+| `group_reservations` | id; organization_id; academic_group_id; lecture_session_id; starts_at; ends_at; reservation_state. Active overlap prohibited. |
+| `schedule_changes` | id; organization_id; lecture_session_id; change_type; reason; changed_by_user_id; changed_at; replacement_session_id NULL. Append-only; previous attendance remains attached to the original occurrence. |
+
+For dated occurrences, room/doctor/group reservations use half-open `tstzrange` exclusion constraints with `btree_gist` (or a proven serialized resource-row lock strategy). Student overlap is checked against active student/course/group enrollment inside the same publish transaction, locking the affected student/group rows in stable ID order. A preflight SELECT without serialization is not sufficient.
+
+### 4.6 Approved devices and institution entry/exit attendance — new
+
+| Table | Required columns and integrity |
+|---|---|
+| `attendance_devices` | id; organization_id; branch_id; device_code; device_kind (camera/mobile/tablet/terminal); attendance_point_type (institution_entry/institution_exit/lecture_room); device_state; approved_at NULL; approved_by_user_id NULL; revoked_at NULL; last_seen_at NULL; timestamps. UNIQUE(organization_id,device_code); composite branch FK. Only active approved devices may originate automated attendance. Camera is a device_kind, not a parallel camera table. |
+| `attendance_events` | id; organization_id; branch_id; student_id; device_id NULL for audited manual fallback; event_type (entry/exit); occurred_at; received_at; source (approved_device/manual); verification_state; idempotency_key; recorded_by_user_id NULL; reason NULL. Same-organization composite FKs; unique idempotency key scoped to organization/device/source; immutable event record. Device events require active approved device and matching branch/point type at transaction time. |
+| `daily_attendance` | id; organization_id; student_id; attendance_date; first_entry_at NULL; last_exit_at NULL; current_presence_state; event_count; updated_at. UNIQUE(organization_id,student_id,attendance_date). This is a rebuildable transactionally maintained projection of attendance_events, not the source of truth. |
+| `attendance_event_reviews` | id; organization_id; attendance_event_id; review_action; reviewer_user_id; reason; reviewed_at. Append-only audit for correction/exception handling; original event is not rewritten. |
+
+Entry/exit policy: allow multiple entry and exit events in one institution day; retain every accepted event. The daily projection derives current presence from the ordered event stream. If no valid exit exists, state is “entry without recorded exit”; never invent an exit timestamp. A manual fallback must record actor, time, reason, and source. Device revocation prevents new automated events but does not erase history.
+
+### 4.7 Biometric data — existing restricted tables
+
+| Table | Physical rule |
+|---|---|
+| `biometric_consents` | Existing table and integer PK retained. Every grant/withdrawal/expiry is a separate append-only row. Purpose and policy version are mandatory. Unique (student_id,id) supports same-student composite FK. |
+| `face_embeddings` | Existing table and integer PK retained. Every template must reference a consent belonging to the same student. Restrict SELECT/INSERT/UPDATE/DELETE to a narrowly authorized biometric service role. |
+ 
+Withdrawal is one transaction: lock the student/purpose consent scope; insert the withdrawal event; immediately DELETE all active face template rows for that student/purpose; commit; preserve only the minimal consent audit. Do not merely set is_active=false. A template may be inserted only after verifying a current grant for the same student and purpose. Consent-to-template lifecycle is enforced by the service transaction and negative tests; RLS and FK integrity do not alone prove a current grant.
+
+### 4.8 Audit and notifications — new
+
+| Table | Required columns and integrity |
+|---|---|
+| `audit_events` | id; organization_id NULL for platform-only events; branch_id NULL; actor_user_id NULL for system events; action_code; resource_type; resource_id; occurred_at; correlation_id; metadata JSONB minimal/versioned. Append-only; secrets and biometric payloads forbidden. |
+| `notification_outbox` | id; organization_id; branch_id NULL; recipient_user_id NULL; channel (email/whatsapp); template_code; payload JSONB minimal; idempotency_key unique; delivery_state; attempt_count >= 0; next_attempt_at NULL; provider_message_id NULL; timestamps. Inserted in same transaction as domain action. |
+| `notification_delivery_attempts` | id; outbox_id; attempted_at; result_code; provider_message_id NULL; safe_error_code NULL. Append-only; provider secrets and raw sensitive errors forbidden. |
+
+Provider failure never rolls back attendance or academic domain transactions. Provider adapters run asynchronously and use bounded retries, idempotency, redaction, and dead-letter handling.
+
+## 5. Composite keys and referential integrity matrix
+
+Every tenant-owned parent referenced across tenant scope exposes `UNIQUE(organization_id,id)`. At minimum:
+
+| Parent | Required alternate key |
+|---|---|
+| branches | (organization_id,id) |
+| students | (organization_id,id) |
+| employees | (organization_id,id) |
+| memberships | (organization_id,id), plus (user_id,id) for session ownership |
+| academic_years, academic_terms | (organization_id,id) |
+| specializations, study_levels, academic_groups | (organization_id,id) |
+| courses, course_offerings | (organization_id,id) |
+| rooms, lecture_sessions | (organization_id,id) |
+| biometric_consents | (student_id,id) |
+
+All child FKs must name their delete action. Default is RESTRICT. Optional Branch links use a composite FK; branch deletion is not a normal lifecycle operation. Historical academic, attendance, consent, audit, and delivery-attempt rows are not cascaded away.
+
+## 6. Required indexes and uniqueness
+
+| Access / integrity path | Index |
+|---|---|
+| Organization codes | UNIQUE organizations(code) — existing |
+| Branch code within organization | UNIQUE branches(organization_id,code) — existing |
+| Composite branch parent | UNIQUE branches(organization_id,id) — additive |
+| Student code within organization | UNIQUE students(organization_id,student_code) — existing |
+| Student status listing | students(organization_id,status) — existing |
+| Student branch ownership | FK index students(organization_id,branch_id) |
+| User login | Partial unique users(email_normalized) WHERE NOT NULL; same for phone_e164 |
+| One active Student/Employee per user/org | Partial unique (organization_id,user_id) WHERE user_id IS NOT NULL AND active |
+| Membership scope lookup | (user_id,organization_id,membership_state); partial unique active exact scope |
+| Session validation | UNIQUE(secret_digest); (user_id,expires_at); (membership_id,revoked_at) |
+| Biometric consent history | (student_id,purpose,recorded_at DESC) — existing equivalent |
+| Active face templates | (student_id,is_active) — existing |
+| Academic code catalogues | UNIQUE(organization_id,code) on year, level, specialization, course |
+| Student term history | (organization_id,student_id,academic_term_id,effective_from DESC); exclusion for overlapping periods |
+| Course attempts | UNIQUE(student_course_enrollment_id,attempt_number) |
+| Lecture attendance | UNIQUE(lecture_session_id,student_id); (student_id,recorded_at DESC) |
+| Approved device lookup | UNIQUE(organization_id,device_code); (organization_id,branch_id,device_state) |
+| Entry/exit timeline | (organization_id,student_id,occurred_at); unique idempotency key |
+| Daily projection | UNIQUE(organization_id,student_id,attendance_date) |
+| Reservations | GiST exclusion indexes on resource ID + half-open tstzrange |
+| Outbox worker | partial (delivery_state,next_attempt_at) for pending/retry; UNIQUE(idempotency_key) |
+| Audit | (organization_id,occurred_at DESC); (actor_user_id,occurred_at DESC); (correlation_id) |
+
+Do not add speculative indexes without query plans and measured write/storage cost.
+
+## 7. Concurrency and transactional invariants
+
+1. Identity session issue/rotate/revoke is atomic; secret rotation invalidates the previous digest.
+2. Membership activation/end locks the User row and checks overlapping exact-scope periods before commit. Reactivation creates a new row.
+3. Student term transfer closes the prior period and opens the next period in one transaction; exclusion constraint is the final overlap boundary.
+4. Freeze/resume locks student + academic year; writes state and append-only event atomically.
+5. Attempt-number allocation serializes on course enrollment; no duplicate attempt number.
+6. Schedule publication revalidates room, doctor, group, and student conflicts inside the transaction; use exclusion constraints or deterministic row locks.
+7. A shared lecture has one LectureSession and one unique lecture attendance row per student/session.
+8. Entry/exit event idempotency is enforced by unique source key; event ordering is by occurred_at plus stable event ID, not arrival order.
+9. Daily attendance projection is updated in the same transaction as accepted attendance event or rebuilt from immutable events.
+10. Outbox intent is inserted in the same transaction as the originating domain action.
+
+## 8. RLS and role-policy design matrix
+
+RLS is part of the physical design, but this document does not claim it is deployed or production-ready.
+
+### 8.1 Context contract
+
+The API resolves verified credentials, User, exactly one active Membership, and permitted organization/branch scope before setting transaction-local context. Context is set with transaction-local settings only (for example, `SET LOCAL` / `set_config(..., true)`) and cleared automatically at transaction end. Missing, malformed, or account-only tenant context returns no tenant rows. Never trust caller-supplied user_id, organization_id, branch_id, membership_id, or role names.
+
+### 8.2 Table classes and policy matrix
+
+| Table class | Tables | Runtime policy |
 |---|---|---|
-| `academic_year` | `id uuid PK`, `organization_id uuid FK`, `code text`, `starts_on date`, `ends_on date`, `state text` | `UNIQUE(organization_id,code)`; starts_on < ends_on |
-| `academic_term` | `id uuid PK`, `organization_id uuid`, `academic_year_id uuid`, `code text`, `starts_on date`, `ends_on date`, `state text` | Composite FK to year ownership; `UNIQUE(academic_year_id,code)`; date range inside year enforced by service/trigger or normalized policy |
-| `branch_calendar_override` | `id uuid PK`, `organization_id uuid`, `branch_id uuid`, `timezone text NULL`, `calendar_policy jsonb`, `effective_from date`, `effective_until date NULL` | Composite branch ownership FK; only used when explicit organization policy allows; non-overlapping effective periods |
-| `study_level` | `id uuid PK`, `organization_id uuid FK`, `code text`, `name text`, `sort_order integer`, `state text` | `UNIQUE(organization_id,code)`; sort_order >= 0 |
-| `specialization` | `id uuid PK`, `organization_id uuid FK`, `code text`, `name text`, `state text` | `UNIQUE(organization_id,code)` |
-| `academic_group` | `id uuid PK`, `organization_id uuid`, `study_level_id uuid`, `specialization_id uuid`, `cohort_code text`, `group_code text`, `state text` | Composite FKs ensure level/specialization belong to same organization; unique `(organization_id,study_level_id,specialization_id,cohort_code,group_code)`; no academic_term_id |
-| `student_term_enrollment` | `id uuid PK`, `organization_id uuid`, `student_id uuid`, `academic_term_id uuid`, `academic_group_id uuid`, `effective_from date`, `effective_until date NULL`, `enrollment_state text`, `recorded_at timestamptz` | Composite FKs enforce same organization; effective_until > effective_from; at most one active enrollment per student/term; historical group transfers retained |
-| `academic_year_freeze` | `id uuid PK`, `organization_id uuid`, `student_id uuid`, `academic_year_id uuid`, `requested_at timestamptz`, `effective_at timestamptz`, `resumed_at timestamptz NULL`, `state text`, `prior_context_snapshot jsonb` | Freeze applies to full year; one open freeze per student/year; snapshot is audit/recovery context, not replacement for normalized enrollment history |
-| `academic_freeze_event` | `id uuid PK`, `freeze_id uuid FK`, `event_type text`, `actor_user_id uuid`, `occurred_at timestamptz`, `context jsonb` | Append-only event history for freeze/resume/exception resolution |
+| Global identity | users, identity_sessions | User may read/update only own permitted account fields and own sessions. No tenant-row access from account-only context. Password/session secret fields are never returned by ordinary read paths. |
+| Tenant identity | students, employees, memberships, role_assignments | organization_id must equal trusted context. Branch-scoped memberships are restricted to their exact branch; organization-scoped memberships require explicit permission. A Student with NULL branch is not implicitly visible to every branch. |
+| Controlled catalogue | permissions, role_permissions | Runtime app role read-only; writes through controlled deployment/admin workflow only. |
+| Academic tenant data | academic_years, academic_terms, specializations, study_levels, academic_groups, student_term_enrollments, academic_year_freezes, academic_freeze_events, courses, course_offerings, course_offering_groups, academic_teaching_assignments, student_course_enrollments, student_course_attempts, course_results, student_progression_decisions, course_registration_eligibilities | Organization policy on every table; branch scope further limited through validated relationship joins and server authorization. |
+| Facilities/schedule | rooms, schedule_plans, schedule_slots, slot_course_offerings, slot_groups, slot_doctors, slot_rooms, lecture_sessions, lecture_session_offerings, room_reservations, doctor_reservations, group_reservations, schedule_changes | Organization and branch scope; no cross-branch access unless explicit organization-level permission. |
+| Attendance | attendance_devices, attendance_events, daily_attendance, attendance_event_reviews, lecture_attendances | Organization and branch scope; devices readable only to authorized device/attendance operations; biometric service cannot broaden ordinary attendance reads. |
+| Biometric restricted | biometric_consents, face_embeddings | Separate least-privilege biometric service role; student/organization ownership enforced; no broad dashboard or reporting access to embedding_data. |
+| Audit | audit_events | Tenant-scoped read; append-only insert by authorized service; runtime role cannot UPDATE/DELETE. |
+| Notifications | notification_outbox, notification_delivery_attempts | Tenant-scoped intent visibility; worker role can claim/update delivery state only; provider secrets outside these tables. |
 
-### 4.3 Courses, results, and progression
+### 8.3 Mandatory negative tests
 
-| Table | Key columns and types | Constraints / notes |
-|---|---|---|
-| `course` | `id uuid PK`, `organization_id uuid FK`, `code text`, `name text`, `credit_units numeric NULL`, `state text` | `UNIQUE(organization_id,code)`; credit precision policy to be defined |
-| `course_offering` | `id uuid PK`, `organization_id uuid`, `course_id uuid`, `academic_term_id uuid`, `study_level_id uuid`, `offering_code text`, `state text` | Composite FKs ensure same organization; unique offering code within term |
-| `course_offering_group` | `organization_id uuid`, `course_offering_id uuid`, `academic_group_id uuid`, composite PK | Both parents must share organization; group eligibility for offering |
-| `academic_teaching_assignment` | `id uuid PK`, `organization_id uuid`, `course_offering_id uuid`, `employee_id uuid`, `valid_from timestamptz`, `valid_until timestamptz NULL`, `assignment_type text` | Composite FKs enforce organization; primary teaching assignment and history; one current primary assignment policy |
-| `student_course_enrollment` | `id uuid PK`, `organization_id uuid`, `student_id uuid`, `course_offering_id uuid`, `enrollment_state text`, `enrolled_at timestamptz`, `withdrawn_at timestamptz NULL`, `withdrawal_reason text NULL` | One current enrollment per student/offering; withdrawal does not freeze academic year |
-| `student_course_attempt` | `id uuid PK`, `organization_id uuid`, `student_course_enrollment_id uuid`, `attempt_number integer`, `attempted_at timestamptz`, `attempt_state text` | `UNIQUE(student_course_enrollment_id,attempt_number)`; append-only attempts |
-| `course_result` | `id uuid PK`, `organization_id uuid`, `attempt_id uuid UNIQUE`, `score numeric NULL`, `grade_code text NULL`, `result_state text`, `approved_by_employee_id uuid NULL`, `approved_at timestamptz NULL` | Result belongs to one attempt; immutability enforced by permissions/service and audit; grade range depends on institution policy |
-| `student_progression_decision` | `id uuid PK`, `organization_id uuid`, `student_id uuid`, `academic_year_id uuid`, `from_level_id uuid NULL`, `to_level_id uuid NULL`, `decision_code text`, `decided_by_user_id uuid`, `decided_at timestamptz`, `reason text NULL` | Append-only decision history; progression is not registration eligibility |
-| `course_registration_eligibility` | `id uuid PK`, `organization_id uuid`, `student_id uuid`, `academic_term_id uuid`, `target_level_id uuid`, `eligibility_state text`, `evaluated_at timestamptz`, `rule_version text` | Snapshot/evaluation record; recalculable with retained rule version; outstanding-course projection may be view/materialized projection after performance analysis |
+- No verified User context => deny.
+- Account-only session => zero tenant rows and no tenant writes.
+- User A cannot read/write User B session or membership.
+- Organization A cannot read/write Organization B rows.
+- Branch A cannot read/write Branch B rows.
+- Student branch NULL is not a wildcard.
+- Forged request tenant IDs do not alter transaction context.
+- Reused pooled connection does not retain previous tenant context.
+- Runtime app role is not table owner, superuser, or BYPASSRLS.
+- Biometric/face template access is denied to ordinary application roles.
+- Runtime role cannot update/delete audit history.
 
-### 4.4 Facilities, timetable, and lecture attendance
+Production Gate B still requires current-head integration CI, actual least-privilege PostgreSQL/PgBouncer tests, production ACL/RLS inventory, deployment/backup/restore evidence, monitoring, and Security/Database/Operations sign-off.
 
-| Table | Key columns and types | Constraints / notes |
-|---|---|---|
-| `room` | `id uuid PK`, `organization_id uuid`, `branch_id uuid`, `room_code text`, `name text`, `capacity integer`, `room_state text` | Composite branch ownership FK; `UNIQUE(branch_id,room_code)`; capacity > 0 |
-| `schedule_plan` | `id uuid PK`, `organization_id uuid`, `branch_id uuid`, `academic_term_id uuid`, `plan_state text`, `prepared_by_user_id uuid`, `approved_by_user_id uuid NULL`, timestamps | Composite branch/term ownership; preparer != approver; publication revalidates atomically |
-| `schedule_slot` | `id uuid PK`, `organization_id uuid`, `schedule_plan_id uuid`, `weekday smallint`, `starts_at time`, `ends_at time`, `valid_from date`, `valid_until date`, `slot_state text` | weekday 1..7; starts_at < ends_at; half-open interval semantics |
-| `slot_course_offering` | `organization_id uuid`, `schedule_slot_id uuid`, `course_offering_id uuid`, composite PK | All parents same organization; shared lecture links multiple offerings |
-| `slot_group` | `organization_id uuid`, `schedule_slot_id uuid`, `academic_group_id uuid`, composite PK | All parents same organization |
-| `slot_doctor` | `schedule_slot_id uuid PK`, `organization_id uuid`, `employee_id uuid` | Exactly one responsible doctor per slot in MVP |
-| `slot_room` | `schedule_slot_id uuid PK`, `organization_id uuid`, `room_id uuid` | Exactly one room per slot in MVP |
-| `lecture_session` | `id uuid PK`, `organization_id uuid`, `branch_id uuid`, `schedule_slot_id uuid NULL`, `starts_at timestamptz`, `ends_at timestamptz`, `session_state text`, `replacement_for_session_id uuid NULL`, timestamps | Actual dated occurrence; ends_at > starts_at; replacement links retained; one responsible doctor and room via occurrence allocation or slot snapshot |
-| `lecture_session_offering` | `organization_id uuid`, `lecture_session_id uuid`, `course_offering_id uuid`, composite PK | Multiple offerings permitted only when same StudyLevel; validate transactionally |
-| `lecture_attendance` | `id uuid PK`, `organization_id uuid`, `lecture_session_id uuid`, `student_id uuid`, `attendance_state text`, `recorded_at timestamptz`, `source_device_id uuid NULL`, `audit_event_id uuid NULL` | `UNIQUE(lecture_session_id,student_id)`; one attendance per student/session regardless of offering count |
-| `room_reservation` | `id uuid PK`, `organization_id uuid`, `branch_id uuid`, `room_id uuid`, `starts_at timestamptz`, `ends_at timestamptz`, `reservation_state text` | No overlap for active reservations; use transaction-safe exclusion/locking strategy chosen at implementation |
-| `schedule_change` | `id uuid PK`, `organization_id uuid`, `lecture_session_id uuid`, `change_type text`, `reason text`, `changed_by_user_id uuid`, `changed_at timestamptz`, `replacement_session_id uuid NULL` | Append-only; historical attendance unchanged |
+## 9. Migration sequencing — design only
 
-### 4.5 Audit and notification
+No revision is created in G2. Once this design is approved, implementation must be planned as a separate authorized phase:
 
-| Table | Key columns and types | Constraints / notes |
-|---|---|---|
-| `audit_event` | `id uuid PK`, `organization_id uuid NULL`, `branch_id uuid NULL`, `actor_user_id uuid NULL`, `action_code text`, `resource_type text`, `resource_id uuid NULL`, `occurred_at timestamptz`, `correlation_id uuid`, `metadata jsonb` | Append-only; never store passwords, bearer secrets, OTPs, biometric templates, or unnecessary personal data in metadata |
-| `notification_outbox` | `id uuid PK`, `organization_id uuid`, `branch_id uuid NULL`, `recipient_user_id uuid NULL`, `channel text`, `template_code text`, `payload jsonb`, `delivery_state text`, `attempt_count integer`, `next_attempt_at timestamptz NULL`, `provider_message_id text NULL`, timestamps | Channel CHECK (email/whatsapp); idempotency key unique; no provider credentials in payload |
-| `notification_delivery_attempt` | `id uuid PK`, `outbox_id uuid FK`, `attempted_at timestamptz`, `result_code text`, `provider_message_id text NULL`, `safe_error_code text NULL` | Append-only delivery attempts; sanitize provider errors |
+1. **Inventory/preflight:** verify actual target engine, Alembic current heads, row counts, constraints, indexes, FK violations, student/branch mismatches, duplicate normalized contacts/codes, biometric consent/template consistency, and legacy attendance rows. Read-only first.
+2. **Expand:** add new identity tables and nullable Student.user_id; add organization timezone nullable; add composite unique keys and new indexes without dropping existing constraints.
+3. **Backfill:** only from verified source mappings. Never match users/students by name similarity. Quarantine ambiguous data. No legacy attendance import by name alone.
+4. **Validate:** verify counts, orphan queries, same-organization FKs, consent/template ownership, timezone completeness, and uniqueness before enforcing constraints.
+5. **Constrain:** add/validate composite FKs and CHECK/UNIQUE/exclusion constraints; reconcile old Student.branch_id FK only after zero mismatch evidence.
+6. **Switch:** application reads/writes move to the new canonical domains in a controlled release; dual-write only if explicitly designed and tested.
+7. **Contract:** remove obsolete compatibility structures only in a later separately approved step after rollback window and restore rehearsal.
 
-## 5. Tenant ownership and composite foreign keys
+Every migration must have explicit upgrade/downgrade behavior, backup/restore rehearsal, SQLite isolated-test compatibility review, PostgreSQL 18.7 staging rehearsal, and data-preservation checks. A downgrade must not silently delete newly written business data; where reversal is lossy, use forward-fix/restore rather than claiming a safe downgrade.
 
-For every tenant-owned table:
-- Carry `organization_id` explicitly where it materially improves integrity, scoping, or RLS policy clarity.
-- Add `UNIQUE(organization_id,id)` on parent tables referenced by composite tenant FKs.
-- Use composite FKs such as `(organization_id, branch_id) REFERENCES branch(organization_id,id)`, and equivalent organization-aware references for Student, Employee, AcademicTerm, AcademicGroup, CourseOffering, Room, and LectureSession.
-- A nullable Branch relationship is valid only where the domain allows it (Student home branch, Employee work branch, organization-scoped Membership); do not infer branch scope from a null branch.
-- Child organization must match parent organization. Application checks alone are insufficient.
-- A cross-organization relationship is prohibited unless an explicit future cross-tenant domain contract is approved.
+## 10. Explicit non-goals and safety boundaries
 
-## 6. Index plan
+- No ORM model changes or Alembic revisions in G2.
+- No database connection or live catalog query in this review.
+- No DDL, extension installation, role, grant, schema, or RLS mutation.
+- No data backfill, import, or destructive operation.
+- No merge/rebase to `main`.
+- No production Gate B approval.
+- No implementation of new identity, academic, attendance, device, or notification tables until G2 design approval.
 
-Required baseline indexes (exact names to be finalized in DDL):
-- Unique: organization.code; branch(organization_id,code); student(organization_id,student_number); employee(organization_id,employee_number); study_level(organization_id,code); specialization(organization_id,code); academic_year(organization_id,code); course(organization_id,code); room(branch_id,room_code).
-- Partial unique: user(email_normalized) WHERE email_normalized IS NOT NULL; user(phone_e164) WHERE phone_e164 IS NOT NULL.
-- Membership lookup: (user_id,membership_state), (organization_id,branch_id,membership_state).
-- Session lookup: (user_id,expires_at), (membership_id,revoked_at), unique secret_digest.
-- Enrollment: student_term_enrollment(student_id,academic_term_id,effective_from DESC); partial unique active row per student/term.
-- Course attempt: unique(student_course_enrollment_id,attempt_number).
-- Timetable: schedule_slot(schedule_plan_id,weekday,starts_at); lecture_session(organization_id,starts_at); room_reservation(room_id,starts_at,ends_at).
-- Attendance: unique(lecture_session_id,student_id); supporting (student_id,recorded_at DESC).
-- Outbox: partial index (delivery_state,next_attempt_at) for pending/retry rows; unique idempotency key.
-- Audit: (organization_id,occurred_at DESC), (actor_user_id,occurred_at DESC), (correlation_id).
+## 11. G2 design acceptance checklist
 
-Do not add indexes speculatively beyond measured query patterns. Validate index size and write overhead in staging.
+- [x] Source table names and integer PKs identified.
+- [x] Legacy attendance script separated from canonical attendance design.
+- [x] Device/camera source inventory explicitly recorded as absent from current ORM/Alembic baseline.
+- [x] Alembic source revision chain identified; live DB head not inferred.
+- [x] Existing biometric tables mapped and same-student consent FK gap addressed in target.
+- [x] Existing Student/Branch tenant mismatch preflight specified.
+- [x] New identity, academic, timetable, attendance, device, audit, and outbox domains mapped.
+- [x] New-table PK strategy aligned to existing integer IDs.
+- [x] Composite FK, uniqueness, CHECK, delete, and nullability rules specified at design level.
+- [x] Effective-period and schedule concurrency enforcement specified.
+- [x] RLS table classes, trusted context, and negative tests specified.
+- [x] Expand/backfill/validate/constrain/switch/contract sequence documented.
+- [ ] Independent database/security review and project-owner approval.
+- [ ] Documentation consistency and current-head CI verification.
 
-## 7. Transaction and concurrency rules
-
-- Membership activation/suspension/end and session issue/revoke/rotate are atomic state transitions.
-- A tenant session must bind exactly one active Membership belonging to the authenticated User; account-only sessions cannot resolve tenant rows.
-- Student term transfer closes the prior effective period and opens the new one in one transaction; concurrent transfers serialize on the student/term key.
-- Freeze/resume serializes on student + academic year and writes both current state and immutable event.
-- Course attempt number allocation serializes per course enrollment; no duplicate attempt numbers.
-- Timetable publication revalidates conflicts and capacity within a transaction; no time-of-check/time-of-use gap.
-- Room reservation overlap must be prevented with a database-backed concurrency-safe mechanism, not a prior SELECT alone.
-- Lecture attendance unique constraint is the final duplicate-prevention boundary.
-- Outbox intent is inserted in the same transaction as the domain action; provider delivery occurs asynchronously after commit.
-
-## 8. RLS and database security design requirements
-
-This design does not claim RLS is implemented or production-ready.
-
-Before production:
-1. Inventory every tenant-bearing table and all roles/grants.
-2. Establish a non-owner application role with least privilege; migrations use a separate controlled role.
-3. Enable and FORCE RLS where applicable; define both USING and WITH CHECK policies.
-4. Derive tenant context only from trusted, transaction-scoped server state; never from unverified caller-supplied IDs.
-5. Ensure connection-pool reset prevents tenant-context leakage between requests.
-6. Test positive same-tenant access and negative cross-organization/cross-branch access using the real application role through PgBouncer.
-7. Test owner/bypass roles and table-owner behavior explicitly.
-8. Keep audit/outbox access narrowly scoped and prevent application role from rewriting audit history.
-9. Verify account-only context has no tenant-row access.
-10. Complete Gate B evidence register and human sign-off before production.
-
-## 9. Decisions still required before DDL
-
-The physical proposal intentionally leaves these items as explicit review points:
-- UUID generation authority (application vs PostgreSQL) and ownership of extension/functions.
-- Exact uniqueness policy for one User linked to multiple Student/Employee records within one Organization.
-- Membership reactivation and overlapping membership policy.
-- Whether academic group cohort is represented by cohort_code or a separate cohort entity.
-- Effective-dated enrollment overlap enforcement implementation.
-- Course result immutability and authorized correction workflow.
-- Grade precision/range and grading scale policy.
-- Calendar/branch override precedence and whether JSONB is acceptable or normalized tables are required.
-- Exact timetable recurrence and room reservation conflict enforcement (range/exclusion constraint vs serialized locking).
-- Whether source_device_id points to an existing approved device table or remains nullable until device model reconciliation.
-- Biometric/attendance data linkage and retention: no face template or raw biometric payload is stored in these academic tables.
-- Final RLS tenant-context mechanism and role/grant design.
-- Outbox payload retention, redaction, retry ceiling, and provider idempotency.
-
-These questions must be resolved in the review/decision register before schema DDL is authorized. Where the MVP can proceed safely, prefer normalized relational columns and explicit state transitions over opaque JSON.
-
-## 10. Explicit non-goals
-
-- No migration SQL or Alembic revision.
-- No ORM model changes.
-- No database connection or inspection.
-- No role, grant, RLS, extension, or schema changes.
-- No data backfill or destructive operation.
-- No merge to `main`.
-- No production security approval.
-
-## 11. Acceptance checklist for G2 design review
-
-- [ ] Every logical entity maps to a physical table or has a documented derived/projection strategy.
-- [ ] Every tenant-owned relationship has organization-consistent FK strategy.
-- [ ] Organization/Branch ownership and nullable branch rules are explicit.
-- [ ] User, Student, Employee, Membership, RoleAssignment, and IdentitySession remain distinct.
-- [ ] AcademicGroup has no AcademicTerm ownership.
-- [ ] StudentTermEnrollment preserves effective-dated history.
-- [ ] Course withdrawal, attempts, results, progression, and eligibility remain distinct.
-- [ ] Shared lecture has one LectureSession and unique attendance per student/session.
-- [ ] Room, schedule, and capacity constraints are enforceable under concurrency.
-- [ ] Indexes match documented access paths.
-- [ ] RLS/least-privilege plan is explicit and fail-closed.
-- [ ] Outstanding decisions are recorded with owners and acceptance criteria.
-- [ ] No DDL/migrations occur before explicit physical design approval.
-
-**G2 design status:** PROPOSED / REVIEW REQUIRED. The logical-to-physical mapping is documented; no schema change is authorized by this artifact.
+**G2 status: DESIGN CANDIDATE — NOT APPROVED.** Passing this checklist does not authorize DDL. Production Gate B remains independent.
