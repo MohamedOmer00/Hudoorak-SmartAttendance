@@ -7,6 +7,7 @@ from inspect import isawaitable
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from sqlalchemy import text
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -31,6 +32,7 @@ from backend.modules.attendance.application.device_provisioning import (
 )
 
 from backend.database import SessionLocal
+from backend.modules.identity.api.session_runtime import CapabilityUow
 from backend.modules.attendance.application.record_gate_event import (
     RecordGateEventCommand,
     RecordGateEventService,
@@ -166,26 +168,58 @@ admin_router = APIRouter(
 )
 
 
+class _BorrowedSessionFactory:
+    """Adapt legacy application services to the identity UoW's already-open Session."""
+
+    def __init__(self, session):
+        self._session = session
+
+    def begin(self):
+        return self
+
+    def __enter__(self):
+        if not self._session.in_transaction():
+            raise RuntimeError("A borrowed Session must belong to an active capability transaction.")
+        return self._session
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        # The request-scoped CapabilityUow alone owns commit/rollback/close.
+        return False
+
+
 def _require_admin_permission(permission: str):
-    async def dependency(request: Request) -> AttendanceAdminPrincipal:
-        # The repository's account/membership/role authorization module is still
-        # separate. Until that trusted resolver is wired, these endpoints fail closed.
-        resolver = getattr(request.app.state, "attendance_admin_authorizer", None)
-        if resolver is None:
+    async def dependency(uow: CapabilityUow) -> AttendanceAdminPrincipal:
+        context = uow.context
+        if context is None or context.context_kind != "tenant_membership":
+            raise HTTPException(status_code=403, detail="A tenant Membership context is required.")
+        if (
+            context.scope_type != "branch"
+            or context.organization_id is None
+            or context.branch_id is None
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="This operation requires an explicitly selected Branch context.",
+            )
+        try:
+            permissions = frozenset(
+                uow.session.execute(
+                    text("SELECT permission_key FROM security_trial.current_permission_keys()")
+                ).scalars().all()
+            )
+        except SQLAlchemyError:
             raise HTTPException(
                 status_code=503,
-                detail="Administrative identity and authorization are not configured.",
-            )
-        principal = resolver(request)
-        if isawaitable(principal):
-            principal = await principal
-        if not isinstance(principal, AttendanceAdminPrincipal):
-            raise HTTPException(status_code=401, detail="Administrative authentication is required.")
-        if permission not in principal.permissions:
+                detail="Authorization data is temporarily unavailable.",
+            ) from None
+        if permission not in permissions:
             raise HTTPException(status_code=403, detail="This administrative permission is required.")
-        if principal.organization_id < 1 or principal.branch_id < 1 or not principal.user_id:
-            raise HTTPException(status_code=403, detail="Administrative scope is incomplete.")
-        return principal
+        return AttendanceAdminPrincipal(
+            user_id=str(context.user_id),
+            organization_id=context.organization_id,
+            branch_id=context.branch_id,
+            permissions=permissions,
+        )
     return dependency
 
 
@@ -196,12 +230,13 @@ def _require_admin_permission(permission: str):
 )
 def create_point_api(
     payload: AttendancePointCreateInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.points.manage")
     ),
 ):
     try:
-        with SessionLocal.begin() as session:
+        with _BorrowedSessionFactory(uow.session).begin() as session:
             point = create_attendance_point(
                 session,
                 organization_id=actor.organization_id,
@@ -230,6 +265,7 @@ def create_point_api(
 )
 def issue_device_api(
     payload: AttendanceDeviceIssueInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.devices.manage")
     ),
@@ -265,6 +301,7 @@ def issue_device_api(
 def rotate_device_api(
     device_id: str,
     payload: AttendanceDeviceRotateInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.devices.manage")
     ),
@@ -295,6 +332,7 @@ def rotate_device_api(
 )
 def revoke_device_api(
     device_id: str,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.devices.manage")
     ),
@@ -479,13 +517,14 @@ def sync_gate_events(
 )
 def place_retention_hold_api(
     payload: RetentionHoldCreateInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("retention.holds.manage")
     ),
 ):
     try:
         hold = place_retention_hold(
-            SessionLocal,
+            _BorrowedSessionFactory(uow.session),
             record_type=payload.record_type,
             record_id=payload.record_id,
             organization_id=actor.organization_id,
@@ -523,13 +562,14 @@ def place_retention_hold_api(
 def release_retention_hold_api(
     hold_id: str,
     payload: RetentionHoldReleaseInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("retention.holds.manage")
     ),
 ):
     try:
         hold = release_retention_hold(
-            SessionLocal,
+            _BorrowedSessionFactory(uow.session),
             hold_id=hold_id,
             organization_id=actor.organization_id,
             branch_id=actor.branch_id,
@@ -566,6 +606,7 @@ def release_retention_hold_api(
 )
 def correct_gate_state_api(
     payload: CorrectGateStateInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.gate.correct")
     ),
@@ -578,7 +619,7 @@ def correct_gate_state_api(
     )
     try:
         result = correct_gate_state(
-            SessionLocal,
+            _BorrowedSessionFactory(uow.session),
             command=command,
             actor_id=actor.user_id,
             organization_id=actor.organization_id,
@@ -614,6 +655,7 @@ def correct_gate_state_api(
 )
 def record_manual_gate_event_api(
     payload: ManualGateEventInput,
+    uow: CapabilityUow,
     actor: AttendanceAdminPrincipal = Depends(
         _require_admin_permission("attendance.gate.manual")
     ),
