@@ -226,7 +226,6 @@ The following value sets are part of the MVP physical contract and must be imple
 | attendance_events.source | approved_device, manual; approved_device requires device_id; manual requires device_id NULL, recorded_by_user_id and reason NOT NULL |
 | attendance_events.event semantics | entry must pair with institution_entry; exit must pair with institution_exit |
 | attendance_events.attendance_point_type | institution_entry, institution_exit; entry/exit event must match the configured gate point semantics |
-| attendance_events.source | approved_device, manual |
 | attendance_events.verification_state | accepted, rejected, review_required |
 | daily_attendance.current_presence_state | no_event, inside, outside, entry_without_exit |
 | lecture_attendances.attendance_state | present, late, absent, excused |
