@@ -556,6 +556,7 @@ class AcademicRoom(G3Base):
 class LectureSession(G3Base):
     __tablename__ = "lecture_sessions"
     __table_args__ = (
+        ForeignKeyConstraint(["organization_id", "study_level_id"], ["academic.study_levels.organization_id", "academic.study_levels.study_level_id"], name="fk_g3_lecture_study_level", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "responsible_employee_id"], ["identity.employees.organization_id", "identity.employees.employee_id"], name="fk_g3_lecture_employee", ondelete="RESTRICT"),
         ForeignKeyConstraint(["organization_id", "room_id"], ["academic.rooms.organization_id", "academic.rooms.room_id"], name="fk_g3_lecture_room", ondelete="RESTRICT"),
         UniqueConstraint("organization_id", "lecture_session_id", name="uq_g3_lecture_org_id"),
