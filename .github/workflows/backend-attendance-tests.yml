@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - feature/hudoorak-local-mvp-admin-students
   pull_request:
     branches:
       - main
+      - feature/hudoorak-gate-attendance-core
 
 jobs:
   attendance-tests:

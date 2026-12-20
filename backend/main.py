@@ -1,11 +1,15 @@
 ﻿from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
 
 from backend.database import engine
 from backend.recognition import FaceRecognizer
+from backend.modules.local_admin import router as local_admin_router
 from backend.modules.attendance.api import (
     admin_router as attendance_admin_router,
     router as gate_attendance_router,
@@ -64,16 +68,15 @@ app = FastAPI(
 
 app.include_router(gate_attendance_router)
 app.include_router(attendance_admin_router)
+app.include_router(local_admin_router)
+
+LOCAL_ADMIN_UI = Path(__file__).resolve().parents[1] / "frontend" / "local_admin"
+app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-admin-ui")
 
 
 @app.get("/")
 async def home():
-    return {
-        "project": "Hudoorak",
-        "name": "حضورك الذكي",
-        "message": "Welcome to Hudoorak API",
-        "status": "running"
-    }
+    return RedirectResponse(url="/app/", status_code=307)
 
 
 @app.get("/api/health")

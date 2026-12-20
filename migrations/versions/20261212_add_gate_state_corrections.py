@@ -17,10 +17,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        return
     if bind.dialect.name != "postgresql":
         raise RuntimeError(
-            "Gate-state corrections are PostgreSQL-only. "
-            "Keep the local SQLite prototype at its existing revision."
+            "This migration supports PostgreSQL or the local SQLite no-op path."
         )
 
     op.create_table(
@@ -57,6 +58,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        return
     op.drop_index(
         "ix_gate_corrections_scope_student_time",
         table_name="gate_attendance_corrections",

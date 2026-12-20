@@ -150,6 +150,14 @@ class RecordGateEventService:
                 principal.branch_id,
                 student.student_id,
             )
+
+            # Re-check after acquiring the database-specific serialization lock.
+            previous_after_lock = uow.idempotency.get(command.event_id)
+            if previous_after_lock is not None:
+                if previous_after_lock.payload_digest != digest:
+                    raise ConflictError("The event_id was already used with a different payload.")
+                return replace(previous_after_lock.result, replayed=True)
+
             if command.event_type == GateEventType.ENTRY and current_state == GateState.INSIDE:
                 raise ConflictError("An open entry already exists; an exit is required first.")
             if command.event_type == GateEventType.EXIT and current_state != GateState.INSIDE:
