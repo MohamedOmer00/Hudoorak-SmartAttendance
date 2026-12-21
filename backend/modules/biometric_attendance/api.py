@@ -40,6 +40,11 @@ def _readiness_payload(request: Request) -> dict:
     camera_status = camera.get_status() if camera is not None else {}
     service = getattr(request.app.state, "biometric_lecture_attendance", None)
     service_readiness = service.readiness() if service is not None else None
+    raw_source = getattr(request.app.state, "biometric_frame_source", None)
+    raw_source_readiness = raw_source.readiness() if raw_source is not None else None
+    raw_capture_ready = bool(
+        raw_source_readiness and raw_source_readiness.ready
+    )
     pad_scoring_available = bool(camera_status.get("liveness_available"))
 
     safe_service_readiness = None
@@ -89,8 +94,10 @@ def _readiness_payload(request: Request) -> dict:
     )
 
     blockers = []
-    if not frame_ready:
-        blockers.append("مصدر الإطارات الخام متعدد الإطارات وربطه بكاميرا قاعة معتمدة غير جاهز.")
+    if not raw_capture_ready:
+        blockers.append("مصدر التقاط الإطارات الخام غير جاهز؛ يجب تشغيل كاميرا القاعة المعتمدة.")
+    elif not frame_ready:
+        blockers.append("التقاط الإطارات الخام جاهز للاختبار، لكن مسار الحضور الآلي لم يُربط بمزودي PAD والتعرف.")
     if not pad_ready:
         blockers.append("لا يوجد مزود PAD جاهز ومعاير لاتخاذ قرار قبول؛ درجات MiniFASNetV2 الحالية غير معايرة.")
     if not recognition_ready:
@@ -112,6 +119,12 @@ def _readiness_payload(request: Request) -> dict:
         "pad_acceptance_ready": pad_ready,
         "face_recognition_ready": recognition_ready,
         "service_contract_loaded": service is not None,
+        "raw_frame_capture": {
+            "provider": raw_source_readiness.provider if raw_source_readiness else None,
+            "ready": raw_capture_ready,
+            "calibrated": False,
+            "raw_images_persisted": False,
+        },
         "service_readiness": safe_service_readiness,
         "blockers": blockers,
         "safety": {
@@ -246,8 +259,15 @@ def _parse_camera_device_proof(
 )
 def issue_camera_capture_device(
     payload: CameraCaptureDeviceIssueInput,
+    request: Request,
     actor: AttendanceAdminPrincipal = Depends(_admin),
 ):
+    camera = getattr(request.app.state, "gate_camera", None)
+    if camera is None or payload.camera_index != camera.camera_index:
+        raise HTTPException(
+            status_code=422,
+            detail="camera_index must match the local camera index configured for this Hudoorak instance.",
+        )
     expires_at = payload.expires_at
     if expires_at.tzinfo is None or expires_at.utcoffset() is None:
         raise HTTPException(status_code=422, detail="Credential expiry must include a timezone.")
@@ -420,6 +440,25 @@ def capture_room_camera_probe(
         raise HTTPException(status_code=503, detail="Fresh raw frames could not be captured from the room camera.") from exc
 
     try:
+        timestamps = [frame.captured_at for frame in batch.frames]
+        now = datetime.now(timezone.utc)
+        ordered = all(
+            batch.frames[index].sequence < batch.frames[index + 1].sequence
+            and timestamps[index] < timestamps[index + 1]
+            for index in range(len(batch.frames) - 1)
+        )
+        if any(value.tzinfo is None or value.utcoffset() is None for value in timestamps):
+            raise HTTPException(status_code=422, detail="Camera frame timestamps must include timezone information.")
+        last_capture = timestamps[-1].astimezone(timezone.utc)
+        first_capture = timestamps[0].astimezone(timezone.utc)
+        if (
+            not ordered
+            or now - last_capture > __import__("datetime").timedelta(seconds=3)
+            or last_capture > now + __import__("datetime").timedelta(seconds=1)
+            or last_capture - first_capture > __import__("datetime").timedelta(seconds=8)
+        ):
+            raise HTTPException(status_code=422, detail="Camera frames are stale, replayed, or out of sequence.")
+
         if (
             batch.device_id != device_id
             or batch.organization_id != organization_id
