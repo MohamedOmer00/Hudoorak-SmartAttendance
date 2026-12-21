@@ -30,8 +30,8 @@ class Role(TimestampMixin, Base):
             name="uq_roles_org_id_id",
         ),
         CheckConstraint(
-            "(organization_id IS NULL AND is_system = 1) "
-            "OR (organization_id IS NOT NULL AND is_system = 0)",
+            "(organization_id IS NULL AND is_system) "
+            "OR (organization_id IS NOT NULL AND NOT is_system)",
             name="ck_roles_system_scope",
         ),
         Index(
@@ -80,14 +80,14 @@ class Role(TimestampMixin, Base):
     is_system: Mapped[bool] = mapped_column(
         Boolean,
         default=False,
-        server_default=text("0"),
+        server_default=text("false"),
         nullable=False,
     )
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
-        server_default=text("1"),
+        server_default=text("true"),
         nullable=False,
     )
 
