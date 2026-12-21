@@ -83,6 +83,7 @@ def grant_consent(db: Session, student_id: int, purpose: str,
 
 def withdraw_consent(db: Session, student_id: int, purpose: str,
                      policy_version: str, source: str, actor_id: str):
+    _require_local_sqlite(db)
     student = db.get(Student, student_id)
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found.")
@@ -120,6 +121,7 @@ def withdraw_consent(db: Session, student_id: int, purpose: str,
 def create_embedding(db: Session, student_id: int, purpose: str,
                      model_name: str, model_version: str, embedding_data: bytes,
                      embedding_dimension: int, is_normalized: bool, actor_id: str):
+    _require_local_sqlite(db)
     student = db.get(Student, student_id)
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found.")
@@ -178,6 +180,7 @@ class EmbeddingInput(ConsentInput):
 @router.get("/students/{student_id}/biometric-consent")
 def read_consent(student_id: int, purpose: str = Query(min_length=1, max_length=50),
                  _: str = Depends(require_local_admin), db: Session = Depends(_session)):
+    _require_local_sqlite(db)
     if db.get(Student, student_id) is None:
         raise HTTPException(status_code=404, detail="Student not found.")
     return _consent_response(_latest_consent(db, student_id, purpose))
