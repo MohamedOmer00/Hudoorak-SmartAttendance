@@ -4,13 +4,15 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
 from backend.models.academic import AcademicGroup, AcademicTerm, AcademicYear, Department, Specialization, StudentTermEnrollment, StudyLevel
 from backend.models.branch import Branch
 from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, LectureSession, LectureSessionOffering, StudentCourseEnrollment
+from backend.models.employee import Employee
+from backend.models.room import Room
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
 from backend.modules.courses.enrollment_sync import sync_course_enrollments
 
@@ -55,6 +57,8 @@ class LectureSessionCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     starts_at: datetime
     ends_at: datetime
+    instructor_employee_id: int
+    room_id: int
 
     @model_validator(mode="after")
     def validate_times(self):
@@ -350,10 +354,15 @@ def list_lecture_sessions(actor: AttendanceAdminPrincipal = Depends(_admin)):
                 LectureSessionOffering.branch_id == actor.branch_id,
                 LectureSessionOffering.lecture_session_id == session.id,
             )).all()
+            instructor = db.scalar(select(Employee).where(Employee.id == session.instructor_employee_id, Employee.organization_id == actor.organization_id, Employee.branch_id == actor.branch_id)) if session.instructor_employee_id else None
+            room = db.scalar(select(Room).where(Room.id == session.room_id, Room.organization_id == actor.organization_id, Room.branch_id == actor.branch_id)) if session.room_id else None
             items.append({
                 "id": session.id, "academic_term_id": session.academic_term_id,
                 "title": session.title, "starts_at": session.starts_at.isoformat(),
                 "ends_at": session.ends_at.isoformat(), "status": session.status,
+                "instructor_employee_id": session.instructor_employee_id,
+                "instructor_name": instructor.full_name if instructor else None,
+                "room_id": session.room_id, "room_name": room.name if room else None,
                 "course_offering_ids": offering_ids,
             })
         return {"items": items}
@@ -375,17 +384,43 @@ def create_lecture_session(payload: LectureSessionCreate, actor: AttendanceAdmin
             ))
             if year is None or year.status not in {"planned", "active"}:
                 raise HTTPException(409, "السنة الأكاديمية غير متاحة لإنشاء محاضرة.")
+            instructor = db.scalar(select(Employee).where(
+                Employee.id == payload.instructor_employee_id, Employee.organization_id == actor.organization_id,
+                Employee.branch_id == actor.branch_id, Employee.status == "active",
+            ))
+            room = db.scalar(select(Room).where(
+                Room.id == payload.room_id, Room.organization_id == actor.organization_id,
+                Room.branch_id == actor.branch_id, Room.status == "active",
+            ))
+            if instructor is None:
+                raise HTTPException(422, "الدكتور المسؤول غير موجود أو غير نشط في الفرع الحالي.")
+            if room is None:
+                raise HTTPException(422, "القاعة غير موجودة أو غير نشطة في الفرع الحالي.")
+            starts_at = payload.starts_at.astimezone(timezone.utc)
+            ends_at = payload.ends_at.astimezone(timezone.utc)
+            conflict = db.scalar(select(LectureSession.id).where(
+                LectureSession.organization_id == actor.organization_id,
+                LectureSession.branch_id == actor.branch_id,
+                LectureSession.status == "scheduled",
+                LectureSession.starts_at < ends_at,
+                LectureSession.ends_at > starts_at,
+                or_(LectureSession.instructor_employee_id == instructor.id, LectureSession.room_id == room.id),
+            ).limit(1))
+            if conflict is not None:
+                raise HTTPException(409, "تعارض في الجدول: الدكتور أو القاعة مرتبطان بمحاضرة أخرى في الوقت نفسه.")
             row = LectureSession(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
                 academic_term_id=term.id, title=payload.title.strip(),
-                starts_at=payload.starts_at.astimezone(timezone.utc),
-                ends_at=payload.ends_at.astimezone(timezone.utc), status="scheduled",
+                starts_at=starts_at, ends_at=ends_at, status="scheduled",
+                instructor_employee_id=instructor.id, room_id=room.id,
             )
             db.add(row); db.flush()
             return {
                 "id": row.id, "academic_term_id": row.academic_term_id, "title": row.title,
                 "starts_at": row.starts_at.isoformat(), "ends_at": row.ends_at.isoformat(),
-                "status": row.status, "course_offering_ids": [],
+                "status": row.status, "instructor_employee_id": instructor.id,
+                "instructor_name": instructor.full_name, "room_id": room.id, "room_name": room.name,
+                "course_offering_ids": [],
             }
     except IntegrityError as exc:
         raise HTTPException(409, "تعارض في بيانات جلسة المحاضرة.") from exc
