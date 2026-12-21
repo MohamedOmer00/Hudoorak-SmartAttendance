@@ -41,5 +41,7 @@ __all__ = [
     "Permission",
     "RolePermission",
     "MembershipRole",
-    "UserSession",
+    "UserSession",\n    "Faculty",\n    "Department",\n    "Specialization",\n    "AcademicYear",\n    "AcademicTerm",\n    "StudyLevel",\n    "AcademicGroup",\n    "StudentTermEnrollment",
 ]
+
+from .academic import Faculty, Department, Specialization, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment
