@@ -25,6 +25,7 @@ from backend.modules.dashboard.identity_admin_api import router as identity_admi
 from backend.modules.dashboard.role_admin_api import router as role_admin_router
 from backend.modules.dashboard.student_admin_api import router as student_admin_router
 from backend.modules.dashboard.academic_admin_api import router as academic_admin_router
+from backend.modules.dashboard.course_admin_api import router as course_admin_router
 
 from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
@@ -106,6 +107,7 @@ app.include_router(identity_admin_router)
 app.include_router(role_admin_router)
 app.include_router(student_admin_router)
 app.include_router(academic_admin_router)
+app.include_router(course_admin_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
 
@@ -116,6 +118,7 @@ LOCAL_ADMIN_UI = PROJECT_FRONTEND / "local_admin"
 IDENTITY_ADMIN_UI = PROJECT_FRONTEND / "identity_admin"
 STUDENT_ADMIN_UI = PROJECT_FRONTEND / "student_admin"
 ACADEMIC_ADMIN_UI = PROJECT_FRONTEND / "academic_admin"
+COURSES_ADMIN_UI = PROJECT_FRONTEND / "courses_admin"
 
 app.mount("/gate", StaticFiles(directory=GATE_UI, html=True), name="gate-camera-ui")
 app.mount("/identity", StaticFiles(directory=IDENTITY_UI, html=True), name="identity-ui")
@@ -123,6 +126,7 @@ app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-
 app.mount("/admin/users", StaticFiles(directory=IDENTITY_ADMIN_UI, html=True), name="identity-admin-ui")
 app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True), name="student-admin-ui")
 app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
+app.mount("/admin/courses", StaticFiles(directory=COURSES_ADMIN_UI, html=True), name="courses-admin-ui")
 
 
 @app.get("/")
