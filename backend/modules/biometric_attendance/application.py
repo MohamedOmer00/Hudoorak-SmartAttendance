@@ -264,6 +264,12 @@ class BiometricLectureAttendanceService:
             if now <= starts_at.astimezone(timezone.utc) + timedelta(minutes=30)
             else "late"
         )
+        pad_readiness = self.pad_provider.readiness()
+        matcher_readiness = self.face_matcher.readiness()
+        recognition_provider = match.provider or matcher_readiness.provider
+        recognition_model_version = (
+            match.model_version or matcher_readiness.model_version or "unknown"
+        )
         row = LectureAttendance(
             organization_id=command.organization_id,
             branch_id=command.branch_id,
@@ -275,12 +281,18 @@ class BiometricLectureAttendanceService:
             marked_at=now,
             recorded_by=f"device:{command.device_id}"[:64],
             reason=None,
+            biometric_consent_id=candidate.consent_id,
+            face_embedding_id=candidate.face_embedding_id,
+            capture_device_id=command.device_id,
+            pad_decision=pad.decision,
+            pad_provider=pad.provider,
+            pad_model_version=pad.model_version,
+            recognition_provider=recognition_provider,
+            recognition_model_version=recognition_model_version,
+            face_similarity=match.similarity,
         )
         db.add(row)
         db.flush()
-
-        pad_readiness = self.pad_provider.readiness()
-        matcher_readiness = self.face_matcher.readiness()
         return BiometricAttendanceResult(
             outcome="recorded",
             attendance_id=row.id,
@@ -292,6 +304,6 @@ class BiometricLectureAttendanceService:
             consent_id=candidate.consent_id,
             pad_provider=pad.provider,
             pad_model_version=pad.model_version or pad_readiness.model_version or "unknown",
-            recognition_provider=match.provider or matcher_readiness.provider,
-            recognition_model_version=match.model_version or matcher_readiness.model_version or "unknown",
+            recognition_provider=recognition_provider,
+            recognition_model_version=recognition_model_version,
         )
