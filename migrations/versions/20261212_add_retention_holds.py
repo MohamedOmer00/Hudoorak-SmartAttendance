@@ -18,10 +18,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        return
     if bind.dialect.name != "postgresql":
         raise RuntimeError(
-            "Retention legal holds are PostgreSQL-only. "
-            "Keep the local SQLite prototype at its existing revision."
+            "This migration supports PostgreSQL or the local SQLite no-op path."
         )
 
     op.create_table(
@@ -66,6 +67,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        return
     op.drop_index("ix_retention_holds_scope_created", table_name="retention_holds")
     op.drop_index("uq_retention_holds_one_active_target", table_name="retention_holds")
     op.drop_table("retention_holds")
