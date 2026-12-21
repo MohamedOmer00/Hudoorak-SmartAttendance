@@ -68,6 +68,14 @@ def upgrade() -> None:
         "biometric_capture_devices",
         ["organization_id", "branch_id", "status"],
     )
+    op.create_index(
+        "uq_biometric_capture_devices_active_camera_index",
+        "biometric_capture_devices",
+        ["camera_index"],
+        unique=True,
+        sqlite_where=sa.text("status = 'active'"),
+        postgresql_where=sa.text("status = 'active'"),
+    )
 
 
 def downgrade() -> None:
