@@ -43,7 +43,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["organization_id", "faculty_id"], ["faculties.organization_id", "faculties.id"], ondelete="RESTRICT", name="fk_departments_faculty_scope"),
         sa.UniqueConstraint("organization_id", "code", name="uq_departments_org_code"),
-        sa.UniqueConstraint("organization_id", "faculty_id", "id", name="uq_departments_org_faculty_id"),
+        sa.UniqueConstraint("organization_id", "id", name="uq_departments_org_id"),
         sa.CheckConstraint("status IN ('active', 'inactive')", name="ck_departments_status"),
     )
     op.create_index("ix_departments_organization_id", "departments", ["organization_id"])
@@ -61,7 +61,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["organization_id", "department_id"], ["departments.organization_id", "departments.id"], ondelete="RESTRICT", name="fk_specializations_department_scope"),
         sa.UniqueConstraint("organization_id", "code", name="uq_specializations_org_code"),
-        sa.UniqueConstraint("organization_id", "department_id", "id", name="uq_specializations_org_department_id"),
+        sa.UniqueConstraint("organization_id", "id", name="uq_specializations_org_id"),
         sa.CheckConstraint("status IN ('active', 'inactive')", name="ck_specializations_status"),
     )
     op.create_index("ix_specializations_organization_id", "specializations", ["organization_id"])
@@ -100,7 +100,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_terms_year_scope"),
         sa.UniqueConstraint("academic_year_id", "code", name="uq_academic_terms_year_code"),
-        sa.UniqueConstraint("organization_id", "academic_year_id", "id", name="uq_academic_terms_org_year_id"),
+        sa.UniqueConstraint("organization_id", "id", name="uq_academic_terms_org_id"),
         sa.CheckConstraint("status IN ('planned', 'active', 'frozen', 'completed')", name="ck_academic_terms_status"),
         sa.CheckConstraint("ends_on > starts_on", name="ck_academic_terms_dates"),
     )
