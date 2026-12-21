@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 
-from backend.database import engine
+from backend.database import engine, SessionLocal
 from backend.modules.gate_camera import router as gate_camera_router
 from backend.modules.gate_camera_service import GateCameraService
 from backend.recognition import FaceRecognizer
@@ -28,6 +28,7 @@ from backend.modules.dashboard.academic_admin_api import router as academic_admi
 from backend.modules.dashboard.course_admin_api import router as course_admin_router
 from backend.modules.dashboard.schedule_admin_api import router as schedule_admin_router
 from backend.modules.biometric_attendance.api import router as biometric_lecture_attendance_router
+from backend.modules.biometric_attendance.frame_source import SqlAlchemyOpenCVRawFrameSource
 
 from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
@@ -63,6 +64,10 @@ def check_database_connection() -> bool:
 async def lifespan(app: FastAPI):
     app.state.recognizer = None
     app.state.gate_camera = GateCameraService(camera_index=0)
+    app.state.biometric_frame_source = SqlAlchemyOpenCVRawFrameSource(
+        app.state.gate_camera,
+        SessionLocal,
+    )
     # Automatic lecture attendance stays disabled until calibrated providers are injected.
     app.state.biometric_lecture_attendance = None
 
