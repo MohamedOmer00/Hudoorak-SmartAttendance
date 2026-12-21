@@ -141,7 +141,7 @@ class AcademicGroup(TimestampMixin, Base):
 class StudentTermEnrollment(TimestampMixin, Base):
     __tablename__ = "student_term_enrollments"
     __table_args__ = (
-        UniqueConstraint("organization_id", "branch_id", "id", name="uq_student_term_enrollments_org_branch_id"),
+        Index("uq_student_term_enrollments_org_branch_id", "organization_id", "branch_id", "id", unique=True),
         Index("uq_student_term_enrollments_org_branch_term_id", "organization_id", "branch_id", "academic_term_id", "id", unique=True),
         UniqueConstraint("organization_id", "student_id", "academic_term_id", name="uq_student_term_enrollments_student_term"),
         ForeignKeyConstraint(["organization_id", "branch_id", "student_id"], ["students.organization_id", "students.branch_id", "students.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_student_scope"),
@@ -169,11 +169,14 @@ class StudentEnrollmentStatusEvent(Base):
             name="fk_enrollment_events_enrollment_scope",
         ),
         CheckConstraint("action IN ('suspend', 'resume', 'transfer')", name="ck_enrollment_events_action"),
+        Index("ix_student_enrollment_status_events_org", "organization_id"),
+        Index("ix_student_enrollment_status_events_branch", "branch_id"),
+        Index("ix_student_enrollment_status_events_enrollment", "enrollment_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
-    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
-    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
-    enrollment_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False)
+    branch_id: Mapped[int] = mapped_column(nullable=False)
+    enrollment_id: Mapped[int] = mapped_column(nullable=False)
     action: Mapped[str] = mapped_column(String(20), nullable=False)
     from_status: Mapped[str] = mapped_column(String(20), nullable=False)
     to_status: Mapped[str] = mapped_column(String(20), nullable=False)
