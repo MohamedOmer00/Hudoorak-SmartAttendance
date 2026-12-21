@@ -167,5 +167,16 @@ def list_lecture_attendance(session_id: int, actor: AttendanceAdminPrincipal = D
         return {"items": [{"id": a.id, "student_id": s.id, "student_code": s.student_code,
             "student_name": s.full_name, "student_term_enrollment_id": e.id,
             "academic_group_id": e.academic_group_id, "status": a.status, "source": a.source,
-            "marked_at": a.marked_at.isoformat(), "recorded_by": a.recorded_by, "reason": a.reason}
+            "marked_at": a.marked_at.isoformat(), "recorded_by": a.recorded_by, "reason": a.reason,
+            "biometric_provenance": {
+                "consent_id": a.biometric_consent_id,
+                "face_embedding_id_snapshot": a.face_embedding_id,
+                "capture_device_id": a.capture_device_id,
+                "pad_decision": a.pad_decision,
+                "pad_provider": a.pad_provider,
+                "pad_model_version": a.pad_model_version,
+                "recognition_provider": a.recognition_provider,
+                "recognition_model_version": a.recognition_model_version,
+                "face_similarity": a.face_similarity,
+            } if a.source == "face" else None}
             for a, e, s in rows]}
