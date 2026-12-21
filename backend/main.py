@@ -22,6 +22,7 @@ from backend.modules.accounts.api.bootstrap_api import router as identity_bootst
 from backend.modules.authorization.api.role_assignment_api import router as role_assignment_router
 from backend.modules.dashboard.api import router as dashboard_router
 from backend.modules.dashboard.identity_admin_api import router as identity_admin_router
+from backend.modules.dashboard.role_admin_api import router as role_admin_router
 
 from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
@@ -100,6 +101,7 @@ app.include_router(attendance_admin_router)
 app.include_router(role_assignment_router)
 app.include_router(dashboard_router)
 app.include_router(identity_admin_router)
+app.include_router(role_admin_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
 
