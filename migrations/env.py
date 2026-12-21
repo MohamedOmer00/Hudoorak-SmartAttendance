@@ -3,6 +3,8 @@ from logging.config import fileConfig
 from pathlib import Path
 import sys
 
+from sqlalchemy import text
+
 from alembic import context
 
 
@@ -96,6 +98,25 @@ def run_migrations_offline():
 def run_migrations_online():
 
     with engine.connect() as connection:
+
+        # Alembic's default version_num column is VARCHAR(32). This repository
+        # already uses revision identifiers longer than 32 characters. SQLite
+        # does not enforce the length, but PostgreSQL does; widen the version
+        # table before Alembic attempts to write those identifiers.
+        if connection.dialect.name == "postgresql":
+            with connection.begin():
+                connection.execute(
+                    text(
+                        "CREATE TABLE IF NOT EXISTS alembic_version "
+                        "(version_num VARCHAR(128) NOT NULL PRIMARY KEY)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "ALTER TABLE alembic_version "
+                        "ALTER COLUMN version_num TYPE VARCHAR(128)"
+                    )
+                )
 
         context.configure(
             connection=connection,
