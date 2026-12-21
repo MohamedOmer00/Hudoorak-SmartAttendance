@@ -1,16 +1,25 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
+from backend.models import BiometricCaptureDevice, LectureSession, Room
+from backend.modules.attendance.application.device_provisioning import _write_audit
 from backend.modules.attendance.api import (
     AttendanceAdminPrincipal,
     _require_admin_permission,
 )
 from .application import BiometricAttendanceError
 from .contracts import BiometricAttendanceCommand
+from .frame_source import CameraCaptureError
 
 
 router = APIRouter(
@@ -183,3 +192,261 @@ def attempt_biometric_lecture_attendance(
                 "message": "تعذر حفظ سجل الحضور الآلي.",
             },
         ) from exc
+
+class CameraCaptureDeviceIssueInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room_id: int = Field(gt=0)
+    camera_index: int = Field(ge=0, le=32)
+    expires_at: datetime
+
+
+class CameraCaptureDeviceCredentialOutput(BaseModel):
+    device_id: str
+    token: str
+    credential_version: int
+
+
+class CameraCaptureDeviceRevokeOutput(BaseModel):
+    device_id: str
+    status: str = "revoked"
+
+
+class CameraCaptureProbeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lecture_session_id: int = Field(gt=0)
+
+
+def _parse_camera_device_proof(
+    authorization: str | None,
+    device_id: str | None,
+) -> bytes:
+    if not device_id or len(device_id) > 64 or not authorization:
+        raise HTTPException(status_code=401, detail="Camera device authentication is required.")
+    scheme, separator, token = authorization.partition(" ")
+    if (
+        not separator
+        or scheme.lower() != "bearer"
+        or not token
+        or token != token.strip()
+    ):
+        raise HTTPException(status_code=401, detail="Camera device authentication is required.")
+    try:
+        proof = token.encode("ascii")
+    except UnicodeEncodeError as exc:
+        raise HTTPException(status_code=401, detail="Camera device authentication is required.") from exc
+    if len(proof) > 256:
+        raise HTTPException(status_code=401, detail="Camera device authentication is required.")
+    return proof
+
+
+@router.post(
+    "/camera-devices",
+    response_model=CameraCaptureDeviceCredentialOutput,
+    status_code=201,
+)
+def issue_camera_capture_device(
+    payload: CameraCaptureDeviceIssueInput,
+    actor: AttendanceAdminPrincipal = Depends(_admin),
+):
+    expires_at = payload.expires_at
+    if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="Credential expiry must include a timezone.")
+    if expires_at.astimezone(timezone.utc) <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=422, detail="Credential expiry must be in the future.")
+
+    token = "hud_bio_cam_" + secrets.token_urlsafe(32)
+    device_id = "bio_cam_" + secrets.token_hex(16)
+    digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+    try:
+        with SessionLocal.begin() as db:
+            room = db.scalar(
+                select(Room).where(
+                    Room.id == payload.room_id,
+                    Room.organization_id == actor.organization_id,
+                    Room.branch_id == actor.branch_id,
+                    Room.status == "active",
+                )
+            )
+            if room is None:
+                raise HTTPException(status_code=404, detail="Active room was not found in this institution and branch.")
+
+            camera = getattr(actor, "camera", None)
+            device = BiometricCaptureDevice(
+                device_id=device_id,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                room_id=payload.room_id,
+                camera_index=payload.camera_index,
+                credential_digest=digest,
+                credential_version=1,
+                status="active",
+                expires_at=expires_at.astimezone(timezone.utc),
+                revoked_at=None,
+            )
+            db.add(device)
+            db.flush()
+            _write_audit(
+                db,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                actor_id=actor.user_id,
+                action="biometric.camera_device.credential_issued",
+                target_type="BIOMETRIC_CAPTURE_DEVICE",
+                target_id=device_id,
+                metadata={
+                    "device_id": device_id,
+                    "room_id": str(payload.room_id),
+                    "camera_index": str(payload.camera_index),
+                    "credential_version": "1",
+                },
+            )
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="Camera device could not be registered.") from exc
+
+    # The cleartext secret is returned once and is never persisted or logged.
+    return CameraCaptureDeviceCredentialOutput(
+        device_id=device_id,
+        token=token,
+        credential_version=1,
+    )
+
+
+@router.post(
+    "/camera-devices/{device_id}:revoke",
+    response_model=CameraCaptureDeviceRevokeOutput,
+)
+def revoke_camera_capture_device(
+    device_id: str,
+    actor: AttendanceAdminPrincipal = Depends(_admin),
+):
+    with SessionLocal.begin() as db:
+        device = db.scalar(
+            select(BiometricCaptureDevice).where(
+                BiometricCaptureDevice.device_id == device_id,
+                BiometricCaptureDevice.organization_id == actor.organization_id,
+                BiometricCaptureDevice.branch_id == actor.branch_id,
+            )
+        )
+        if device is None:
+            raise HTTPException(status_code=404, detail="Camera device was not found in this scope.")
+        if device.status != "revoked":
+            device.status = "revoked"
+            device.revoked_at = datetime.now(timezone.utc)
+            _write_audit(
+                db,
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                actor_id=actor.user_id,
+                action="biometric.camera_device.revoked",
+                target_type="BIOMETRIC_CAPTURE_DEVICE",
+                target_id=device_id,
+                metadata={"device_id": device_id},
+            )
+    return CameraCaptureDeviceRevokeOutput(device_id=device_id)
+
+
+@router.post("/capture-probe")
+def capture_room_camera_probe(
+    payload: CameraCaptureProbeInput,
+    request: Request,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    device_id: str | None = Header(default=None, alias="X-Device-ID"),
+):
+    """Authenticate a room camera and capture fresh raw frames without returning them."""
+    proof = _parse_camera_device_proof(authorization, device_id)
+    source = getattr(request.app.state, "biometric_frame_source", None)
+    if source is None:
+        raise HTTPException(status_code=503, detail="Room camera capture source is not configured.")
+
+    with SessionLocal() as db:
+        device = db.scalar(
+            select(BiometricCaptureDevice).where(
+                BiometricCaptureDevice.device_id == device_id
+            )
+        )
+        if device is None or not hmac.compare_digest(
+            device.credential_digest,
+            hashlib.sha256(proof).hexdigest(),
+        ):
+            raise HTTPException(status_code=401, detail="Camera device is not registered or approved.")
+
+        expires_at = device.expires_at
+        if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if (
+            device.status != "active"
+            or device.revoked_at is not None
+            or expires_at.astimezone(timezone.utc) <= datetime.now(timezone.utc)
+        ):
+            raise HTTPException(status_code=403, detail="Camera device credential is inactive or expired.")
+
+        lecture = db.scalar(
+            select(LectureSession).where(
+                LectureSession.id == payload.lecture_session_id,
+                LectureSession.organization_id == device.organization_id,
+                LectureSession.branch_id == device.branch_id,
+            )
+        )
+        if lecture is None:
+            raise HTTPException(status_code=404, detail="Lecture session was not found in this device scope.")
+        if (
+            lecture.status != "scheduled"
+            or lecture.room_id is None
+            or lecture.room_id != device.room_id
+        ):
+            raise HTTPException(status_code=409, detail="Camera device is not assigned to the lecture room.")
+
+        organization_id = device.organization_id
+        branch_id = device.branch_id
+        room_id = device.room_id
+
+    camera_status = source.readiness()
+    if not camera_status.ready:
+        raise HTTPException(status_code=503, detail="The approved room camera is not running.")
+
+    challenge_nonce = secrets.token_urlsafe(32)
+    try:
+        batch = source.capture_batch(
+            device_id=device_id,
+            organization_id=organization_id,
+            branch_id=branch_id,
+            room_id=room_id,
+            lecture_session_id=payload.lecture_session_id,
+            challenge_nonce=challenge_nonce,
+            device_proof=proof,
+        )
+    except CameraCaptureError as exc:
+        raise HTTPException(status_code=403, detail="Camera device authentication or room binding failed.") from exc
+    except (RuntimeError, TimeoutError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Fresh raw frames could not be captured from the room camera.") from exc
+
+    try:
+        if (
+            batch.device_id != device_id
+            or batch.organization_id != organization_id
+            or batch.branch_id != branch_id
+            or batch.room_id != room_id
+            or batch.lecture_session_id != payload.lecture_session_id
+            or batch.challenge_nonce != challenge_nonce
+            or batch.device_authorized is not True
+            or len(batch.frames) < 3
+        ):
+            raise HTTPException(status_code=403, detail="Camera capture context validation failed.")
+
+        return {
+            "capture_status": "captured_in_memory",
+            "device_id": device_id,
+            "room_id": room_id,
+            "lecture_session_id": payload.lecture_session_id,
+            "frame_count": len(batch.frames),
+            "first_sequence": batch.frames[0].sequence,
+            "last_sequence": batch.frames[-1].sequence,
+            "first_captured_at": batch.frames[0].captured_at,
+            "last_captured_at": batch.frames[-1].captured_at,
+            "challenge_correlation": hashlib.sha256(challenge_nonce.encode("ascii")).hexdigest()[:16],
+            "raw_frames_persisted": False,
+            "automatic_attendance_recorded": False,
+        }
+    finally:
+        batch.wipe()
+
