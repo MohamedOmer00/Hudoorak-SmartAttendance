@@ -440,6 +440,8 @@ def capture_room_camera_probe(
         raise HTTPException(status_code=503, detail="Fresh raw frames could not be captured from the room camera.") from exc
 
     try:
+        if len(batch.frames) < 3:
+            raise HTTPException(status_code=422, detail="Camera returned fewer than three raw frames.")
         timestamps = [frame.captured_at for frame in batch.frames]
         now = datetime.now(timezone.utc)
         ordered = all(
