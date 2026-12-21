@@ -137,6 +137,8 @@ class SqlAlchemyOpenCVRawFrameSource:
                 or branch is None
                 or room is None
                 or lecture is None
+                or lecture.room_id != room_id
+                or lecture.status != "scheduled"
             ):
                 raise CameraCaptureError("Camera, room, or lecture scope is inactive or invalid.")
 
