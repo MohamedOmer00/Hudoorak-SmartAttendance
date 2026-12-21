@@ -58,8 +58,13 @@ __all__ = [
     "LectureSession",
     "LectureSessionOffering",
     "LectureAttendance",
+    "Employee",
+    "Room",
 ]
 
 from .academic import Faculty, Department, Specialization, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment, StudentEnrollmentStatusEvent
 
 from .courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, LectureSession, LectureSessionOffering, LectureAttendance
+
+from .employee import Employee
+from .room import Room
