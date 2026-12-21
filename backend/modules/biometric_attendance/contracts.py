@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Protocol, Sequence
 
@@ -39,6 +39,15 @@ class CapturedFrameBatch:
     challenge_nonce: str
     device_authorized: bool
     frames: tuple[CapturedFrame, ...]
+
+    def wipe(self) -> None:
+        """Best-effort zeroing of all mutable raw frame arrays held by this batch."""
+        for frame in self.frames:
+            image = frame.image
+            if hasattr(image, "fill"):
+                image.fill(0)
+            elif isinstance(image, bytearray):
+                image[:] = b"\\x00" * len(image)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +91,7 @@ class BiometricAttendanceCommand:
     branch_id: int
     lecture_session_id: int
     device_id: str
+    device_proof: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +122,7 @@ class FrameSource(Protocol):
         room_id: int,
         lecture_session_id: int,
         challenge_nonce: str,
+        device_proof: bytes | None = None,
     ) -> CapturedFrameBatch: ...
 
 
