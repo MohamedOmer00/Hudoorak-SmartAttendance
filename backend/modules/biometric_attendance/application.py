@@ -121,8 +121,8 @@ class BiometricLectureAttendanceService:
             device_proof=command.device_proof,
         )
         try:
-                if (
-                    batch.device_id != command.device_id
+            if (
+                batch.device_id != command.device_id
                 or batch.organization_id != command.organization_id
                 or batch.branch_id != command.branch_id
                 or batch.room_id != lecture.room_id
