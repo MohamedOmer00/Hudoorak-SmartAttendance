@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from backend.database import SessionLocal
+from backend.modules.attendance.api import (
+    AttendanceAdminPrincipal,
+    _require_admin_permission,
+)
+from .application import BiometricAttendanceError
+from .contracts import BiometricAttendanceCommand
+
+
+router = APIRouter(
+    prefix="/api/v1/biometric/lecture-attendance",
+    tags=["Biometric Lecture Attendance"],
+)
+_admin = _require_admin_permission("attendance.devices.manage")
+
+
+class BiometricAttendanceAttemptInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lecture_session_id: int = Field(gt=0)
+    device_id: str = Field(min_length=1, max_length=64)
+
+
+def _readiness_payload(request: Request) -> dict:
+    camera = getattr(request.app.state, "gate_camera", None)
+    camera_status = camera.get_status() if camera is not None else {}
+    service = getattr(request.app.state, "biometric_lecture_attendance", None)
+
+    service_readiness = service.readiness() if service is not None else None
+    pad_scoring_available = bool(camera_status.get("liveness_available"))
+
+    enabled = bool(
+        service_readiness
+        and service_readiness.get("automatic_attendance_enabled")
+    )
+    blockers = []
+    if not pad_scoring_available:
+        blockers.append("محرك تقييم PAD غير متاح حاليًا.")
+    blockers.extend([
+        "نتائج MiniFASNetV2 الحالية هي درجات غير معايرة وليست قرار قبول موثوقًا.",
+        "لا يوجد بعد مصدر التقاط خام متعدد الإطارات مرتبط بكاميرا قاعة معتمدة.",
+        "لم يكتمل ربط هوية جهاز القاعة بالقاعات والجلسات والتحقق من اعتماد الجهاز.",
+        "لم يتم تهيئة مزود مطابقة وجوه بمعايير قبول ومعايرة موثقة.",
+    ])
+    if service_readiness:
+        blockers = [
+            item for item in blockers
+            if item
+        ]
+    return {
+        "automatic_attendance_enabled": enabled,
+        "camera": {
+            "running": bool(camera_status.get("running")),
+            "face_detection_available": bool(camera_status.get("face_detection_available")),
+            "pad_scoring_available": pad_scoring_available,
+            "pad_scoring_status": (
+                "scoring_only_not_calibrated"
+                if pad_scoring_available else "unavailable"
+            ),
+        },
+        "pad_acceptance_ready": False,
+        "face_recognition_ready": bool(
+            service_readiness
+            and service_readiness.get("face_recognition", {}).get("ready")
+            and service_readiness.get("face_recognition", {}).get("calibrated")
+        ),
+        "service_contract_loaded": service is not None,
+        "service_readiness": service_readiness,
+        "blockers": blockers,
+        "safety": {
+            "no_automatic_attendance_write_while_disabled": True,
+            "camera_images_persisted_by_this_status_endpoint": False,
+        },
+    }
+
+
+@router.get("/status")
+def biometric_lecture_attendance_status(
+    request: Request,
+    _: AttendanceAdminPrincipal = Depends(_admin),
+):
+    """Return sanitized readiness only; do not expose raw camera/PAD diagnostics."""
+    return _readiness_payload(request)
+
+
+@router.post("/attempt", status_code=201)
+def attempt_biometric_lecture_attendance(
+    payload: BiometricAttendanceAttemptInput,
+    request: Request,
+    actor: AttendanceAdminPrincipal = Depends(_admin),
+):
+    service = getattr(request.app.state, "biometric_lecture_attendance", None)
+    readiness = _readiness_payload(request)
+    if service is None or not readiness["automatic_attendance_enabled"]:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "AUTOMATIC_ATTENDANCE_DISABLED",
+                "message": "الحضور الآلي غير مفعّل؛ لم يتم التقاط صورة أو التعرف على طالب أو كتابة سجل حضور.",
+                "blockers": readiness["blockers"],
+            },
+        )
+
+    command = BiometricAttendanceCommand(
+        organization_id=actor.organization_id,
+        branch_id=actor.branch_id,
+        lecture_session_id=payload.lecture_session_id,
+        device_id=payload.device_id,
+    )
+    try:
+        with SessionLocal.begin() as db:
+            result = service.record(db, command)
+        return {
+            "outcome": result.outcome,
+            "attendance_id": result.attendance_id,
+            "lecture_session_id": result.lecture_session_id,
+            "student_term_enrollment_id": result.student_term_enrollment_id,
+            "status": result.attendance_status,
+            "recorded_at": result.recorded_at,
+            "face_embedding_id": result.face_embedding_id,
+            "consent_id": result.consent_id,
+            "pad_provider": result.pad_provider,
+            "pad_model_version": result.pad_model_version,
+            "recognition_provider": result.recognition_provider,
+            "recognition_model_version": result.recognition_model_version,
+        }
+    except BiometricAttendanceError as exc:
+        raise HTTPException(
+            status_code=exc.http_status,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "ATTENDANCE_DUPLICATE",
+                "message": "سبق تسجيل حضور الطالب لهذه الجلسة الفعلية؛ منع قيد قاعدة البيانات التكرار.",
+            },
+        ) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "ATTENDANCE_STORAGE_UNAVAILABLE",
+                "message": "تعذر حفظ سجل الحضور الآلي.",
+            },
+        ) from exc
