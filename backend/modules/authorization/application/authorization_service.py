@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.user import User
 from backend.models.branch import Branch
+from backend.models.organization import Organization
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
 from backend.models.role import Role
@@ -66,6 +67,11 @@ def resolve_permissions(
     user = db.get(User, user_id)
 
     if user is None or not user.is_active:
+        return frozenset()
+
+    organization = db.get(Organization, organization_id)
+
+    if organization is None or organization.status != "active":
         return frozenset()
 
     branch = db.get(Branch, branch_id)
