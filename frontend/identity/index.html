@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102a43">
+<title>حضورك الذكي | تسجيل الدخول</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#172b4d;background:#f3f6fa;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 85% 10%,#dce9f7 0,transparent 34%),#f3f6fa}
+header{background:#102a43;color:white;padding:22px 5vw;display:flex;align-items:center;justify-content:space-between;gap:20px;box-shadow:0 5px 22px #102a4320}
+.brand{display:flex;align-items:center;gap:13px}
+.logo{width:44px;height:44px;border-radius:14px;background:#2f80ed;display:grid;place-items:center;font-size:23px;font-weight:bold}
+.brand h1{font-size:20px;margin:0 0 4px}
+.brand p{margin:0;color:#c7d5e5;font-size:12px}
+header a{color:#e3edf8;text-decoration:none;font-size:13px}
+main{width:min(1040px,92vw);margin:38px auto 60px}
+.intro{margin-bottom:24px}
+.intro h2{margin:0 0 8px;font-size:25px}
+.intro p{margin:0;color:#64748b;line-height:1.8}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.card{background:white;border:1px solid #e4eaf1;border-radius:18px;padding:24px;box-shadow:0 12px 35px #2039540c}
+.card h3{margin:0 0 7px;font-size:18px}
+.desc{color:#718096;font-size:13px;line-height:1.8;margin:0 0 20px}
+label{display:block;font-size:13px;font-weight:bold;margin:13px 0 7px}
+input,select{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font:inherit;background:white;color:#172b4d;outline:none}
+input:focus,select:focus{border-color:#2f80ed;box-shadow:0 0 0 3px #2f80ed20}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{border:0;border-radius:10px;padding:12px 16px;background:#1769c2;color:white;font:inherit;font-weight:bold;cursor:pointer;margin-top:18px}
+button:hover{background:#10549d}
+button:disabled{opacity:.5;cursor:not-allowed}
+.secondary{background:#eaf1f8;color:#21415f}
+.secondary:hover{background:#dce8f4}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.actions button{flex:1}
+.message{font-size:13px;line-height:1.7;margin-top:13px;white-space:pre-wrap}
+.error{color:#b42318}.success{color:#167647}.muted{color:#64748b}
+.hidden{display:none!important}
+.full{grid-column:1/-1}
+.userline{display:flex;justify-content:space-between;gap:20px;align-items:center;padding:14px;background:#f7faff;border-radius:12px;margin:16px 0}
+.userline strong{display:block;margin-bottom:5px}
+.permission-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.permission{font-size:12px;padding:7px 10px;border-radius:20px;background:#eaf2fc;color:#174b80;direction:ltr}
+.notice{background:#fff8e6;border:1px solid #f4dfac;border-radius:12px;padding:12px;color:#765b17;font-size:12px;line-height:1.8;margin-top:14px}
+footer{text-align:center;color:#8492a6;font-size:12px;margin:26px 0}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.full{grid-column:auto}header{padding:18px 4vw}main{margin-top:25px}.row{grid-template-columns:1fr}.card{padding:20px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">ح</div>
+    <div><h1>حضورك الذكي</h1><p>منصة إدارة الحضور والعضويات</p></div>
+  </div>
+  <a href="/app/">إدارة التثبيت المحلي</a>
+</header>
+<main>
+  <section class="intro">
+    <h2>مرحباً بك في حضورك الذكي</h2>
+    <p>سجّل الدخول بحسابك، ثم اختر المؤسسة والفرع اللذين تعمل ضمنهما. الصلاحيات تُحمّل من الخادم ولا تُحدد من المتصفح.</p>
+  </section>
+
+  <section id="signedOut" class="grid">
+    <article class="card">
+      <h3>تسجيل الدخول</h3>
+      <p class="desc">استخدم بريدك الإلكتروني أو رقم هاتفك وكلمة المرور.</p>
+      <form id="loginForm">
+        <label for="identifier">البريد الإلكتروني أو رقم الهاتف</label>
+        <input id="identifier" autocomplete="username" required maxlength="254" placeholder="name@example.com أو رقم الهاتف">
+        <label for="password">كلمة المرور</label>
+        <input id="password" type="password" autocomplete="current-password" required maxlength="1024">
+        <button id="loginButton" type="submit">تسجيل الدخول</button>
+      </form>
+      <div id="loginMessage" class="message" role="status"></div>
+    </article>
+
+    <article class="card">
+      <h3>إعداد أول حساب إداري</h3>
+      <p class="desc">هذه خطوة إعداد محلية لمرة واحدة فقط. تتطلب بيانات مسؤول هذا الجهاز، ولا تفتح التسجيل العام للمستخدمين.</p>
+      <form id="bootstrapForm">
+        <label for="localUser">اسم مسؤول الجهاز المحلي</label>
+        <input id="localUser" autocomplete="username" required>
+        <label for="localPassword">كلمة مرور مسؤول الجهاز المحلي</label>
+        <input id="localPassword" type="password" autocomplete="current-password" required>
+        <div class="actions">
+          <button id="loadOrganizations" type="button" class="secondary">تحميل المؤسسات</button>
+        </div>
+        <div class="row">
+          <div><label for="organization">المؤسسة</label><select id="organization" required><option value="">حمّل المؤسسات أولاً</option></select></div>
+          <div><label for="branch">الفرع</label><select id="branch" required><option value="">اختر المؤسسة أولاً</option></select></div>
+        </div>
+        <div class="row">
+          <div><label for="adminEmail">البريد الإلكتروني (اختياري)</label><input id="adminEmail" type="email" maxlength="254" autocomplete="email"></div>
+          <div><label for="adminPhone">رقم الهاتف (اختياري)</label><input id="adminPhone" maxlength="20" autocomplete="tel"></div>
+        </div>
+        <label for="adminPassword">كلمة مرور حساب المدير (12 محرفاً على الأقل)</label>
+        <input id="adminPassword" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+        <button id="bootstrapButton" type="submit">إنشاء أول حساب إداري</button>
+      </form>
+      <div id="bootstrapMessage" class="message" role="status"></div>
+      <div class="notice">لا يمكن تنفيذ الإعداد إلا من هذا الجهاز وباستخدام بيانات HUDOORAK_LOCAL_ADMIN_USERNAME وHUDOORAK_LOCAL_ADMIN_PASSWORD. بعد إنشاء الحساب يُغلق مسار الإعداد تلقائياً.</div>
+    </article>
+  </section>
+
+  <section id="signedIn" class="hidden">
+    <article class="card">
+      <div class="userline">
+        <div><strong id="userName">—</strong><span id="userContact" class="muted"></span></div>
+        <button id="logoutButton" class="secondary" type="button">تسجيل الخروج</button>
+      </div>
+      <h3>سياق العمل</h3>
+      <p class="desc">اختر المؤسسة والفرع النشطين. ستُعرض الصلاحيات التي أكدها الخادم لهذا السياق.</p>
+      <div class="row">
+        <div><label for="contextOrganization">المؤسسة</label><select id="contextOrganization"></select></div>
+        <div><label for="contextBranch">الفرع</label><select id="contextBranch"></select></div>
+      </div>
+      <div class="actions">
+        <button id="activateContext" type="button">تحميل الصلاحيات</button>
+        <button id="refreshButton" type="button" class="secondary">تجديد الجلسة</button>
+      </div>
+      <div id="contextMessage" class="message" role="status"></div>
+      <div id="permissionsPanel" class="hidden">
+        <h3 style="margin-top:25px">الصلاحيات المتاحة</h3>
+        <div id="permissions" class="permission-list"></div>
+        <p id="noPermissions" class="muted hidden">لا توجد صلاحيات إدارية لهذا السياق. قد يظل بإمكانك استخدام الخدمات المخصصة لدورك عند توفرها.</p>
+      </div>
+    </article>
+  </section>
+  <footer>Hudoorak SmartAttendance · واجهة حسابات أولية متصلة بخدمات الهوية والصلاحيات</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let csrfToken = "";
+let localBasic = "";
+let contexts = [];
+
+async function request(path, options = {}) {
+  const headers = {...(options.headers || {})};
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  if (options.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(path, {
+    ...options,
+    headers,
+    credentials: "same-origin"
+  });
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : "حدث خطأ في الاتصال بالخادم (" + response.status + ").";
+    throw new Error(detail);
+  }
+  return data;
+}
+function setMessage(id, text, ok = false) {
+  $(id).className = "message " + (ok ? "success" : "error");
+  $(id).textContent = text || "";
+}
+function basicAuth(username, password) {
+  return "Basic " + btoa(unescape(encodeURIComponent(username + ":" + password)));
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+$("loadOrganizations").addEventListener("click", async () => {
+  try {
+    localBasic = basicAuth($("localUser").value, $("localPassword").value);
+    const rows = await request("/api/local-admin/organizations", {headers:{Authorization:localBasic}});
+    $("organization").innerHTML = '<option value="">اختر المؤسسة</option>' + rows.map(x => '<option value="' + x.id + '">' + escapeHtml(x.name) + " (" + escapeHtml(x.code) + ')</option>').join("");
+    setMessage("bootstrapMessage", "تم تحميل المؤسسات. اختر المؤسسة لتحميل فروعها.", true);
+  } catch (e) {
+    localBasic = "";
+    setMessage("bootstrapMessage", e.message);
+  }
+});
+$("organization").addEventListener("change", async () => {
+  const id = $("organization").value;
+  $("branch").innerHTML = '<option value="">جارٍ تحميل الفروع...</option>';
+  if (!id || !localBasic) return;
+  try {
+    const rows = await request("/api/local-admin/branches?organization_id=" + encodeURIComponent(id), {headers:{Authorization:localBasic}});
+    const active = rows.filter(x => x.status === "active");
+    $("branch").innerHTML = '<option value="">اختر الفرع</option>' + active.map(x => '<option value="' + x.id + '">' + escapeHtml(x.name) + " (" + escapeHtml(x.code) + ')</option>').join("");
+    if (!active.length) setMessage("bootstrapMessage", "لا توجد فروع نشطة في المؤسسة المختارة.");
+  } catch (e) {
+    $("branch").innerHTML = '<option value="">تعذر تحميل الفروع</option>';
+    setMessage("bootstrapMessage", e.message);
+  }
+});
+$("bootstrapForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    if (!localBasic) localBasic = basicAuth($("localUser").value, $("localPassword").value);
+    const email = $("adminEmail").value.trim() || null;
+    const phone = $("adminPhone").value.trim() || null;
+    if (!email && !phone) throw new Error("أدخل بريداً إلكترونياً أو رقم هاتف واحداً على الأقل.");
+    $("bootstrapButton").disabled = true;
+    const result = await request("/api/local-admin/identity/bootstrap", {
+      method:"POST",
+      headers:{Authorization:localBasic},
+      body:JSON.stringify({
+        organization_id:Number($("organization").value),
+        branch_id:Number($("branch").value),
+        email,
+        phone,
+        password:$("adminPassword").value
+      })
+    });
+    $("identifier").value = email || phone;
+    $("password").value = "";
+    $("adminPassword").value = "";
+    $("localPassword").value = "";
+    localBasic = "";
+    setMessage("bootstrapMessage", "تم إنشاء أول حساب إداري بنجاح. يمكنك تسجيل الدخول الآن.", true);
+    $("loginMessage").textContent = "الحساب جاهز. استخدم بياناته في تسجيل الدخول.";
+    window.scrollTo({top:0,behavior:"smooth"});
+  } catch (e) {
+    setMessage("bootstrapMessage", e.message);
+  } finally {
+    $("bootstrapButton").disabled = false;
+  }
+});
+
+async function loadContexts() {
+  const data = await request("/api/v1/auth/contexts");
+  contexts = data.contexts || [];
+  $("contextOrganization").innerHTML = contexts.length
+    ? contexts.map(x => '<option value="' + x.organization_id + '">' + escapeHtml(x.organization_name) + '</option>').join("")
+    : '<option value="">لا توجد عضويات نشطة</option>';
+  await loadBranchesForContext();
+}
+async function loadBranchesForContext() {
+  const selected = contexts.find(x => String(x.organization_id) === $("contextOrganization").value);
+  const branches = selected ? selected.branches : [];
+  $("contextBranch").innerHTML = branches.length
+    ? branches.map(x => '<option value="' + x.id + '">' + escapeHtml(x.name) + '</option>').join("")
+    : '<option value="">لا توجد فروع نشطة</option>';
+  $("activateContext").disabled = !branches.length;
+}
+async function showSignedIn(data = null) {
+  if (!data) data = await request("/api/v1/auth/me");
+  const user = data.user;
+  $("userName").textContent = user.email || user.phone || ("حساب رقم " + user.id);
+  $("userContact").textContent = user.email && user.phone ? user.phone : "";
+  $("signedOut").classList.add("hidden");
+  $("signedIn").classList.remove("hidden");
+  await loadContexts();
+  setMessage("contextMessage", contexts.length ? "تم تحميل عضويات الحساب." : "الحساب مسجل الدخول، ولا توجد عضويات نشطة حالياً.", true);
+}
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    $("loginButton").disabled = true;
+    const data = await request("/api/v1/auth/login", {
+      method:"POST",
+      body:JSON.stringify({identifier:$("identifier").value.trim(),password:$("password").value})
+    });
+    csrfToken = data.csrf_token || "";
+    $("password").value = "";
+    await showSignedIn(data);
+    setMessage("loginMessage", "");
+  } catch (e) {
+    setMessage("loginMessage", e.message);
+  } finally {
+    $("loginButton").disabled = false;
+  }
+});
+$("contextOrganization").addEventListener("change", () => loadBranchesForContext().catch(e => setMessage("contextMessage", e.message)));
+$("activateContext").addEventListener("click", async () => {
+  try {
+    const organizationId = $("contextOrganization").value;
+    const branchId = $("contextBranch").value;
+    const data = await request("/api/v1/auth/context?organization_id=" + encodeURIComponent(organizationId) + "&branch_id=" + encodeURIComponent(branchId));
+    $("permissions").innerHTML = "";
+    for (const code of data.permissions) {
+      const badge = document.createElement("span");
+      badge.className = "permission";
+      badge.textContent = code;
+      $("permissions").appendChild(badge);
+    }
+    $("noPermissions").classList.toggle("hidden", data.permissions.length > 0);
+    $("permissionsPanel").classList.remove("hidden");
+    setMessage("contextMessage", "تم تحميل سياق " + data.organization.name + " — " + data.branch.name + ".", true);
+  } catch (e) {
+    setMessage("contextMessage", e.message);
+  }
+});
+$("refreshButton").addEventListener("click", async () => {
+  try {
+    const data = await request("/api/v1/auth/refresh", {method:"POST",csrf:true});
+    csrfToken = data.csrf_token || csrfToken;
+    setMessage("contextMessage", "تم تجديد الجلسة. تنتهي في " + new Date(data.expires_at).toLocaleString("ar"), true);
+  } catch (e) {
+    setMessage("contextMessage", e.message);
+  }
+});
+$("logoutButton").addEventListener("click", async () => {
+  try { await request("/api/v1/auth/logout", {method:"POST",csrf:true}); } catch {}
+  csrfToken = "";
+  contexts = [];
+  $("signedIn").classList.add("hidden");
+  $("signedOut").classList.remove("hidden");
+  $("password").value = "";
+  setMessage("loginMessage", "تم تسجيل الخروج.");
+});
+async function restoreSession() {
+  try {
+    const csrf = await request("/api/v1/auth/csrf");
+    csrfToken = csrf.csrf_token || "";
+    const me = await request("/api/v1/auth/me");
+    await showSignedIn(me);
+  } catch {
+    $("signedOut").classList.remove("hidden");
+    $("signedIn").classList.add("hidden");
+  }
+}
+restoreSession();
+</script>
+</body>
+</html>
