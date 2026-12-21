@@ -22,6 +22,11 @@ def _session():
         yield db
 
 
+def _require_local_sqlite(db: Session) -> None:
+    if db.get_bind().dialect.name != "sqlite":
+        raise HTTPException(status_code=503, detail="Biometric consent bootstrap is available only in the local SQLite MVP.")
+
+
 def _latest_consent(db: Session, student_id: int, purpose: str):
     return db.scalar(
         select(BiometricConsent)
@@ -56,6 +61,7 @@ def _commit(db: Session) -> None:
 
 def grant_consent(db: Session, student_id: int, purpose: str,
                   policy_version: str, source: str, actor_id: str):
+    _require_local_sqlite(db)
     student = db.get(Student, student_id)
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found.")
