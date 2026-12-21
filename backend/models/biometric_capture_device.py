@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -55,6 +56,13 @@ class BiometricCaptureDevice(Base):
             "organization_id",
             "branch_id",
             "status",
+        ),
+        Index(
+            "uq_biometric_capture_devices_active_camera_index",
+            "camera_index",
+            unique=True,
+            sqlite_where=text("status = 'active'"),
+            postgresql_where=text("status = 'active'"),
         ),
     )
 
