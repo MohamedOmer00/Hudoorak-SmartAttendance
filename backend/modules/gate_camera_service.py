@@ -485,9 +485,17 @@ class GateCameraService:
                     [cv2.IMWRITE_JPEG_QUALITY, 80],
                 )
                 if not encoded:
+                    if hasattr(raw_frame, "fill"):
+                        raw_frame.fill(0)
                     continue
 
                 jpeg = buffer.tobytes()
+                # The preview and encoded JPEG use the separate display copy.
+                # Clear the original capture buffer once detection/PAD processing
+                # and preview encoding are complete.
+                if hasattr(raw_frame, "fill"):
+                    raw_frame.fill(0)
+
                 with self._lock:
                     self._latest_frame = display_frame
                     self._latest_jpeg = jpeg
