@@ -198,3 +198,15 @@ def update_custom_role(
         raise HTTPException(status_code=409, detail="تعارض في صلاحيات الدور.") from exc
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="تعذر تحديث الدور.") from exc
+
+
+@router.get("/permissions")
+def list_assignable_permissions(
+    actor: AttendanceAdminPrincipal = Depends(_require_admin_permission("roles.assign")),
+):
+    with SessionLocal() as db:
+        allowed = _actor_permissions(db, actor)
+        rows = db.scalars(
+            select(Permission).where(Permission.code.in_(allowed)).order_by(Permission.code)
+        ).all() if allowed else []
+        return [{"code": row.code, "name": row.name, "description": row.description} for row in rows]
