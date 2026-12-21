@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.database import Base
@@ -136,6 +136,7 @@ class LectureAttendance(Base):
         CheckConstraint("status IN ('present', 'late', 'excused')", name="ck_lecture_attendance_status"),
         CheckConstraint("source IN ('face', 'manual', 'device')", name="ck_lecture_attendance_source"),
         ForeignKeyConstraint(["biometric_consent_id"], ["biometric_consents.id"], ondelete="RESTRICT", name="fk_lecture_attendance_biometric_consent"),
+        Index("ix_lecture_attendance_capture_device", "organization_id", "branch_id", "capture_device_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
