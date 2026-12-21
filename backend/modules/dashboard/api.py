@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta, timezone
 from inspect import isawaitable
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 
 from backend.database import SessionLocal
@@ -21,8 +21,7 @@ router = APIRouter(
     tags=["Administration - Dashboard"],
 )
 
-# The first administrator receives these existing permissions during bootstrap.
-# No new permission or database migration is introduced for the dashboard.
+# Reuse the existing bootstrap permissions; no new permission or migration.
 DASHBOARD_PERMISSIONS = frozenset({
     "attendance.points.manage",
     "attendance.devices.manage",
@@ -68,7 +67,7 @@ def _require_permission(principal: AttendanceAdminPrincipal, permission: str) ->
 
 @router.get("/summary")
 def dashboard_summary(
-    principal: AttendanceAdminPrincipal = __import__("fastapi").Depends(_dashboard_principal),
+    principal: AttendanceAdminPrincipal = Depends(_dashboard_principal),
 ):
     local_now = datetime.now(KHARTOUM_TZ)
     start_utc = datetime.combine(
@@ -81,7 +80,6 @@ def dashboard_summary(
     with SessionLocal() as db:
         organization = db.get(Organization, principal.organization_id)
         branch = db.get(Branch, principal.branch_id)
-
         if organization is None or branch is None:
             raise HTTPException(status_code=403, detail="The active organization context is unavailable.")
 
@@ -143,16 +141,8 @@ def dashboard_summary(
         }
 
         return {
-            "organization": {
-                "id": organization.id,
-                "name": organization.name,
-                "code": organization.code,
-            },
-            "branch": {
-                "id": branch.id,
-                "name": branch.name,
-                "code": branch.code,
-            },
+            "organization": {"id": organization.id, "name": organization.name, "code": organization.code},
+            "branch": {"id": branch.id, "name": branch.name, "code": branch.code},
             "date": local_now.date().isoformat(),
             "timezone": "Africa/Khartoum",
             "metrics": metrics,
@@ -162,7 +152,7 @@ def dashboard_summary(
 
 @router.get("/points")
 def list_dashboard_points(
-    principal: AttendanceAdminPrincipal = __import__("fastapi").Depends(_dashboard_principal),
+    principal: AttendanceAdminPrincipal = Depends(_dashboard_principal),
 ):
     _require_permission(principal, "attendance.points.manage")
     with SessionLocal() as db:
@@ -175,19 +165,15 @@ def list_dashboard_points(
             .order_by(AttendancePoint.code)
         ).all()
         return [
-            {
-                "attendance_point_id": row.attendance_point_id,
-                "code": row.code,
-                "name": row.name,
-                "status": row.status,
-            }
+            {"attendance_point_id": row.attendance_point_id, "code": row.code,
+             "name": row.name, "status": row.status}
             for row in rows
         ]
 
 
 @router.get("/devices")
 def list_dashboard_devices(
-    principal: AttendanceAdminPrincipal = __import__("fastapi").Depends(_dashboard_principal),
+    principal: AttendanceAdminPrincipal = Depends(_dashboard_principal),
 ):
     _require_permission(principal, "attendance.devices.manage")
     with SessionLocal() as db:
