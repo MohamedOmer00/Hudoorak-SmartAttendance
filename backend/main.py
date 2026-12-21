@@ -91,7 +91,8 @@ app.state.attendance_admin_authorizer = resolve_attendance_admin_principal
 
 app.include_router(gate_attendance_router)
 app.include_router(gate_camera_router)
-app.include_router(attendance_admin_router)\napp.include_router(role_assignment_router)
+app.include_router(attendance_admin_router)
+app.include_router(role_assignment_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
 
