@@ -31,7 +31,7 @@ class BiometricCaptureDevice(Base):
         ),
         ForeignKeyConstraint(
             ["organization_id", "branch_id", "room_id"],
-            ["rooms.organization_id", "rooms.branch_id", "id"],
+            ["rooms.organization_id", "rooms.branch_id", "rooms.id"],
             name="fk_biometric_capture_devices_room_scope",
             ondelete="RESTRICT",
         ),
