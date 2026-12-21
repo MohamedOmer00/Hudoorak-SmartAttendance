@@ -18,7 +18,9 @@ from backend.modules.attendance.api import (
     router as gate_attendance_router,
 )
 
-from backend.modules.authorization.api.role_assignment_api import router as role_assignment_router\n\nfrom backend.modules.attendance.attendance_auth import (
+from backend.modules.authorization.api.role_assignment_api import router as role_assignment_router
+
+from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
 )
 
