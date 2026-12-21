@@ -34,9 +34,33 @@ def _readiness_payload(request: Request) -> dict:
     service_readiness = service.readiness() if service is not None else None
     pad_scoring_available = bool(camera_status.get("liveness_available"))
 
+    safe_service_readiness = None
+    if service_readiness:
+        safe_service_readiness = {
+            "automatic_attendance_enabled": bool(
+                service_readiness.get("automatic_attendance_enabled")
+            ),
+            "frame_source": {
+                "provider": service_readiness.get("frame_source", {}).get("provider"),
+                "ready": bool(service_readiness.get("frame_source", {}).get("ready")),
+            },
+            "pad": {
+                "provider": service_readiness.get("pad", {}).get("provider"),
+                "model_version": service_readiness.get("pad", {}).get("model_version"),
+                "ready": bool(safe_service_readiness.get("pad", {}).get("ready")),
+                "calibrated": bool(safe_service_readiness.get("pad", {}).get("calibrated")),
+            },
+            "face_recognition": {
+                "provider": service_readiness.get("face_recognition", {}).get("provider"),
+                "model_version": service_readiness.get("face_recognition", {}).get("model_version"),
+                "ready": bool(safe_service_readiness.get("face_recognition", {}).get("ready")),
+                "calibrated": bool(safe_service_readiness.get("face_recognition", {}).get("calibrated")),
+            },
+        }
+
     frame_ready = bool(
-        service_readiness
-        and service_readiness.get("frame_source", {}).get("ready")
+        safe_service_readiness
+        and safe_service_readiness.get("frame_source", {}).get("ready")
     )
     pad_ready = bool(
         service_readiness
@@ -82,7 +106,7 @@ def _readiness_payload(request: Request) -> dict:
             and service_readiness.get("face_recognition", {}).get("calibrated")
         ),
         "service_contract_loaded": service is not None,
-        "service_readiness": service_readiness,
+        "service_readiness": safe_service_readiness,
         "blockers": blockers,
         "safety": {
             "no_automatic_attendance_write_while_disabled": True,
