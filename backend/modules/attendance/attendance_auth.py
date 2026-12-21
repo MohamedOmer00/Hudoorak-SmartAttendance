@@ -10,6 +10,10 @@ from backend.models.organization import Organization
 from backend.modules.accounts.application.session_service import (
     authenticate_session,
 )
+from backend.modules.accounts.http_auth import (
+    get_request_session_token,
+    require_cookie_csrf,
+)
 from backend.modules.authorization.application.authorization_service import (
     resolve_permissions,
 )
@@ -41,37 +45,21 @@ def _positive_header_id(request: Request, name: str) -> int:
     return value
 
 
-def _bearer_token(request: Request) -> str:
-    authorization = request.headers.get("Authorization", "")
-    scheme, separator, token = authorization.partition(" ")
-
-    if (
-        not separator
-        or scheme.lower() != "bearer"
-        or not token
-        or token.strip() != token
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="A valid Bearer session token is required.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    return token
-
-
 def resolve_attendance_admin_principal(request: Request):
     """
     Resolve a trusted attendance administrator identity.
 
-    Organization and branch headers select a requested context only.
-    They never grant access without a valid membership and permissions.
-    A short-lived SQLAlchemy session is created for this request only.
+    Browser clients authenticate with an HttpOnly session cookie and a CSRF
+    header on state-changing requests. Trusted non-browser clients may use
+    Bearer tokens. Organization and branch headers select context only; they
+    never grant access without a valid membership and permission set.
     """
-
     from backend.modules.attendance.api import AttendanceAdminPrincipal
 
-    token = _bearer_token(request)
+    token, cookie_auth = get_request_session_token(request)
+    if cookie_auth and request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+        require_cookie_csrf(request)
+
     organization_id = _positive_header_id(
         request,
         "X-Organization-ID",
