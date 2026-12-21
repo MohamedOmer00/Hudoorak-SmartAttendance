@@ -30,7 +30,6 @@ def _readiness_payload(request: Request) -> dict:
     camera = getattr(request.app.state, "gate_camera", None)
     camera_status = camera.get_status() if camera is not None else {}
     service = getattr(request.app.state, "biometric_lecture_attendance", None)
-
     service_readiness = service.readiness() if service is not None else None
     pad_scoring_available = bool(camera_status.get("liveness_available"))
 
@@ -47,38 +46,39 @@ def _readiness_payload(request: Request) -> dict:
             "pad": {
                 "provider": service_readiness.get("pad", {}).get("provider"),
                 "model_version": service_readiness.get("pad", {}).get("model_version"),
-                "ready": bool(safe_service_readiness.get("pad", {}).get("ready")),
-                "calibrated": bool(safe_service_readiness.get("pad", {}).get("calibrated")),
+                "ready": bool(service_readiness.get("pad", {}).get("ready")),
+                "calibrated": bool(service_readiness.get("pad", {}).get("calibrated")),
             },
             "face_recognition": {
                 "provider": service_readiness.get("face_recognition", {}).get("provider"),
                 "model_version": service_readiness.get("face_recognition", {}).get("model_version"),
-                "ready": bool(safe_service_readiness.get("face_recognition", {}).get("ready")),
-                "calibrated": bool(safe_service_readiness.get("face_recognition", {}).get("calibrated")),
+                "ready": bool(service_readiness.get("face_recognition", {}).get("ready")),
+                "calibrated": bool(service_readiness.get("face_recognition", {}).get("calibrated")),
             },
         }
 
     frame_ready = bool(
         safe_service_readiness
-        and safe_service_readiness.get("frame_source", {}).get("ready")
+        and safe_service_readiness["frame_source"]["ready"]
     )
     pad_ready = bool(
-        service_readiness
-        and service_readiness.get("pad", {}).get("ready")
-        and service_readiness.get("pad", {}).get("calibrated")
+        safe_service_readiness
+        and safe_service_readiness["pad"]["ready"]
+        and safe_service_readiness["pad"]["calibrated"]
     )
     recognition_ready = bool(
-        service_readiness
-        and service_readiness.get("face_recognition", {}).get("ready")
-        and service_readiness.get("face_recognition", {}).get("calibrated")
+        safe_service_readiness
+        and safe_service_readiness["face_recognition"]["ready"]
+        and safe_service_readiness["face_recognition"]["calibrated"]
     )
     enabled = bool(
-        service_readiness
-        and service_readiness.get("automatic_attendance_enabled")
+        safe_service_readiness
+        and safe_service_readiness["automatic_attendance_enabled"]
         and frame_ready
         and pad_ready
         and recognition_ready
     )
+
     blockers = []
     if not frame_ready:
         blockers.append("مصدر الإطارات الخام متعدد الإطارات وربطه بكاميرا قاعة معتمدة غير جاهز.")
@@ -88,6 +88,7 @@ def _readiness_payload(request: Request) -> dict:
         blockers.append("مزود مطابقة الوجوه لم يجتز الجاهزية والمعايرة.")
     if not pad_scoring_available:
         blockers.append("محرك تقييم PAD الحالي غير متاح حتى للتقييم التشخيصي.")
+
     return {
         "automatic_attendance_enabled": enabled,
         "camera": {
@@ -100,11 +101,7 @@ def _readiness_payload(request: Request) -> dict:
             ),
         },
         "pad_acceptance_ready": pad_ready,
-        "face_recognition_ready": bool(
-            service_readiness
-            and service_readiness.get("face_recognition", {}).get("ready")
-            and service_readiness.get("face_recognition", {}).get("calibrated")
-        ),
+        "face_recognition_ready": recognition_ready,
         "service_contract_loaded": service is not None,
         "service_readiness": safe_service_readiness,
         "blockers": blockers,
