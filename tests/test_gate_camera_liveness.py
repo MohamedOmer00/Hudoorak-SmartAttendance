@@ -54,7 +54,11 @@ def install_fake_camera(monkeypatch):
 
 def test_original_frame_reaches_yunet_and_pad_unchanged(monkeypatch):
     install_fake_camera(monkeypatch)
-    observed = {"yunet_frame_id": None, "pad_frame_id": None}
+    observed = {
+        "yunet_frame_id": None,
+        "pad_frame_id": None,
+        "paired_calls": 0,
+    }
 
     class FakeYuNet:
         def detect(self, frame):
@@ -65,7 +69,11 @@ def test_original_frame_reaches_yunet_and_pad_unchanged(monkeypatch):
     class FakePAD:
         def predict(self, frame, bbox):
             assert np.all(frame == 37), "PAD received an annotated/modified frame"
+            # Compare identities in the same worker iteration. Comparing two
+            # mutable globals after the worker advances to another frame is racy.
+            assert observed["yunet_frame_id"] == id(frame)
             observed["pad_frame_id"] = id(frame)
+            observed["paired_calls"] += 1
             assert bbox == (60, 40, 80, 90)
             return {
                 "status": "scored_not_calibrated",
@@ -94,7 +102,7 @@ def test_original_frame_reaches_yunet_and_pad_unchanged(monkeypatch):
         assert status["face_detection_available"] is True
         assert status["liveness_available"] is True
         assert status["liveness_status"] == "ready"
-        assert observed["yunet_frame_id"] == observed["pad_frame_id"]
+        assert observed["paired_calls"] > 0
         assert service.get_latest_jpeg()[0] is not None
     finally:
         service.stop()
