@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.database import SessionLocal
 from backend.models.academic import (
     AcademicGroup, AcademicTerm, AcademicYear, Department, Faculty,
-    Specialization, StudentTermEnrollment, StudyLevel,
+    Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel,
 )
 from backend.models.branch import Branch
 from backend.models.student import Student
@@ -61,6 +61,17 @@ class EnrollmentInput(BaseModel):
     student_id: int
     academic_term_id: int
     academic_group_id: int
+
+
+class EnrollmentReasonInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class EnrollmentTransferInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    academic_group_id: int
+    reason: str = Field(min_length=3, max_length=500)
 
 
 def _data(row: Any) -> dict:
@@ -273,3 +284,127 @@ def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = D
         raise HTTPException(409, "يوجد تسجيل سابق لهذا الطالب في الفصل الدراسي المحدد.") from exc
     except SQLAlchemyError as exc:
         raise HTTPException(503, "تعذر إنشاء التسجيل الأكاديمي.") from exc
+
+
+
+def _enrollment_in_scope(db, enrollment_id: int, actor):
+    row = db.scalar(select(StudentTermEnrollment).where(
+        StudentTermEnrollment.id == enrollment_id,
+        StudentTermEnrollment.organization_id == actor.organization_id,
+        StudentTermEnrollment.branch_id == actor.branch_id,
+    ))
+    if row is None:
+        raise HTTPException(404, "التسجيل الأكاديمي غير موجود في النطاق الحالي.")
+    return row
+
+
+def _record_enrollment_event(db, row, action: str, old_status: str, old_group_id: int, reason: str, actor):
+    event = StudentEnrollmentStatusEvent(
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        enrollment_id=row.id,
+        action=action,
+        from_status=old_status,
+        to_status=row.status,
+        from_group_id=old_group_id,
+        to_group_id=row.academic_group_id,
+        reason=reason.strip(),
+        actor_id=str(actor.user_id),
+        occurred_at=datetime.now(timezone.utc),
+    )
+    db.add(event)
+    db.flush()
+    return event
+
+
+@router.post("/enrollments/{enrollment_id}:suspend")
+def suspend_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+    try:
+        with SessionLocal.begin() as db:
+            row = _enrollment_in_scope(db, enrollment_id, actor)
+            if row.status != "enrolled":
+                raise HTTPException(409, "لا يمكن إيقاف التسجيل إلا إذا كانت حالته مسجلاً.")
+            term = db.scalar(select(AcademicTerm).where(AcademicTerm.id == row.academic_term_id, AcademicTerm.organization_id == actor.organization_id))
+            if term is None or term.status == "frozen":
+                raise HTTPException(409, "الفصل الدراسي مجمد أو غير متاح لتغيير حالة التسجيل.")
+            old_status, old_group_id = row.status, row.academic_group_id
+            row.status = "frozen"
+            _record_enrollment_event(db, row, "suspend", old_status, old_group_id, payload.reason, actor)
+            db.flush()
+            return {"item": _data(row), "message": "تم إيقاف التسجيل مؤقتًا مع الاحتفاظ بالمجموعة والسجل التاريخي."}
+    except IntegrityError as exc:
+        raise HTTPException(409, "تعذر حفظ سجل إيقاف التسجيل.") from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "تعذر تحديث التسجيل الأكاديمي.") from exc
+
+
+@router.post("/enrollments/{enrollment_id}:resume")
+def resume_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+    try:
+        with SessionLocal.begin() as db:
+            row = _enrollment_in_scope(db, enrollment_id, actor)
+            if row.status != "frozen":
+                raise HTTPException(409, "لا يمكن استئناف التسجيل إلا إذا كان موقوفًا مؤقتًا.")
+            term = db.scalar(select(AcademicTerm).where(AcademicTerm.id == row.academic_term_id, AcademicTerm.organization_id == actor.organization_id))
+            year = db.scalar(select(AcademicYear).where(AcademicYear.id == term.academic_year_id, AcademicYear.organization_id == actor.organization_id)) if term else None
+            group = db.scalar(select(AcademicGroup).where(AcademicGroup.id == row.academic_group_id, AcademicGroup.organization_id == actor.organization_id, AcademicGroup.branch_id == actor.branch_id))
+            if term is None or year is None or term.status not in {"planned", "active"} or year.status not in {"planned", "active"}:
+                raise HTTPException(409, "لا يمكن الاستئناف لأن الفصل أو السنة الأكاديمية غير متاحين.")
+            if group is None:
+                raise HTTPException(409, "المجموعة السابقة غير موجودة؛ يلزم حل أكاديمي يدوي ولا يوجد نقل تلقائي.")
+            if group.status != "active":
+                raise HTTPException(409, "المجموعة السابقة غير نشطة؛ يلزم قرار أكاديمي يدوي ولا يوجد نقل تلقائي.")
+            old_status, old_group_id = row.status, row.academic_group_id
+            row.status = "enrolled"
+            _record_enrollment_event(db, row, "resume", old_status, old_group_id, payload.reason, actor)
+            db.flush()
+            return {"item": _data(row), "message": "استؤنف التسجيل في المجموعة السابقة نفسها دون إنشاء تسجيل جديد."}
+    except IntegrityError as exc:
+        raise HTTPException(409, "تعذر حفظ سجل استئناف التسجيل.") from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "تعذر تحديث التسجيل الأكاديمي.") from exc
+
+
+@router.post("/enrollments/{enrollment_id}:transfer")
+def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+    try:
+        with SessionLocal.begin() as db:
+            row = _enrollment_in_scope(db, enrollment_id, actor)
+            if row.status != "enrolled":
+                raise HTTPException(409, "لا يمكن تغيير المجموعة إلا لتسجيل نشط.")
+            term = db.scalar(select(AcademicTerm).where(AcademicTerm.id == row.academic_term_id, AcademicTerm.organization_id == actor.organization_id))
+            year = db.scalar(select(AcademicYear).where(AcademicYear.id == term.academic_year_id, AcademicYear.organization_id == actor.organization_id)) if term else None
+            target = db.scalar(select(AcademicGroup).where(AcademicGroup.id == payload.academic_group_id, AcademicGroup.organization_id == actor.organization_id, AcademicGroup.branch_id == actor.branch_id))
+            if term is None or year is None or year.status == "frozen" or term.status == "frozen":
+                raise HTTPException(409, "السنة أو الفصل مجمد ولا يسمح بتغيير المجموعة.")
+            if target is None or target.status != "active" or target.academic_year_id != term.academic_year_id:
+                raise HTTPException(422, "المجموعة الجديدة غير نشطة أو لا تتبع سنة الفصل.")
+            if target.id == row.academic_group_id:
+                raise HTTPException(409, "الطالب مسجل بالفعل في هذه المجموعة.")
+            old_status, old_group_id = row.status, row.academic_group_id
+            row.academic_group_id = target.id
+            _record_enrollment_event(db, row, "transfer", old_status, old_group_id, payload.reason, actor)
+            db.flush()
+            return {"item": _data(row), "message": "تم تغيير المجموعة بقرار صريح مع حفظ المجموعة السابقة في سجل التاريخ."}
+    except IntegrityError as exc:
+        raise HTTPException(409, "يوجد تعارض يمنع تغيير المجموعة.") from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "تعذر تغيير المجموعة الأكاديمية.") from exc
+
+
+@router.get("/enrollments/{enrollment_id}/history")
+def enrollment_history(enrollment_id: int, actor: AttendanceAdminPrincipal = Depends(_admin)):
+    with SessionLocal() as db:
+        _enrollment_in_scope(db, enrollment_id, actor)
+        events = db.scalars(select(StudentEnrollmentStatusEvent).where(
+            StudentEnrollmentStatusEvent.enrollment_id == enrollment_id,
+            StudentEnrollmentStatusEvent.organization_id == actor.organization_id,
+            StudentEnrollmentStatusEvent.branch_id == actor.branch_id,
+        ).order_by(StudentEnrollmentStatusEvent.id)).all()
+        return {"items": [{
+            "id": e.id, "action": e.action, "from_status": e.from_status,
+            "to_status": e.to_status, "from_group_id": e.from_group_id,
+            "to_group_id": e.to_group_id, "reason": e.reason,
+            "actor_id": e.actor_id,
+            "occurred_at": e.occurred_at.isoformat() if e.occurred_at else None,
+        } for e in events]}
