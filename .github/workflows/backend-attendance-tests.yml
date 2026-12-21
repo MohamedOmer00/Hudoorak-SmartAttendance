@@ -6,6 +6,7 @@ on:
       - main
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-local-mvp-admin-students
+      - feature/hudoorak-admin-dashboard-auth
   pull_request:
     branches:
       - main
