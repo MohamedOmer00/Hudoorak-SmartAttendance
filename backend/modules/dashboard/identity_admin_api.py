@@ -11,6 +11,7 @@ from backend.database import SessionLocal
 from backend.models.membership import Membership
 from backend.models.permission import Permission
 from backend.models.role import Role
+from backend.models.role_permission import RolePermission
 from backend.models.user import User
 from backend.modules.accounts.application.account_service import (
     AccountConflictError,
@@ -244,9 +245,8 @@ def list_assignable_roles(
         for role in roles:
             codes = db.scalars(
                 select(Permission.code)
-                .join(__import__("backend.models.role_permission", fromlist=["RolePermission"]).RolePermission,
-                      __import__("backend.models.role_permission", fromlist=["RolePermission"]).RolePermission.permission_id == Permission.id)
-                .where(__import__("backend.models.role_permission", fromlist=["RolePermission"]).RolePermission.role_id == role.id)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .where(RolePermission.role_id == role.id)
                 .order_by(Permission.code)
             ).all()
             result.append({
