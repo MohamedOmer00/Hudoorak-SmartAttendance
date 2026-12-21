@@ -141,6 +141,7 @@ class AcademicGroup(TimestampMixin, Base):
 class StudentTermEnrollment(TimestampMixin, Base):
     __tablename__ = "student_term_enrollments"
     __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_student_term_enrollments_org_branch_id"),
         UniqueConstraint("organization_id", "student_id", "academic_term_id", name="uq_student_term_enrollments_student_term"),
         ForeignKeyConstraint(["organization_id", "branch_id", "student_id"], ["students.organization_id", "students.branch_id", "students.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_student_scope"),
         ForeignKeyConstraint(["organization_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_term_scope"),
