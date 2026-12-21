@@ -6,6 +6,7 @@ from sqlalchemy import select
 from backend.database import SessionLocal
 from backend.models.branch import Branch
 from backend.models.membership import Membership
+from backend.models.organization import Organization
 from backend.modules.accounts.application.session_service import (
     authenticate_session,
 )
@@ -91,6 +92,19 @@ def resolve_attendance_admin_principal(request: Request):
             )
 
         user_id = authenticated_session.user_id
+
+        organization = db.scalar(
+            select(Organization).where(
+                Organization.id == organization_id,
+                Organization.status == "active",
+            )
+        )
+
+        if organization is None:
+            raise HTTPException(
+                status_code=403,
+                detail="The requested organization is unavailable or inactive.",
+            )
 
         branch = db.scalar(
             select(Branch).where(
