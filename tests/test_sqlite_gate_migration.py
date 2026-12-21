@@ -59,6 +59,7 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "gate_attendance_states",
                     "attendance_points",
                     "attendance_devices",
+                    "biometric_capture_devices",
                     "local_gate_audit_events",
                     "alembic_version",
                 }
@@ -72,7 +73,7 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "SELECT version_num FROM alembic_version"
                 ).fetchone()[0]
 
-                self.assertEqual(version, "20261219_sqlite_gate")
+                self.assertEqual(version, "20261221_hud03f_camera_capture_devices")
 
                 self.assertEqual(
                     connection.execute(
