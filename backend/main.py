@@ -17,7 +17,8 @@ from backend.modules.attendance.api import (
     admin_router as attendance_admin_router,
     router as gate_attendance_router,
 )
-
+from backend.modules.accounts.api.auth_api import router as auth_router
+from backend.modules.accounts.api.bootstrap_api import router as identity_bootstrap_router
 from backend.modules.authorization.api.role_assignment_api import router as role_assignment_router
 
 from backend.modules.attendance.attendance_auth import (
@@ -78,17 +79,19 @@ async def lifespan(app: FastAPI):
         app.state.recognizer = None
         print("Hudoorak AI engine stopped.", flush=True)
 
+
 app = FastAPI(
     title="Hudoorak API",
     description="Smart Attendance Management System",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan
 )
 
-# Trusted account/session/permission resolver for attendance administration.
-# The resolver creates and closes its own short-lived database session.
+# The resolver creates and closes a short-lived database session per request.
 app.state.attendance_admin_authorizer = resolve_attendance_admin_principal
 
+app.include_router(auth_router)
+app.include_router(identity_bootstrap_router)
 app.include_router(gate_attendance_router)
 app.include_router(gate_camera_router)
 app.include_router(attendance_admin_router)
@@ -96,15 +99,19 @@ app.include_router(role_assignment_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
 
-GATE_UI = Path(__file__).resolve().parents[1] / "frontend" / "gate"
+PROJECT_FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+GATE_UI = PROJECT_FRONTEND / "gate"
+IDENTITY_UI = PROJECT_FRONTEND / "identity"
+LOCAL_ADMIN_UI = PROJECT_FRONTEND / "local_admin"
+
 app.mount("/gate", StaticFiles(directory=GATE_UI, html=True), name="gate-camera-ui")
-LOCAL_ADMIN_UI = Path(__file__).resolve().parents[1] / "frontend" / "local_admin"
+app.mount("/identity", StaticFiles(directory=IDENTITY_UI, html=True), name="identity-ui")
 app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-admin-ui")
 
 
 @app.get("/")
 async def home():
-    return RedirectResponse(url="/app/", status_code=307)
+    return RedirectResponse(url="/identity/", status_code=307)
 
 
 @app.get("/api/health")
@@ -139,7 +146,7 @@ async def health(request: Request):
     return {
         "status": service_status,
         "service": "Hudoorak API",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "ai_engine": ai_status,
         "database": database_status
     }
