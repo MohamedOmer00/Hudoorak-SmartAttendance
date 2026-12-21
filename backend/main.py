@@ -27,6 +27,7 @@ from backend.modules.dashboard.student_admin_api import router as student_admin_
 from backend.modules.dashboard.academic_admin_api import router as academic_admin_router
 from backend.modules.dashboard.course_admin_api import router as course_admin_router
 from backend.modules.dashboard.schedule_admin_api import router as schedule_admin_router
+from backend.modules.biometric_attendance.api import router as biometric_lecture_attendance_router
 
 from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
@@ -62,6 +63,8 @@ def check_database_connection() -> bool:
 async def lifespan(app: FastAPI):
     app.state.recognizer = None
     app.state.gate_camera = GateCameraService(camera_index=0)
+    # Automatic lecture attendance stays disabled until calibrated providers are injected.
+    app.state.biometric_lecture_attendance = None
 
     try:
         try:
@@ -110,6 +113,7 @@ app.include_router(student_admin_router)
 app.include_router(academic_admin_router)
 app.include_router(course_admin_router)
 app.include_router(schedule_admin_router)
+app.include_router(biometric_lecture_attendance_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
 
