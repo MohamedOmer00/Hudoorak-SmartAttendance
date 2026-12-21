@@ -34,24 +34,36 @@ def _readiness_payload(request: Request) -> dict:
     service_readiness = service.readiness() if service is not None else None
     pad_scoring_available = bool(camera_status.get("liveness_available"))
 
+    frame_ready = bool(
+        service_readiness
+        and service_readiness.get("frame_source", {}).get("ready")
+    )
+    pad_ready = bool(
+        service_readiness
+        and service_readiness.get("pad", {}).get("ready")
+        and service_readiness.get("pad", {}).get("calibrated")
+    )
+    recognition_ready = bool(
+        service_readiness
+        and service_readiness.get("face_recognition", {}).get("ready")
+        and service_readiness.get("face_recognition", {}).get("calibrated")
+    )
     enabled = bool(
         service_readiness
         and service_readiness.get("automatic_attendance_enabled")
+        and frame_ready
+        and pad_ready
+        and recognition_ready
     )
     blockers = []
+    if not frame_ready:
+        blockers.append("مصدر الإطارات الخام متعدد الإطارات وربطه بكاميرا قاعة معتمدة غير جاهز.")
+    if not pad_ready:
+        blockers.append("لا يوجد مزود PAD جاهز ومعاير لاتخاذ قرار قبول؛ درجات MiniFASNetV2 الحالية غير معايرة.")
+    if not recognition_ready:
+        blockers.append("مزود مطابقة الوجوه لم يجتز الجاهزية والمعايرة.")
     if not pad_scoring_available:
-        blockers.append("محرك تقييم PAD غير متاح حاليًا.")
-    blockers.extend([
-        "نتائج MiniFASNetV2 الحالية هي درجات غير معايرة وليست قرار قبول موثوقًا.",
-        "لا يوجد بعد مصدر التقاط خام متعدد الإطارات مرتبط بكاميرا قاعة معتمدة.",
-        "لم يكتمل ربط هوية جهاز القاعة بالقاعات والجلسات والتحقق من اعتماد الجهاز.",
-        "لم يتم تهيئة مزود مطابقة وجوه بمعايير قبول ومعايرة موثقة.",
-    ])
-    if service_readiness:
-        blockers = [
-            item for item in blockers
-            if item
-        ]
+        blockers.append("محرك تقييم PAD الحالي غير متاح حتى للتقييم التشخيصي.")
     return {
         "automatic_attendance_enabled": enabled,
         "camera": {
@@ -63,7 +75,7 @@ def _readiness_payload(request: Request) -> dict:
                 if pad_scoring_available else "unavailable"
             ),
         },
-        "pad_acceptance_ready": False,
+        "pad_acceptance_ready": pad_ready,
         "face_recognition_ready": bool(
             service_readiness
             and service_readiness.get("face_recognition", {}).get("ready")
