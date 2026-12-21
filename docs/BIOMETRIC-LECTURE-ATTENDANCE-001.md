@@ -60,7 +60,7 @@ Requires an authenticated administrator with `attendance.devices.manage`. Return
 
 Requires an authenticated administrator with `attendance.devices.manage`. Accepts `lecture_session_id` and `device_id`. It returns a structured outcome only when a complete service has been injected into the application. At the current implementation state it fails closed with HTTP 503 and writes no attendance.
 
-The current endpoint is an administrative integration seam, not final device authentication. A production camera route must authenticate a device credential independently and enforce device-to-room/session approval before capture.
+The current endpoint is an administrative integration seam, not a public device-capture endpoint. The final FrameSource must authenticate a device credential independently and enforce device-to-room/session approval before capture. This increment adds a database migration for biometric provenance on successful attendance rows; the face-template ID is a non-vector identifier snapshot and intentionally has no foreign key, because consent withdrawal hard-deletes the actual template while the attendance audit record remains.
 
 ## Current blockers before enabling automatic writes
 
@@ -68,7 +68,7 @@ The current endpoint is an administrative integration seam, not final device aut
 2. Implement and authenticate a raw, multi-frame capture source tied to an approved lecture camera, room, branch and session.
 3. Implement a database-backed face matcher using only the consented eligible templates; evaluate its threshold and ambiguity margin for the intended population and environment.
 4. Inject the approved providers into application startup and perform controlled end-to-end validation.
-5. Approve the biometric policy, retention/deletion behavior, operational fallback and incident review process.
+5. Approve the biometric policy, retention/deletion behavior, operational fallback and incident review process.\n6. Add a controlled attempt-audit policy for rejected attempts without retaining images, embeddings or unnecessary biometric information.
 
 ## Explicit non-goals in this increment
 
