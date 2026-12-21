@@ -9,6 +9,7 @@ from .gate_attendance import GateAttendanceEvent, GateAttendanceState
 from .audit_event import AuditEvent
 from .attendance_point import AttendancePoint
 from .attendance_device import AttendanceDevice
+from .biometric_capture_device import BiometricCaptureDevice
 from .gate_attendance_manual_event import GateAttendanceManualEvent
 from .gate_attendance_correction import GateAttendanceCorrection
 from .retention_hold import RetentionHold
@@ -33,6 +34,7 @@ __all__ = [
     "AuditEvent",
     "AttendancePoint",
     "AttendanceDevice",
+    "BiometricCaptureDevice",
     "GateAttendanceManualEvent",
     "GateAttendanceCorrection",
     "RetentionHold",
