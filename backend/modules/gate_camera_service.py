@@ -159,6 +159,11 @@ class GateCameraService:
                     raise TimeoutError("Timed out while capturing fresh raw frames.")
                 frames.append(waiter.get(timeout=remaining))
             return tuple(frames)
+        except queue.Empty as exc:
+            for _, _, image in frames:
+                if hasattr(image, "fill"):
+                    image.fill(0)
+            raise TimeoutError("Timed out while capturing fresh raw frames.") from exc
         except Exception:
             for _, _, image in frames:
                 if hasattr(image, "fill"):
