@@ -1,4 +1,4 @@
-﻿from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -10,6 +10,7 @@ from fastapi.responses import RedirectResponse
 from backend.database import engine
 from backend.recognition import FaceRecognizer
 from backend.modules.local_admin import router as local_admin_router
+from backend.modules.biometric_consent import router as biometric_consent_router
 from backend.modules.attendance.api import (
     admin_router as attendance_admin_router,
     router as gate_attendance_router,
@@ -26,17 +27,11 @@ ALLOWED_IMAGE_TYPES = {
 
 
 def check_database_connection() -> bool:
-    """
-    Tests the actual database connection.
-    Returns True if the database responds successfully.
-    """
-
+    """Tests the actual database connection."""
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
-
         return True
-
     except Exception:
         return False
 
@@ -44,16 +39,11 @@ def check_database_connection() -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.recognizer = None
-
     try:
         print("Starting Hudoorak AI engine...", flush=True)
-
         app.state.recognizer = FaceRecognizer()
-
         print("Hudoorak AI engine is ready.", flush=True)
-
         yield
-
     finally:
         app.state.recognizer = None
         print("Hudoorak AI engine stopped.", flush=True)
@@ -69,6 +59,7 @@ app = FastAPI(
 app.include_router(gate_attendance_router)
 app.include_router(attendance_admin_router)
 app.include_router(local_admin_router)
+app.include_router(biometric_consent_router)
 
 LOCAL_ADMIN_UI = Path(__file__).resolve().parents[1] / "frontend" / "local_admin"
 app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-admin-ui")
@@ -81,33 +72,11 @@ async def home():
 
 @app.get("/api/health")
 async def health(request: Request):
-
-    recognizer = getattr(
-        request.app.state,
-        "recognizer",
-        None
-    )
-
-    database_connected = await run_in_threadpool(
-        check_database_connection
-    )
-
-    ai_status = (
-        "ready" if recognizer is not None
-        else "not_ready"
-    )
-
-    database_status = (
-        "connected" if database_connected
-        else "disconnected"
-    )
-
-    service_status = (
-        "ok"
-        if recognizer is not None and database_connected
-        else "degraded"
-    )
-
+    recognizer = getattr(request.app.state, "recognizer", None)
+    database_connected = await run_in_threadpool(check_database_connection)
+    ai_status = "ready" if recognizer is not None else "not_ready"
+    database_status = "connected" if database_connected else "disconnected"
+    service_status = "ok" if recognizer is not None and database_connected else "degraded"
     return {
         "status": service_status,
         "service": "Hudoorak API",
@@ -118,58 +87,23 @@ async def health(request: Request):
 
 
 @app.post("/api/recognize")
-async def recognize(
-    request: Request,
-    image: UploadFile = File(...)
-):
-
-    recognizer = getattr(
-        request.app.state,
-        "recognizer",
-        None
-    )
-
+async def recognize(request: Request, image: UploadFile = File(...)):
+    recognizer = getattr(request.app.state, "recognizer", None)
     if recognizer is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Face recognition engine is unavailable"
-        )
-
+        raise HTTPException(status_code=503, detail="Face recognition engine is unavailable")
     content_type = (image.content_type or "").lower()
-
     if content_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail="Only JPEG, PNG and WebP images are accepted"
-        )
-
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG and WebP images are accepted")
     try:
         image_bytes = await image.read(MAX_IMAGE_SIZE + 1)
     finally:
         await image.close()
-
     if not image_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded image is empty"
-        )
-
+        raise HTTPException(status_code=400, detail="Uploaded image is empty")
     if len(image_bytes) > MAX_IMAGE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="Image exceeds the 5 MB limit"
-        )
-
+        raise HTTPException(status_code=413, detail="Image exceeds the 5 MB limit")
     try:
-        result = await run_in_threadpool(
-            recognizer.recognize_image,
-            image_bytes
-        )
-
+        result = await run_in_threadpool(recognizer.recognize_image, image_bytes)
     except ValueError as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        ) from error
-
+        raise HTTPException(status_code=400, detail=str(error)) from error
     return result
