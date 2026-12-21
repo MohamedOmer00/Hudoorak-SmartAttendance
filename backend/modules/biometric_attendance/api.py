@@ -371,7 +371,13 @@ def capture_room_camera_probe(
     authorization: str | None = Header(default=None, alias="Authorization"),
     device_id: str | None = Header(default=None, alias="X-Device-ID"),
 ):
-    """Authenticate a room camera and capture fresh raw frames without returning them."""
+    """Authenticate a local room camera and capture fresh raw frames without returning them."""
+    client = request.client
+    if client is None or client.host not in {"127.0.0.1", "::1"}:
+        raise HTTPException(
+            status_code=403,
+            detail="This local OpenCV camera adapter accepts capture requests from localhost only.",
+        )
     proof = _parse_camera_device_proof(authorization, device_id)
     source = getattr(request.app.state, "biometric_frame_source", None)
     if source is None:
