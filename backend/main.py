@@ -23,7 +23,8 @@ from backend.modules.authorization.api.role_assignment_api import router as role
 from backend.modules.dashboard.api import router as dashboard_router
 from backend.modules.dashboard.identity_admin_api import router as identity_admin_router
 from backend.modules.dashboard.role_admin_api import router as role_admin_router
-from backend.modules.dashboard.student_admin_api import router as student_admin_router\nfrom backend.modules.dashboard.academic_admin_api import router as academic_admin_router
+from backend.modules.dashboard.student_admin_api import router as student_admin_router
+from backend.modules.dashboard.academic_admin_api import router as academic_admin_router
 
 from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
@@ -103,7 +104,8 @@ app.include_router(role_assignment_router)
 app.include_router(dashboard_router)
 app.include_router(identity_admin_router)
 app.include_router(role_admin_router)
-app.include_router(student_admin_router)\napp.include_router(academic_admin_router)
+app.include_router(student_admin_router)
+app.include_router(academic_admin_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
 
@@ -112,13 +114,15 @@ GATE_UI = PROJECT_FRONTEND / "gate"
 IDENTITY_UI = PROJECT_FRONTEND / "identity"
 LOCAL_ADMIN_UI = PROJECT_FRONTEND / "local_admin"
 IDENTITY_ADMIN_UI = PROJECT_FRONTEND / "identity_admin"
-STUDENT_ADMIN_UI = PROJECT_FRONTEND / "student_admin"\nACADEMIC_ADMIN_UI = PROJECT_FRONTEND / "academic_admin"
+STUDENT_ADMIN_UI = PROJECT_FRONTEND / "student_admin"
+ACADEMIC_ADMIN_UI = PROJECT_FRONTEND / "academic_admin"
 
 app.mount("/gate", StaticFiles(directory=GATE_UI, html=True), name="gate-camera-ui")
 app.mount("/identity", StaticFiles(directory=IDENTITY_UI, html=True), name="identity-ui")
 app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-admin-ui")
 app.mount("/admin/users", StaticFiles(directory=IDENTITY_ADMIN_UI, html=True), name="identity-admin-ui")
-app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True), name="student-admin-ui")\napp.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
+app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True), name="student-admin-ui")
+app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
 
 
 @app.get("/")
