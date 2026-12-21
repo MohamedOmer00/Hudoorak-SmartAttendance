@@ -1,5 +1,7 @@
 ﻿from .organization import Organization
 from .branch import Branch
+from .user import User
+
 from .student import Student
 from .biometric_consent import BiometricConsent
 from .face_embedding import FaceEmbedding
@@ -11,10 +13,19 @@ from .gate_attendance_manual_event import GateAttendanceManualEvent
 from .gate_attendance_correction import GateAttendanceCorrection
 from .retention_hold import RetentionHold
 
+from .membership import Membership
+from .role import Role
+from .permission import Permission
+from .role_permission import RolePermission
+from .membership_role import MembershipRole
+from .user_session import UserSession
+
+
 __all__ = [
     "Organization",
     "Branch",
     "Student",
+    "User",
     "BiometricConsent",
     "FaceEmbedding",
     "GateAttendanceEvent",
@@ -25,4 +36,10 @@ __all__ = [
     "GateAttendanceManualEvent",
     "GateAttendanceCorrection",
     "RetentionHold",
+    "Membership",
+    "Role",
+    "Permission",
+    "RolePermission",
+    "MembershipRole",
+    "UserSession",
 ]

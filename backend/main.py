@@ -1,4 +1,4 @@
-﻿from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -8,11 +8,18 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 
 from backend.database import engine
+from backend.modules.gate_camera import router as gate_camera_router
+from backend.modules.gate_camera_service import GateCameraService
 from backend.recognition import FaceRecognizer
 from backend.modules.local_admin import router as local_admin_router
+from backend.modules.face_enrollment import router as face_enrollment_router
 from backend.modules.attendance.api import (
     admin_router as attendance_admin_router,
     router as gate_attendance_router,
+)
+
+from backend.modules.attendance.attendance_auth import (
+    resolve_attendance_admin_principal,
 )
 
 
@@ -44,20 +51,30 @@ def check_database_connection() -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.recognizer = None
+    app.state.gate_camera = GateCameraService(camera_index=0)
 
     try:
-        print("Starting Hudoorak AI engine...", flush=True)
+        try:
+            print("Starting Hudoorak AI engine...", flush=True)
+            app.state.recognizer = FaceRecognizer()
+            print("Hudoorak AI engine is ready.", flush=True)
 
-        app.state.recognizer = FaceRecognizer()
-
-        print("Hudoorak AI engine is ready.", flush=True)
+        except Exception:
+            app.state.recognizer = None
+            import traceback
+            print(
+                "WARNING: AI engine unavailable. "
+                "Administrative services will continue.",
+                flush=True
+            )
+            traceback.print_exc()
 
         yield
 
     finally:
+        app.state.gate_camera.stop()
         app.state.recognizer = None
         print("Hudoorak AI engine stopped.", flush=True)
-
 
 app = FastAPI(
     title="Hudoorak API",
@@ -66,10 +83,18 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Trusted account/session/permission resolver for attendance administration.
+# The resolver creates and closes its own short-lived database session.
+app.state.attendance_admin_authorizer = resolve_attendance_admin_principal
+
 app.include_router(gate_attendance_router)
+app.include_router(gate_camera_router)
 app.include_router(attendance_admin_router)
 app.include_router(local_admin_router)
+app.include_router(face_enrollment_router)
 
+GATE_UI = Path(__file__).resolve().parents[1] / "frontend" / "gate"
+app.mount("/gate", StaticFiles(directory=GATE_UI, html=True), name="gate-camera-ui")
 LOCAL_ADMIN_UI = Path(__file__).resolve().parents[1] / "frontend" / "local_admin"
 app.mount("/app", StaticFiles(directory=LOCAL_ADMIN_UI, html=True), name="local-admin-ui")
 

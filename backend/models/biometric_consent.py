@@ -1,6 +1,8 @@
 ﻿from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
+    false,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -59,6 +61,27 @@ class BiometricConsent(Base):
     source: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
+    )
+
+    # Evidence that the student personally confirmed biometric consent.
+    student_confirmed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+
+    confirmation_method: Mapped[str | None] = mapped_column(
+        String(40), nullable=True
+    )
+
+    witnessed_by: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+
+    evidence_reference: Mapped[str | None] = mapped_column(
+        String(160), nullable=True
+    )
+
+    student_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     recorded_at: Mapped[datetime] = mapped_column(

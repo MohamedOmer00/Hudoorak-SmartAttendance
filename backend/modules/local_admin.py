@@ -13,7 +13,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
-from backend.models import Branch, Organization, Student, GateAttendanceEvent, GateAttendanceState
+from backend.models import (
+    Branch,
+    Organization,
+    Student,
+    GateAttendanceEvent,
+    GateAttendanceState,
+    AttendancePoint,
+    AttendanceDevice,
+)
+
+from backend.modules.attendance.application.device_provisioning import (
+    DeviceProvisioningError,
+    create_attendance_point,
+    issue_device_credential,
+)
 
 router = APIRouter(prefix="/api/local-admin", tags=["Local administration"])
 KHARTOUM_TZ = timezone(timedelta(hours=2), name="Africa/Khartoum")
@@ -40,7 +54,26 @@ class StudentInput(BaseModel):
     student_code: str = Field(min_length=1, max_length=64)
     full_name: str = Field(min_length=2, max_length=200)
 
+class AttendancePointInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
+    organization_id: int = Field(gt=0)
+    branch_id: int = Field(gt=0)
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class AttendanceDeviceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    organization_id: int = Field(gt=0)
+    branch_id: int = Field(gt=0)
+    attendance_point_id: str = Field(min_length=1, max_length=100)
+
+    allows_entry: bool = True
+    allows_exit: bool = True
+
+    expires_at: datetime
 def require_local_admin(
     request: Request,
     credentials: HTTPBasicCredentials | None = Depends(_basic),
@@ -338,3 +371,151 @@ def list_gate_states(
         }
         for student, state in rows
     ]
+# ============================================================
+# Attendance Points
+# ============================================================
+
+@router.get("/attendance/points")
+def list_attendance_points(
+    organization_id: int = Query(gt=0),
+    branch_id: int = Query(gt=0),
+    _: str = Depends(require_local_admin),
+    db: Session = Depends(_session),
+):
+    rows = db.scalars(
+        select(AttendancePoint)
+        .where(
+            AttendancePoint.organization_id == organization_id,
+            AttendancePoint.branch_id == branch_id,
+        )
+        .order_by(AttendancePoint.code)
+    ).all()
+
+    return [
+        {
+            "attendance_point_id": row.attendance_point_id,
+            "organization_id": row.organization_id,
+            "branch_id": row.branch_id,
+            "code": row.code,
+            "name": row.name,
+            "status": row.status,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/attendance/points", status_code=201)
+def create_local_attendance_point(
+    payload: AttendancePointInput,
+    username: str = Depends(require_local_admin),
+    db: Session = Depends(_session),
+):
+    try:
+        point = create_attendance_point(
+            db,
+            organization_id=payload.organization_id,
+            branch_id=payload.branch_id,
+            code=payload.code,
+            name=payload.name,
+            actor_id=username,
+        )
+
+        db.commit()
+        db.refresh(point)
+
+    except DeviceProvisioningError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Attendance point code already exists in this branch.",
+        ) from exc
+
+    return {
+        "attendance_point_id": point.attendance_point_id,
+        "organization_id": point.organization_id,
+        "branch_id": point.branch_id,
+        "code": point.code,
+        "name": point.name,
+        "status": point.status,
+    }
+
+
+# ============================================================
+# Attendance Devices
+# ============================================================
+
+@router.get("/attendance/devices")
+def list_attendance_devices(
+    organization_id: int = Query(gt=0),
+    branch_id: int = Query(gt=0),
+    _: str = Depends(require_local_admin),
+    db: Session = Depends(_session),
+):
+    rows = db.scalars(
+        select(AttendanceDevice)
+        .where(
+            AttendanceDevice.organization_id == organization_id,
+            AttendanceDevice.branch_id == branch_id,
+        )
+        .order_by(AttendanceDevice.created_at.desc())
+    ).all()
+
+    return [
+        {
+            "device_id": row.device_id,
+            "organization_id": row.organization_id,
+            "branch_id": row.branch_id,
+            "attendance_point_id": row.attendance_point_id,
+            "status": row.status,
+            "allows_entry": row.allows_entry,
+            "allows_exit": row.allows_exit,
+            "credential_version": row.credential_version,
+            "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/attendance/devices", status_code=201)
+def create_local_attendance_device(
+    payload: AttendanceDeviceInput,
+    username: str = Depends(require_local_admin),
+    db: Session = Depends(_session),
+):
+    try:
+        credential = issue_device_credential(
+            db,
+            organization_id=payload.organization_id,
+            branch_id=payload.branch_id,
+            attendance_point_id=payload.attendance_point_id,
+            actor_id=username,
+            allows_entry=payload.allows_entry,
+            allows_exit=payload.allows_exit,
+            expires_at=payload.expires_at,
+        )
+
+        db.commit()
+
+    except DeviceProvisioningError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Device could not be registered.",
+        ) from exc
+
+    return {
+        "device_id": credential.device_id,
+        "token": credential.token,
+        "credential_version": credential.credential_version,
+        "message": (
+            "Save this token now. It will not be displayed again."
+        ),
+    }

@@ -1,0 +1,454 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101827">
+    <title>حضورك الذكي | بوابة الكاميرا</title>
+
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #101827;
+            --panel: #182438;
+            --border: #2b3b53;
+            --text: #edf3fa;
+            --muted: #9aabc0;
+            --green: #27c58b;
+            --red: #ef6262;
+            --blue: #4d91f7;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Tahoma, Arial, sans-serif;
+        }
+
+        header {
+            padding: 22px 5%;
+            border-bottom: 1px solid var(--border);
+            background: #131f31;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 23px;
+        }
+
+        header p {
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        main {
+            width: min(1100px, 94%);
+            margin: 28px auto;
+        }
+
+        .panel {
+            padding: 22px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            margin-bottom: 20px;
+        }
+
+        .panel-title {
+            margin: 0 0 16px;
+            font-size: 17px;
+        }
+
+        .camera-frame {
+            width: 100%;
+            min-height: 250px;
+            aspect-ratio: 16 / 9;
+            background: #080d15;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .camera-frame img {
+            display: none;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .placeholder {
+            color: var(--muted);
+            text-align: center;
+            padding: 20px;
+            line-height: 2;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        button {
+            border: 0;
+            border-radius: 8px;
+            padding: 12px 24px;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        #startButton {
+            background: #16865f;
+        }
+
+        #stopButton {
+            background: #b84242;
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+        }
+
+        .status-card {
+            padding: 16px;
+            background: #111d2e;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .status-card span {
+            display: block;
+            color: var(--muted);
+            font-size: 13px;
+            margin-bottom: 9px;
+        }
+
+        .status-card strong {
+            font-size: 20px;
+        }
+
+        .indicator {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--red);
+            margin-left: 7px;
+        }
+
+        .indicator.active {
+            background: var(--green);
+        }
+
+        #message {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            background: #111d2e;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.8;
+        }
+
+        .notice {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.9;
+            margin-top: 16px;
+        }
+
+        footer {
+            text-align: center;
+            color: var(--muted);
+            padding: 20px;
+            font-size: 12px;
+        }
+
+        @media (max-width: 600px) {
+            header h1 {
+                font-size: 19px;
+            }
+
+            .panel {
+                padding: 15px;
+            }
+
+            .camera-frame {
+                min-height: 200px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<header>
+    <h1>حضورك الذكي | بوابة الكاميرا</h1>
+    <p>نظام مراقبة بوابة الدخول والخروج</p>
+</header>
+
+<main>
+    <section class="panel">
+        <h2 class="panel-title">البث المباشر للكاميرا</h2>
+
+        <div class="camera-frame">
+            <img id="cameraStream" alt="البث المباشر للكاميرا">
+            <div class="placeholder" id="placeholder">
+                <div>📷</div>
+                <div>الكاميرا متوقفة</div>
+                <div>اضغط تشغيل الكاميرا لبدء البث</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="startButton">تشغيل الكاميرا</button>
+            <button id="stopButton" disabled>إيقاف الكاميرا</button>
+        </div>
+
+        <div id="message" role="status" aria-live="polite">
+            جاهز. لم يتم تشغيل الكاميرا بعد.
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2 class="panel-title">حالة النظام</h2>
+
+        <div class="status-grid">
+            <div class="status-card">
+                <span>حالة الكاميرا</span>
+                <strong>
+                    <i class="indicator" id="indicator"></i>
+                    <span id="cameraStatus" style="display:inline">متوقفة</span>
+                </strong>
+            </div>
+
+            <div class="status-card">
+                <span>رقم الكاميرا</span>
+                <strong id="cameraIndex">0</strong>
+            </div>
+
+            <div class="status-card">
+                <span>كاشف الوجوه (YuNet)</span>
+                <strong id="faceDetectionStatus">غير جاهز</strong>
+            </div>
+            <div class="status-card">
+                <span>الإطارات المعالجة</span>
+                <strong id="frameCount">0</strong>
+            </div>
+
+            <div class="status-card">
+                <span>الوجوه المكتشفة</span>
+                <strong id="faceCount">0</strong>
+            </div>
+        </div>
+
+        <p class="notice">
+            هذه المرحلة مخصصة لاختبار البث واكتشاف الوجوه فقط.
+            لا يتم تسجيل الحضور أو حفظ صور الأشخاص أو تحديد هوياتهم.
+        </p>
+    </section>
+</main>
+
+<footer>
+    Hudoorak SmartAttendance — Local Camera Gate
+</footer>
+
+<script>
+    const API = "/api/gate-camera";
+
+    const startButton = document.getElementById("startButton");
+    const stopButton = document.getElementById("stopButton");
+    const stream = document.getElementById("cameraStream");
+    const placeholder = document.getElementById("placeholder");
+    const message = document.getElementById("message");
+
+    const cameraStatus = document.getElementById("cameraStatus");
+    const indicator = document.getElementById("indicator");
+    const cameraIndex = document.getElementById("cameraIndex");
+    const frameCount = document.getElementById("frameCount");
+    const faceCount = document.getElementById("faceCount");
+    const faceDetectionStatus = document.getElementById("faceDetectionStatus");
+
+    let pollingTimer = null;
+    let isStarting = false;
+
+    function showMessage(text) {
+        message.textContent = text;
+    }
+
+    function setStreaming(enabled) {
+        stream.style.display = enabled ? "block" : "none";
+        placeholder.style.display = enabled ? "none" : "block";
+        startButton.disabled = enabled || isStarting;
+        stopButton.disabled = !enabled;
+    }
+
+    function updateStatus(data) {
+        cameraIndex.textContent = data.camera_index ?? 0;
+        frameCount.textContent = data.frames_processed ?? 0;
+        faceCount.textContent = data.faces_detected ?? 0;
+
+        if (data.face_detection_available === true) {
+            faceDetectionStatus.textContent = "جاهز";
+            faceDetectionStatus.title = "YuNet يعمل";
+        } else if (data.face_detection_error) {
+            faceDetectionStatus.textContent = "غير متاح";
+            faceDetectionStatus.title = data.face_detection_error;
+        } else {
+            faceDetectionStatus.textContent = data.running ? "جارٍ التهيئة" : "متوقف";
+            faceDetectionStatus.title = "";
+        }
+
+        const running = data.running === true;
+
+        cameraStatus.textContent = running
+            ? "تعمل"
+            : (data.status === "starting" ? "تبدأ التشغيل" : "متوقفة");
+
+        indicator.classList.toggle("active", running);
+
+        if (data.error) {
+            showMessage("خطأ: " + data.error);
+        }
+
+        if (running && !isStarting) {
+            startButton.disabled = true;
+            stopButton.disabled = false;
+        }
+    }
+
+    async function refreshStatus() {
+        try {
+            const response = await fetch(API + "/status", {
+                cache: "no-store"
+            });
+
+            if (!response.ok) {
+                throw new Error("تعذر قراءة حالة الكاميرا");
+            }
+
+            const data = await response.json();
+            updateStatus(data);
+
+            if (data.status === "stopped" || data.status === "error") {
+                setStreaming(false);
+            }
+        } catch (error) {
+            showMessage(error.message);
+        }
+    }
+
+    async function startCamera() {
+        if (isStarting) return;
+
+        isStarting = true;
+        startButton.disabled = true;
+        showMessage("جارٍ تشغيل الكاميرا...");
+
+        try {
+            const response = await fetch(API + "/start", {
+                method: "POST"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.detail || "فشل تشغيل الكاميرا");
+            }
+
+            showMessage("تم إرسال طلب التشغيل. في انتظار أول إطار...");
+
+            const deadline = Date.now() + 10000;
+
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 250));
+
+                const statusResponse = await fetch(API + "/status", {
+                    cache: "no-store"
+                });
+
+                const status = await statusResponse.json();
+                updateStatus(status);
+
+                if (status.status === "running" && status.frame_sequence > 0) {
+                    stream.src = API + "/stream?time=" + Date.now();
+                    setStreaming(true);
+                    showMessage("البث المباشر يعمل.");
+                    return;
+                }
+
+                if (status.status === "error") {
+                    throw new Error(status.error || "تعذر تشغيل الكاميرا");
+                }
+            }
+
+            throw new Error("لم تصل إطارات الكاميرا خلال المهلة المحددة.");
+
+        } catch (error) {
+            showMessage(error.message);
+            await refreshStatus();
+        } finally {
+            isStarting = false;
+            await refreshStatus();
+        }
+    }
+
+    async function stopCamera() {
+        stopButton.disabled = true;
+        showMessage("جارٍ إيقاف الكاميرا...");
+
+        try {
+            const response = await fetch(API + "/stop", {
+                method: "POST"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.detail || "فشل إيقاف الكاميرا");
+            }
+
+            stream.removeAttribute("src");
+            setStreaming(false);
+
+            if (data.status === "stopped") {
+                showMessage("تم إيقاف الكاميرا.");
+            } else {
+                showMessage("طلب الإيقاف قيد التنفيذ.");
+            }
+
+        } catch (error) {
+            showMessage(error.message);
+        }
+
+        await refreshStatus();
+    }
+
+    startButton.addEventListener("click", startCamera);
+    stopButton.addEventListener("click", stopCamera);
+
+    refreshStatus();
+    pollingTimer = setInterval(refreshStatus, 500);
+</script>
+</body>
+</html>
+
