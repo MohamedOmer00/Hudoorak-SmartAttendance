@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy import (
-    CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, String,
+    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String,
     UniqueConstraint, Date, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -154,3 +154,29 @@ class StudentTermEnrollment(TimestampMixin, Base):
     academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
     academic_group_id: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'enrolled'"))
+
+
+class StudentEnrollmentStatusEvent(Base):
+    """Append-only history for enrollment suspension, resumption and explicit transfers."""
+    __tablename__ = "student_enrollment_status_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "enrollment_id"],
+            ["student_term_enrollments.organization_id", "student_term_enrollments.branch_id", "student_term_enrollments.id"],
+            ondelete="RESTRICT",
+            name="fk_enrollment_events_enrollment_scope",
+        ),
+        CheckConstraint("action IN ('suspend', 'resume', 'transfer')", name="ck_enrollment_events_action"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    enrollment_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    from_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    to_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    from_group_id: Mapped[int] = mapped_column(nullable=False)
+    to_group_id: Mapped[int] = mapped_column(nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    occurred_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
