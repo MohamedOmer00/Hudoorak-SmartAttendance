@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from backend.models.courses import LectureAttendance
+from backend.models.courses import LectureAttendance, LectureSession
 from .contracts import (
     BiometricAttendanceCommand,
     BiometricAttendanceResult,
@@ -89,19 +90,49 @@ class BiometricLectureAttendanceService:
                 503,
             )
 
+        lecture = db.scalar(
+            select(LectureSession).where(
+                LectureSession.id == command.lecture_session_id,
+                LectureSession.organization_id == command.organization_id,
+                LectureSession.branch_id == command.branch_id,
+            )
+        )
+        if lecture is None:
+            raise BiometricAttendanceError(
+                "LECTURE_SESSION_NOT_FOUND",
+                "جلسة المحاضرة غير موجودة في نطاق المؤسسة والفرع.",
+                404,
+            )
+        if lecture.status != "scheduled" or lecture.room_id is None:
+            raise BiometricAttendanceError(
+                "LECTURE_CAMERA_CONTEXT_INVALID",
+                "المحاضرة غير مجدولة أو غير مرتبطة بقاعة معتمدة.",
+                409,
+            )
+
+        challenge_nonce = secrets.token_urlsafe(32)
         batch = self.frame_source.capture_batch(
             device_id=command.device_id,
+            organization_id=command.organization_id,
+            branch_id=command.branch_id,
+            room_id=lecture.room_id,
             lecture_session_id=command.lecture_session_id,
+            challenge_nonce=challenge_nonce,
         )
         if (
             batch.device_id != command.device_id
+            or batch.organization_id != command.organization_id
+            or batch.branch_id != command.branch_id
+            or batch.room_id != lecture.room_id
             or batch.lecture_session_id != command.lecture_session_id
+            or batch.challenge_nonce != challenge_nonce
+            or batch.device_authorized is not True
             or len(batch.frames) < self.MIN_FRAMES
         ):
             raise BiometricAttendanceError(
-                "INVALID_CAPTURE_BATCH",
-                "مصدر الكاميرا لم يقدم مجموعة إطارات صحيحة للمحاضرة والجهاز المحددين.",
-                422,
+                "INVALID_OR_UNAUTHORIZED_CAPTURE_BATCH",
+                "الكاميرا غير معتمدة لهذه القاعة والمحاضرة أو أن مجموعة الإطارات لا تطابق تحدي الالتقاط.",
+                403,
             )
 
         timestamps = [frame.captured_at for frame in batch.frames]
