@@ -29,7 +29,7 @@ class Department(TimestampMixin, Base):
     __tablename__ = "departments"
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_departments_org_code"),
-        UniqueConstraint("organization_id", "faculty_id", "id", name="uq_departments_org_faculty_id"),
+        UniqueConstraint("organization_id", "id", name="uq_departments_org_id"),
         ForeignKeyConstraint(["organization_id", "faculty_id"], ["faculties.organization_id", "faculties.id"], ondelete="RESTRICT", name="fk_departments_faculty_scope"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_departments_status"),
     )
@@ -47,7 +47,7 @@ class Specialization(TimestampMixin, Base):
     __tablename__ = "specializations"
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_specializations_org_code"),
-        UniqueConstraint("organization_id", "department_id", "id", name="uq_specializations_org_department_id"),
+        UniqueConstraint("organization_id", "id", name="uq_specializations_org_id"),
         ForeignKeyConstraint(["organization_id", "department_id"], ["departments.organization_id", "departments.id"], ondelete="RESTRICT", name="fk_specializations_department_scope"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_specializations_status"),
     )
@@ -82,7 +82,7 @@ class AcademicTerm(TimestampMixin, Base):
     __tablename__ = "academic_terms"
     __table_args__ = (
         UniqueConstraint("academic_year_id", "code", name="uq_academic_terms_year_code"),
-        UniqueConstraint("organization_id", "academic_year_id", "id", name="uq_academic_terms_org_year_id"),
+        UniqueConstraint("organization_id", "id", name="uq_academic_terms_org_id"),
         ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_terms_year_scope"),
         CheckConstraint("status IN ('planned', 'active', 'frozen', 'completed')", name="ck_academic_terms_status"),
         CheckConstraint("ends_on > starts_on", name="ck_academic_terms_dates"),
