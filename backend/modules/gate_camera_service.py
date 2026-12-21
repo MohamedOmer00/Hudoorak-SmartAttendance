@@ -447,14 +447,16 @@ class GateCameraService:
                     self._raw_capture_sequence += 1
                     raw_sequence = self._raw_capture_sequence
                     if waiter is not None:
+                        frame_copy = raw_frame.copy()
                         try:
                             waiter.put_nowait((
                                 raw_sequence,
                                 datetime.now(timezone.utc),
-                                raw_frame.copy(),
+                                frame_copy,
                             ))
                         except queue.Full:
-                            pass
+                            if hasattr(frame_copy, "fill"):
+                                frame_copy.fill(0)
 
                 # Keep raw_frame untouched for both YuNet and PAD.
                 face_count = self._detect_faces(raw_frame)
