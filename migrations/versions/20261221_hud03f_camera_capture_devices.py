@@ -80,6 +80,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index(
+        "uq_biometric_capture_devices_active_camera_index",
+        table_name="biometric_capture_devices",
+    )
+    op.drop_index(
         "ix_biometric_capture_devices_scope_status",
         table_name="biometric_capture_devices",
     )
