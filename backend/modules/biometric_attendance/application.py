@@ -116,7 +116,14 @@ class BiometricLectureAttendanceService:
             and timestamps[index] < timestamps[index + 1]
             for index in range(len(batch.frames) - 1)
         )
-        now = self.clock().astimezone(timezone.utc)
+        clock_value = self.clock()
+        if clock_value.tzinfo is None or clock_value.utcoffset() is None:
+            raise BiometricAttendanceError(
+                "INVALID_SERVER_CLOCK",
+                "ساعة الخادم يجب أن تنتج توقيتًا يتضمن المنطقة الزمنية.",
+                503,
+            )
+        now = clock_value.astimezone(timezone.utc)
         last_capture = timestamps[-1].astimezone(timezone.utc)
         first_capture = timestamps[0].astimezone(timezone.utc)
         if (
