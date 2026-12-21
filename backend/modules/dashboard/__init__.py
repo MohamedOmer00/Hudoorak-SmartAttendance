@@ -1,0 +1,1 @@
+"""Authenticated administration dashboard API."""
