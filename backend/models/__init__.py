@@ -50,6 +50,7 @@ __all__ = [
     "StudyLevel",
     "AcademicGroup",
     "StudentTermEnrollment",
+    "StudentEnrollmentStatusEvent",
 ]
 
-from .academic import Faculty, Department, Specialization, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment
+from .academic import Faculty, Department, Specialization, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment, StudentEnrollmentStatusEvent
