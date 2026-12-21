@@ -17,6 +17,7 @@ from backend.models import (
     Branch,
     Organization,
     Room,
+    LectureSession,
 )
 from .contracts import (
     CapturedFrame,
@@ -31,7 +32,7 @@ class CameraCaptureError(RuntimeError):
 
 class SqlAlchemyOpenCVRawFrameSource:
     FRAME_COUNT = 5
-    CAPTURE_TIMEOUT_SECONDS = 5.0
+    CAPTURE_TIMEOUT_SECONDS = 12.0
 
     def __init__(self, camera: Any, session_factory: Any):
         self.camera = camera
@@ -122,8 +123,22 @@ class SqlAlchemyOpenCVRawFrameSource:
                     Room.status == "active",
                 )
             )
-            if organization is None or branch is None or room is None:
-                raise CameraCaptureError("Camera room scope is inactive or invalid.")
+            lecture = session.scalar(
+                select(LectureSession).where(
+                    LectureSession.id == lecture_session_id,
+                    LectureSession.organization_id == organization_id,
+                    LectureSession.branch_id == branch_id,
+                    LectureSession.room_id == room_id,
+                    LectureSession.status == "scheduled",
+                )
+            )
+            if (
+                organization is None
+                or branch is None
+                or room is None
+                or lecture is None
+            ):
+                raise CameraCaptureError("Camera, room, or lecture scope is inactive or invalid.")
 
         if not self.readiness().ready:
             raise CameraCaptureError("The local room camera is not running.")
