@@ -95,6 +95,8 @@ class LectureSession(TimestampMixin, Base):
         ForeignKeyConstraint(["organization_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_lecture_sessions_term_scope"),
         CheckConstraint("status IN ('scheduled', 'completed', 'cancelled')", name="ck_lecture_sessions_status"),
         CheckConstraint("ends_at > starts_at", name="ck_lecture_sessions_dates"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "instructor_employee_id"], ["employees.organization_id", "employees.branch_id", "employees.id"], ondelete="RESTRICT", name="fk_lecture_sessions_instructor_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "room_id"], ["rooms.organization_id", "rooms.branch_id", "rooms.id"], ondelete="RESTRICT", name="fk_lecture_sessions_room_scope"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -103,6 +105,8 @@ class LectureSession(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     starts_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    instructor_employee_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
+    room_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'scheduled'"))
 
 
@@ -141,3 +145,5 @@ class LectureAttendance(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     marked_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    recorded_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
