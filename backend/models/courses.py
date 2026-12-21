@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.database import Base
@@ -135,6 +135,7 @@ class LectureAttendance(Base):
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "student_term_enrollment_id"], ["student_term_enrollments.organization_id", "student_term_enrollments.branch_id", "student_term_enrollments.academic_term_id", "student_term_enrollments.id"], ondelete="RESTRICT", name="fk_lecture_attendance_enrollment_scope"),
         CheckConstraint("status IN ('present', 'late', 'excused')", name="ck_lecture_attendance_status"),
         CheckConstraint("source IN ('face', 'manual', 'device')", name="ck_lecture_attendance_source"),
+        ForeignKeyConstraint(["biometric_consent_id"], ["biometric_consents.id"], ondelete="RESTRICT", name="fk_lecture_attendance_biometric_consent"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
@@ -147,3 +148,14 @@ class LectureAttendance(Base):
     marked_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     recorded_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    biometric_consent_id: Mapped[int | None] = mapped_column(nullable=True)
+    # Snapshot identifier only: intentionally not an FK because consent withdrawal
+    # hard-deletes the stored embedding while attendance/audit history is retained.
+    face_embedding_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    capture_device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pad_decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    pad_provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    pad_model_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    recognition_provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    recognition_model_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    face_similarity: Mapped[float | None] = mapped_column(nullable=True)
