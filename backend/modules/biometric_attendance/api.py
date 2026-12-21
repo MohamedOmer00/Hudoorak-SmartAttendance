@@ -270,7 +270,6 @@ def issue_camera_capture_device(
             if room is None:
                 raise HTTPException(status_code=404, detail="Active room was not found in this institution and branch.")
 
-            camera = getattr(actor, "camera", None)
             device = BiometricCaptureDevice(
                 device_id=device_id,
                 organization_id=actor.organization_id,
