@@ -32,7 +32,12 @@ class CapturedFrame:
 @dataclass(frozen=True, slots=True)
 class CapturedFrameBatch:
     device_id: str
+    organization_id: int
+    branch_id: int
+    room_id: int
     lecture_session_id: int
+    challenge_nonce: str
+    device_authorized: bool
     frames: tuple[CapturedFrame, ...]
 
 
@@ -102,7 +107,11 @@ class FrameSource(Protocol):
         self,
         *,
         device_id: str,
+        organization_id: int,
+        branch_id: int,
+        room_id: int,
         lecture_session_id: int,
+        challenge_nonce: str,
     ) -> CapturedFrameBatch: ...
 
 
