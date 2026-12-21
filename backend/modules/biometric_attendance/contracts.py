@@ -47,7 +47,7 @@ class CapturedFrameBatch:
             if hasattr(image, "fill"):
                 image.fill(0)
             elif isinstance(image, bytearray):
-                image[:] = b"\\x00" * len(image)
+                image[:] = b"\x00" * len(image)
 
 
 @dataclass(frozen=True, slots=True)
