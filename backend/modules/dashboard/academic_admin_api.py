@@ -15,6 +15,7 @@ from backend.models.academic import (
 )
 from backend.models.branch import Branch
 from backend.models.student import Student
+from backend.modules.courses.enrollment_sync import sync_course_enrollments
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
 
 router = APIRouter(prefix="/api/v1/admin/academic", tags=["Administration - Academic Structure"])
@@ -279,6 +280,8 @@ def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = D
                 academic_group_id=group.id, status="enrolled",
             )
             db.add(row); db.flush()
+            sync_course_enrollments(db, row)
+            db.flush()
             return _data(row)
     except IntegrityError as exc:
         raise HTTPException(409, "يوجد تسجيل سابق لهذا الطالب في الفصل الدراسي المحدد.") from exc
@@ -356,6 +359,7 @@ def resume_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor:
                 raise HTTPException(409, "المجموعة السابقة غير نشطة؛ يلزم قرار أكاديمي يدوي ولا يوجد نقل تلقائي.")
             old_status, old_group_id = row.status, row.academic_group_id
             row.status = "enrolled"
+            sync_course_enrollments(db, row)
             _record_enrollment_event(db, row, "resume", old_status, old_group_id, payload.reason, actor)
             db.flush()
             return {"item": _data(row), "message": "استؤنف التسجيل في المجموعة السابقة نفسها دون إنشاء تسجيل جديد."}
@@ -383,6 +387,7 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
                 raise HTTPException(409, "الطالب مسجل بالفعل في هذه المجموعة.")
             old_status, old_group_id = row.status, row.academic_group_id
             row.academic_group_id = target.id
+            sync_course_enrollments(db, row)
             _record_enrollment_event(db, row, "transfer", old_status, old_group_id, payload.reason, actor)
             db.flush()
             return {"item": _data(row), "message": "تم تغيير المجموعة بقرار صريح مع حفظ المجموعة السابقة في سجل التاريخ."}
