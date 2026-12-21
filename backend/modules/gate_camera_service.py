@@ -1,5 +1,7 @@
+import queue
 import threading
 import time
+from datetime import datetime, timezone
 
 import cv2
 
@@ -55,6 +57,8 @@ class GateCameraService:
         self._latest_liveness_results = []
         self._latest_face_boxes = []
         self._started_at = None
+        self._raw_capture_waiter = None
+        self._raw_capture_sequence = 0
 
     def start(self) -> dict:
         with self._lock:
@@ -85,6 +89,8 @@ class GateCameraService:
             self._latest_liveness_results = []
             self._latest_face_boxes = []
             self._started_at = time.time()
+            self._raw_capture_waiter = None
+            self._raw_capture_sequence = 0
 
             self._status = "starting"
             self._thread = threading.Thread(
@@ -119,6 +125,58 @@ class GateCameraService:
                 self._status = "stopped"
 
         return self.get_status()
+
+    def capture_raw_frames(self, *, count: int = 5, timeout: float = 5.0):
+        """Capture fresh raw frames into a bounded, request-scoped memory queue.
+
+        The caller owns the returned arrays and must zero them after use. No raw
+        frame is retained as a long-lived camera-service attribute.
+        """
+        if count < 3 or count > 10:
+            raise ValueError("Raw capture count must be between 3 and 10.")
+        if timeout <= 0 or timeout > 15:
+            raise ValueError("Raw capture timeout must be between 0 and 15 seconds.")
+
+        waiter = queue.Queue(maxsize=count)
+        with self._lock:
+            thread = self._thread
+            if (
+                thread is None
+                or not thread.is_alive()
+                or self._status != "running"
+            ):
+                raise RuntimeError("Camera must be running before raw capture.")
+            if self._raw_capture_waiter is not None:
+                raise RuntimeError("Another raw camera capture is already in progress.")
+            self._raw_capture_waiter = waiter
+
+        frames = []
+        deadline = time.monotonic() + timeout
+        try:
+            for _ in range(count):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Timed out while capturing fresh raw frames.")
+                frames.append(waiter.get(timeout=remaining))
+            return tuple(frames)
+        except Exception:
+            for _, _, image in frames:
+                if hasattr(image, "fill"):
+                    image.fill(0)
+            raise
+        finally:
+            with self._lock:
+                if self._raw_capture_waiter is waiter:
+                    self._raw_capture_waiter = None
+            # Clear any frame queued in the small race between the last get()
+            # and deregistering the waiter.
+            while True:
+                try:
+                    _, _, image = waiter.get_nowait()
+                except queue.Empty:
+                    break
+                if hasattr(image, "fill"):
+                    image.fill(0)
 
     def get_status(self) -> dict:
         with self._lock:
@@ -376,6 +434,22 @@ class GateCameraService:
                         self._error = "Failed to read a camera frame."
                     time.sleep(0.1)
                     continue
+
+                # Feed raw pixels only to an active, bounded capture request.
+                # The annotated display frame below is a separate copy.
+                with self._lock:
+                    waiter = self._raw_capture_waiter
+                    self._raw_capture_sequence += 1
+                    raw_sequence = self._raw_capture_sequence
+                    if waiter is not None:
+                        try:
+                            waiter.put_nowait((
+                                raw_sequence,
+                                datetime.now(timezone.utc),
+                                raw_frame.copy(),
+                            ))
+                        except queue.Full:
+                            pass
 
                 # Keep raw_frame untouched for both YuNet and PAD.
                 face_count = self._detect_faces(raw_frame)
