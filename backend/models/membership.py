@@ -4,6 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -64,11 +65,11 @@ class Membership(TimestampMixin, Base):
     )
 
     joined_at: Mapped[datetime | None] = mapped_column(
-        nullable=True,
+        DateTime(timezone=True), nullable=True,
     )
 
     expires_at: Mapped[datetime | None] = mapped_column(
-        nullable=True,
+        DateTime(timezone=True), nullable=True,
     )
 
     user = relationship("User")
