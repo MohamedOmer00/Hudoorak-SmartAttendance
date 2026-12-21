@@ -192,6 +192,49 @@ def upgrade() -> None:
         unique=False,
     )
 
+    # Register the permission codes consumed by the attendance administration API.
+    permissions = sa.table(
+        "permissions",
+        sa.column("code", sa.String(length=120)),
+        sa.column("name", sa.String(length=150)),
+        sa.column("description", sa.Text()),
+    )
+    op.bulk_insert(
+        permissions,
+        [
+            {
+                "code": "attendance.points.manage",
+                "name": "Manage attendance points",
+                "description": "Create and manage attendance points within an authorized branch.",
+            },
+            {
+                "code": "attendance.devices.manage",
+                "name": "Manage attendance devices",
+                "description": "Issue, rotate, and revoke attendance device credentials.",
+            },
+            {
+                "code": "retention.holds.manage",
+                "name": "Manage retention holds",
+                "description": "Place and release records-retention holds within an authorized scope.",
+            },
+            {
+                "code": "attendance.gate.correct",
+                "name": "Correct gate attendance state",
+                "description": "Correct a student's gate attendance state with an audited reason.",
+            },
+            {
+                "code": "attendance.gate.manual",
+                "name": "Record manual gate attendance",
+                "description": "Record a manually verified gate entry or exit.",
+            },
+            {
+                "code": "roles.assign",
+                "name": "Assign membership roles",
+                "description": "Grant or revoke roles for memberships within an authorized organization and branch scope.",
+            },
+        ],
+    )
+
 
 def downgrade() -> None:
     op.drop_index("ix_user_sessions_user_expiry", table_name="user_sessions")
