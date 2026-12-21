@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.database import Base
+from .base import TimestampMixin
+
+
+class Course(TimestampMixin, Base):
+    """Institution-wide course catalogue entry; offerings are branch/term-specific."""
+    __tablename__ = "courses"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "code", name="uq_courses_org_code"),
+        UniqueConstraint("organization_id", "id", name="uq_courses_org_id"),
+        ForeignKeyConstraint(["organization_id", "department_id"], ["departments.organization_id", "departments.id"], ondelete="RESTRICT", name="fk_courses_department_scope"),
+        CheckConstraint("status IN ('active', 'inactive', 'archived')", name="ck_courses_status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
+    department_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
+
+
+class CourseOffering(TimestampMixin, Base):
+    """One delivery of a catalogue course to a specialization/level in a branch and term."""
+    __tablename__ = "course_offerings"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_course_offerings_org_branch_id"),
+        UniqueConstraint("organization_id", "branch_id", "academic_term_id", "id", name="uq_course_offerings_org_branch_term_id"),
+        UniqueConstraint("organization_id", "branch_id", "academic_term_id", "specialization_id", "study_level_id", "course_id", name="uq_course_offerings_academic_context"),
+        ForeignKeyConstraint(["organization_id", "branch_id"], ["branches.organization_id", "branches.id"], ondelete="RESTRICT", name="fk_course_offerings_branch_scope"),
+        ForeignKeyConstraint(["organization_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_course_offerings_term_scope"),
+        ForeignKeyConstraint(["organization_id", "specialization_id"], ["specializations.organization_id", "specializations.id"], ondelete="RESTRICT", name="fk_course_offerings_specialization_scope"),
+        ForeignKeyConstraint(["organization_id", "specialization_id", "study_level_id"], ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id"], ondelete="RESTRICT", name="fk_course_offerings_level_scope"),
+        ForeignKeyConstraint(["organization_id", "course_id"], ["courses.organization_id", "courses.id"], ondelete="RESTRICT", name="fk_course_offerings_course_scope"),
+        CheckConstraint("status IN ('planned', 'active', 'closed', 'cancelled')", name="ck_course_offerings_status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    course_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    specialization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    study_level_id: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'planned'"))
+
+
+class CourseOfferingGroup(Base):
+    """Groups eligible to study a specific course offering."""
+    __tablename__ = "course_offering_groups"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "academic_term_id", "course_offering_id", "academic_group_id", name="uq_course_offering_groups_link"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "course_offering_id"], ["course_offerings.organization_id", "course_offerings.branch_id", "course_offerings.academic_term_id", "course_offerings.id"], ondelete="RESTRICT", name="fk_course_offering_groups_offering_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_course_offering_groups_group_scope"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    course_offering_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_group_id: Mapped[int] = mapped_column(nullable=False, index=True)
+
+
+class StudentCourseEnrollment(TimestampMixin, Base):
+    """Historical link between a student's term enrollment and a specific course offering."""
+    __tablename__ = "student_course_enrollments"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_student_course_enrollments_org_branch_id"),
+        UniqueConstraint("organization_id", "branch_id", "student_term_enrollment_id", "course_offering_id", name="uq_student_course_enrollments_term_offering"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "student_term_enrollment_id"], ["student_term_enrollments.organization_id", "student_term_enrollments.branch_id", "student_term_enrollments.academic_term_id", "student_term_enrollments.id"], ondelete="RESTRICT", name="fk_student_course_enrollments_term_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "course_offering_id", "academic_group_id"], ["course_offering_groups.organization_id", "course_offering_groups.branch_id", "course_offering_groups.academic_term_id", "course_offering_groups.course_offering_id", "course_offering_groups.academic_group_id"], ondelete="RESTRICT", name="fk_student_course_enrollments_eligible_group"),
+        CheckConstraint("status IN ('enrolled', 'withdrawn', 'completed')", name="ck_student_course_enrollments_status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    student_term_enrollment_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    course_offering_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_group_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'enrolled'"))
+
+
+class LectureSession(TimestampMixin, Base):
+    """One actual lecture meeting, which may serve several course offerings."""
+    __tablename__ = "lecture_sessions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_lecture_sessions_org_branch_id"),
+        UniqueConstraint("organization_id", "branch_id", "academic_term_id", "id", name="uq_lecture_sessions_org_branch_term_id"),
+        ForeignKeyConstraint(["organization_id", "branch_id"], ["branches.organization_id", "branches.id"], ondelete="RESTRICT", name="fk_lecture_sessions_branch_scope"),
+        ForeignKeyConstraint(["organization_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_lecture_sessions_term_scope"),
+        CheckConstraint("status IN ('scheduled', 'completed', 'cancelled')", name="ck_lecture_sessions_status"),
+        CheckConstraint("ends_at > starts_at", name="ck_lecture_sessions_dates"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    starts_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'scheduled'"))
+
+
+class LectureSessionOffering(Base):
+    """Associates an actual lecture session with one or more course offerings."""
+    __tablename__ = "lecture_session_offerings"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "lecture_session_id", "course_offering_id", name="uq_lecture_session_offerings_link"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "lecture_session_id"], ["lecture_sessions.organization_id", "lecture_sessions.branch_id", "lecture_sessions.academic_term_id", "lecture_sessions.id"], ondelete="RESTRICT", name="fk_lecture_session_offerings_session_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "course_offering_id"], ["course_offerings.organization_id", "course_offerings.branch_id", "course_offerings.academic_term_id", "course_offerings.id"], ondelete="RESTRICT", name="fk_lecture_session_offerings_offering_scope"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    lecture_session_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    course_offering_id: Mapped[int] = mapped_column(nullable=False, index=True)
+
+
+class LectureAttendance(Base):
+    """Unique attendance fact per student term enrollment and actual lecture session."""
+    __tablename__ = "lecture_attendance"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "lecture_session_id", "student_term_enrollment_id", name="uq_lecture_attendance_session_student"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "lecture_session_id"], ["lecture_sessions.organization_id", "lecture_sessions.branch_id", "lecture_sessions.academic_term_id", "lecture_sessions.id"], ondelete="RESTRICT", name="fk_lecture_attendance_session_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "student_term_enrollment_id"], ["student_term_enrollments.organization_id", "student_term_enrollments.branch_id", "student_term_enrollments.academic_term_id", "student_term_enrollments.id"], ondelete="RESTRICT", name="fk_lecture_attendance_enrollment_scope"),
+        CheckConstraint("status IN ('present', 'late', 'excused')", name="ck_lecture_attendance_status"),
+        CheckConstraint("source IN ('face', 'manual', 'device')", name="ck_lecture_attendance_source"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    lecture_session_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    student_term_enrollment_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    marked_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
