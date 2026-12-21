@@ -86,3 +86,20 @@ Migration `20261221_hud03e_biometric_attendance` adds nullable biometric provena
 - No recording from the gate camera's annotated display stream.
 - No automatic absence creation.
 - No image, frame batch or face vector persistence.
+
+
+## Runtime bootstrap update — fail-closed orchestration
+
+The application now constructs `BiometricLectureAttendanceService` at startup
+using the approved raw-frame source plus explicit `not-configured` PAD and
+face-matcher adapters. This makes the orchestration contract loadable and its
+readiness visible without treating the diagnostic MiniFASNetV2 score or legacy
+recognizer as an authorization provider.
+
+The placeholder adapters always report `ready=false` and
+`calibrated=false`; PAD assessment returns `unavailable`, and face matching
+returns `unavailable`. Therefore `automatic_attendance_enabled` remains
+false and the attendance attempt endpoint continues to fail closed with HTTP
+503. This is a wiring/bootstrap correction, not activation of biometric
+recognition or attendance. The next separate task is starting and validating
+the approved local room-camera capture source.
