@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -453,9 +453,9 @@ def capture_room_camera_probe(
         first_capture = timestamps[0].astimezone(timezone.utc)
         if (
             not ordered
-            or now - last_capture > __import__("datetime").timedelta(seconds=3)
-            or last_capture > now + __import__("datetime").timedelta(seconds=1)
-            or last_capture - first_capture > __import__("datetime").timedelta(seconds=8)
+            or now - last_capture > timedelta(seconds=3)
+            or last_capture > now + timedelta(seconds=1)
+            or last_capture - first_capture > timedelta(seconds=8)
         ):
             raise HTTPException(status_code=422, detail="Camera frames are stale, replayed, or out of sequence.")
 
