@@ -167,7 +167,11 @@ admin_router = APIRouter(
 
 
 def _require_admin_permission(permission: str):
-    async def dependency(request: Request) -> AttendanceAdminPrincipal:
+    async def dependency(
+        request: Request,
+        organization_id: int = Header(..., alias="X-Organization-ID"),
+        branch_id: int = Header(..., alias="X-Branch-ID"),
+    ) -> AttendanceAdminPrincipal:
         # The repository's account/membership/role authorization module is still
         # separate. Until that trusted resolver is wired, these endpoints fail closed.
         resolver = getattr(request.app.state, "attendance_admin_authorizer", None)
