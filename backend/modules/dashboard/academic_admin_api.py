@@ -103,6 +103,14 @@ def _validate_resource(db, kind: str, values: dict, actor):
         year = db.scalar(select(AcademicYear).where(AcademicYear.id == values.get("academic_year_id"), AcademicYear.organization_id == org))
         if year is None: raise HTTPException(422, "السنة الأكاديمية غير موجودة.")
         if year.status == "frozen": raise HTTPException(409, "السنة الأكاديمية مجمدة ولا تقبل تعديلات على فصولها.")
+        starts_on = values.get("starts_on")
+        ends_on = values.get("ends_on")
+        if starts_on and ends_on and (starts_on < year.starts_on or ends_on > year.ends_on):
+            raise HTTPException(422, "يجب أن تقع تواريخ الفصل بالكامل داخل حدود السنة الأكاديمية.")
+        if starts_on and starts_on < year.starts_on:
+            raise HTTPException(422, "بداية الفصل تسبق بداية السنة الأكاديمية.")
+        if ends_on and ends_on > year.ends_on:
+            raise HTTPException(422, "نهاية الفصل تتجاوز نهاية السنة الأكاديمية.")
     elif kind == "levels":
         parent = db.scalar(select(Specialization).where(Specialization.id == values.get("specialization_id"), Specialization.organization_id == org))
         if parent is None: raise HTTPException(422, "التخصص غير موجود في المؤسسة الحالية.")
@@ -188,10 +196,14 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
             row = db.scalar(select(model).where(model.id == resource_id, model.organization_id == actor.organization_id))
             if row is None or (model is AcademicGroup and row.branch_id != actor.branch_id):
                 raise HTTPException(404, "المورد غير موجود في النطاق الحالي.")
+            if kind == "terms" and row.status == "frozen":
+                raise HTTPException(409, "الفصل الدراسي مجمد؛ لا يمكن تعديل بياناته أو حالته.")
+            if kind == "years" and row.status == "frozen":
+                raise HTTPException(409, "السنة الأكاديمية مجمدة؛ لا يمكن تعديل بياناتها أو حالتها.")
             if kind in ("years", "terms", "groups"):
-                year_id = row.id if kind == "years" else (row.academic_year_id if kind == "terms" else row.academic_year_id)
+                year_id = row.id if kind == "years" else row.academic_year_id
                 year = db.scalar(select(AcademicYear).where(AcademicYear.id == year_id, AcademicYear.organization_id == actor.organization_id))
-                if year and year.status == "frozen" and not (kind == "years" and values.get("status") == "completed"):
+                if year and year.status == "frozen":
                     raise HTTPException(409, "السنة الأكاديمية مجمدة؛ التعديلات غير مسموحة.")
             merged = {**{k: getattr(row, k) for k in RESOURCE_FIELDS[kind] if hasattr(row, k)}, **values}
             _validate_resource(db, kind, merged, actor)
@@ -236,9 +248,16 @@ def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = D
             ))
             if student is None: raise HTTPException(404, "الطالب غير موجود في الفرع الحالي.")
             if term is None or group is None: raise HTTPException(422, "الفصل أو المجموعة غير موجودة في النطاق الحالي.")
-            year = db.scalar(select(AcademicYear).where(AcademicYear.id == term.academic_year_id))
-            if year.status == "frozen" or term.status == "frozen":
-                raise HTTPException(409, "لا يمكن التسجيل في سنة أو فصل دراسي مجمد.")
+            year = db.scalar(select(AcademicYear).where(
+                AcademicYear.id == term.academic_year_id,
+                AcademicYear.organization_id == actor.organization_id,
+            ))
+            if year is None:
+                raise HTTPException(422, "السنة الأكاديمية المرتبطة بالفصل غير موجودة.")
+            if year.status not in {"planned", "active"} or term.status not in {"planned", "active"}:
+                raise HTTPException(409, "التسجيل متاح فقط في سنة وفصل بحالة مخطط أو نشط.")
+            if term.starts_on < year.starts_on or term.ends_on > year.ends_on:
+                raise HTTPException(409, "تواريخ الفصل الدراسي لا تقع داخل حدود السنة الأكاديمية.")
             if group.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة والفصل لا يتبعان السنة الأكاديمية نفسها.")
             if group.status != "active" or student.status != "active":
