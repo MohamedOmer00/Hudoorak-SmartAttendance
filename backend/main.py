@@ -29,6 +29,11 @@ from backend.modules.dashboard.course_admin_api import router as course_admin_ro
 from backend.modules.dashboard.schedule_admin_api import router as schedule_admin_router
 from backend.modules.biometric_attendance.api import router as biometric_lecture_attendance_router
 from backend.modules.biometric_attendance.frame_source import SqlAlchemyOpenCVRawFrameSource
+from backend.modules.biometric_attendance.application import BiometricLectureAttendanceService
+from backend.modules.biometric_attendance.unavailable_providers import (
+    UnavailableFaceMatcher,
+    UnavailablePresentationAttackDetector,
+)
 
 from backend.modules.attendance.attendance_auth import (
     resolve_attendance_admin_principal,
@@ -68,8 +73,14 @@ async def lifespan(app: FastAPI):
         app.state.gate_camera,
         SessionLocal,
     )
-    # Automatic lecture attendance stays disabled until calibrated providers are injected.
-    app.state.biometric_lecture_attendance = None
+    # Load the orchestration contract with explicitly unavailable providers.
+    # This exposes honest readiness while failing closed: no PAD or matcher
+    # decision can authorize identity or attendance until approved adapters exist.
+    app.state.biometric_lecture_attendance = BiometricLectureAttendanceService(
+        frame_source=app.state.biometric_frame_source,
+        pad_provider=UnavailablePresentationAttackDetector(),
+        face_matcher=UnavailableFaceMatcher(),
+    )
 
     try:
         try:
