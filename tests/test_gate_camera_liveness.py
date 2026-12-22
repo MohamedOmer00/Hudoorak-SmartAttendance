@@ -95,8 +95,11 @@ def test_original_frame_reaches_yunet_and_pad_unchanged(monkeypatch):
     service.start()
 
     try:
+        # PAD counters are updated before the worker finishes JPEG encoding.
+        # Wait for both conditions to avoid observing the camera in that interval.
         assert wait_until(
             lambda: service.get_status()["liveness_counts"]["scored"] > 0
+            and service.get_latest_jpeg()[0] is not None
         )
         status = service.get_status()
         assert status["face_detection_available"] is True
