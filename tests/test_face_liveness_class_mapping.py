@@ -15,9 +15,9 @@ class FixedOutputSession:
 @pytest.mark.parametrize(
     ("logits", "expected_class"),
     [
-        ([8.0, 0.0, 0.0], "spoof_class_0"),
-        ([0.0, 8.0, 0.0], "live"),
-        ([0.0, 0.0, 8.0], "spoof_class_2"),
+        ([8.0, 0.0, 0.0], "live"),
+        ([0.0, 8.0, 0.0], "print_attack"),
+        ([0.0, 0.0, 8.0], "replay_attack"),
     ],
 )
 def test_minifasnet_class_index_contract(logits, expected_class):
@@ -38,9 +38,9 @@ def test_minifasnet_class_index_contract(logits, expected_class):
     assert result["status"] == "scored_not_calibrated"
 
 
-def test_minifasnet_live_class_is_output_index_one():
+def test_minifasnet_documented_class_order():
     assert FaceLivenessDetector.CLASS_NAMES == (
-        "spoof_class_0",
         "live",
-        "spoof_class_2",
+        "print_attack",
+        "replay_attack",
     )
