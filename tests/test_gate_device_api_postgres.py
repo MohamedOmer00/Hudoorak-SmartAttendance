@@ -140,7 +140,16 @@ class GateDeviceAndApiPostgreSQLTests(unittest.TestCase):
         self.app.include_router(router)
         self.app.include_router(admin_router)
         self.app.dependency_overrides[get_gate_event_service] = lambda: self.service
-        self.client = TestClient(self.app)
+        # Admin routes require explicit organization/branch context headers.
+        # Keep these defaults on the integration client so tests exercise the
+        # authorization resolver instead of failing early with FastAPI 422.
+        self.client = TestClient(
+            self.app,
+            headers={
+                "X-Organization-ID": str(self.organization_id),
+                "X-Branch-ID": str(self.branch_id),
+            },
+        )
 
     def tearDown(self) -> None:
         with self.engine.begin() as connection:
