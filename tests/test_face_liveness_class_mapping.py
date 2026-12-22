@@ -25,8 +25,21 @@ def test_minifasnet_class_index_contract(logits, expected_class):
     detector.session = FixedOutputSession(logits)
     detector.input_name = "input"
     detector.output_name = "output"
-    detector.preprocess = lambda frame, bbox: np.zeros(
-        (1, 3, 80, 80), dtype=np.float32
+    detector.preprocess_with_diagnostics = lambda frame, bbox: (
+        np.zeros((1, 3, 80, 80), dtype=np.float32),
+        {
+            "source_crop_size": {"width": 80, "height": 80},
+            "resized_crop_size": {"width": 80, "height": 80},
+            "pixel_range_bgr": {"min": [0, 0, 0], "max": [0, 0, 0]},
+            "mean_bgr": [0.0, 0.0, 0.0],
+            "model_input": {
+                "shape": [1, 3, 80, 80],
+                "dtype": "float32",
+                "min": 0.0,
+                "max": 0.0,
+                "mean_bgr": [0.0, 0.0, 0.0],
+            },
+        },
     )
 
     result = detector.predict(None, None)
