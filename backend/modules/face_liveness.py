@@ -128,10 +128,10 @@ class FaceLivenessDetector:
 
         return x, y, width, height
 
-    def _crop_face(self, frame, bbox_xywh):
+    def _crop_face_with_metadata(self, frame, bbox_xywh):
         """
-        Expand the face box by 2.7x around its center.
-        Boundary handling follows the upstream crop procedure.
+        Expand the face box by 2.7x and return a resized crop plus
+        non-image preprocessing diagnostics.
         """
 
         self._validate_frame(frame)
@@ -197,22 +197,73 @@ class FaceLivenessDetector:
         if crop.size == 0:
             raise ValueError("Face crop contains no pixels")
 
-        return cv2.resize(
+        source_crop_height, source_crop_width = crop.shape[:2]
+        resized_face = cv2.resize(
             crop,
             (self.INPUT_WIDTH, self.INPUT_HEIGHT),
             interpolation=cv2.INTER_LINEAR,
         )
 
-    def preprocess(self, frame, bbox_xywh):
-        """Convert a BGR face crop to float32 NCHW input."""
+        # Diagnostics contain aggregate pixel statistics only. No crop or
+        # biometric image data is retained or returned.
+        diagnostics = {
+            "source_crop_bbox_xyxy": [
+                int(left), int(top), int(right), int(bottom)
+            ],
+            "source_crop_size": {
+                "width": int(source_crop_width),
+                "height": int(source_crop_height),
+            },
+            "resized_crop_size": {
+                "width": int(self.INPUT_WIDTH),
+                "height": int(self.INPUT_HEIGHT),
+            },
+            "pixel_range_bgr": {
+                "min": [
+                    int(value) for value in resized_face.min(axis=(0, 1))
+                ],
+                "max": [
+                    int(value) for value in resized_face.max(axis=(0, 1))
+                ],
+            },
+            "mean_bgr": [
+                float(value)
+                for value in resized_face.mean(axis=(0, 1), dtype=np.float64)
+            ],
+        }
+        return resized_face, diagnostics
 
-        face = self._crop_face(frame, bbox_xywh)
+    def _crop_face(self, frame, bbox_xywh):
+        """Return only the resized BGR crop (compatibility helper)."""
+        face, _ = self._crop_face_with_metadata(frame, bbox_xywh)
+        return face
+
+    def preprocess_with_diagnostics(self, frame, bbox_xywh):
+        """Build model input and return aggregate, non-image diagnostics."""
+
+        face, diagnostics = self._crop_face_with_metadata(frame, bbox_xywh)
 
         face = face.astype(np.float32) / 255.0
         face = np.transpose(face, (2, 0, 1))
         face = np.expand_dims(face, axis=0)
+        model_input = np.ascontiguousarray(face, dtype=np.float32)
 
-        return np.ascontiguousarray(face, dtype=np.float32)
+        diagnostics["model_input"] = {
+            "shape": [int(value) for value in model_input.shape],
+            "dtype": str(model_input.dtype),
+            "min": float(model_input.min()),
+            "max": float(model_input.max()),
+            "mean_bgr": [
+                float(value)
+                for value in model_input.mean(axis=(0, 2, 3), dtype=np.float64)
+            ],
+        }
+        return model_input, diagnostics
+
+    def preprocess(self, frame, bbox_xywh):
+        """Convert a BGR face crop to float32 NCHW input."""
+        model_input, _ = self.preprocess_with_diagnostics(frame, bbox_xywh)
+        return model_input
 
     @staticmethod
     def _softmax(logits):
@@ -240,7 +291,9 @@ class FaceLivenessDetector:
         biometric authorization decision.
         """
 
-        model_input = self.preprocess(frame, bbox_xywh)
+        model_input, preprocessing_diagnostics = (
+            self.preprocess_with_diagnostics(frame, bbox_xywh)
+        )
 
         raw_output = self.session.run(
             [self.output_name],
@@ -278,5 +331,6 @@ class FaceLivenessDetector:
             "confidence": float(probs[predicted_index]),
             "live_score": float(probs[0]),
             "probabilities": probability_map,
+            "preprocessing": preprocessing_diagnostics,
         }
 
