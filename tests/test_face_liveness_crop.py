@@ -179,3 +179,28 @@ def test_preprocess_values_are_normalized(detector, frame):
     assert tensor.max() <= 1.0
     assert np.allclose(tensor, 100 / 255.0)
 
+def test_preprocess_diagnostics_report_aggregate_values_only(detector, frame):
+    tensor, diagnostics = detector.preprocess_with_diagnostics(
+        frame, (80, 60, 80, 90)
+    )
+
+    assert tensor.shape == (1, 3, 80, 80)
+    assert diagnostics["source_crop_size"]["width"] > 0
+    assert diagnostics["source_crop_size"]["height"] > 0
+    assert diagnostics["resized_crop_size"] == {
+        "width": 80,
+        "height": 80,
+    }
+    assert diagnostics["pixel_range_bgr"] == {
+        "min": [100, 100, 100],
+        "max": [100, 100, 100],
+    }
+    assert diagnostics["mean_bgr"] == [100.0, 100.0, 100.0]
+    assert diagnostics["model_input"]["shape"] == [1, 3, 80, 80]
+    assert diagnostics["model_input"]["dtype"] == "float32"
+    assert diagnostics["model_input"]["min"] == pytest.approx(100 / 255.0)
+    assert diagnostics["model_input"]["max"] == pytest.approx(100 / 255.0)
+    assert not any(
+        isinstance(value, np.ndarray)
+        for value in diagnostics.values()
+    )
