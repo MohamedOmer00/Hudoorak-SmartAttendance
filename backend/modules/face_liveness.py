@@ -24,10 +24,13 @@ class FaceLivenessDetector:
     INPUT_WIDTH = 80
     INPUT_HEIGHT = 80
 
+    # Upstream Silent-Face-Anti-Spoofing inference treats class index 1
+    # as a real/bona-fide face. The exact subtype semantics of indices
+    # 0 and 2 are not required by the safe integration contract.
     CLASS_NAMES = (
+        "spoof_class_0",
         "live",
-        "print_attack",
-        "replay_attack",
+        "spoof_class_2",
     )
 
     def __init__(self, model_path=None):
@@ -274,7 +277,7 @@ class FaceLivenessDetector:
             "model": self.MODEL_NAME,
             "predicted_class": self.CLASS_NAMES[predicted_index],
             "confidence": float(probs[predicted_index]),
-            "live_score": float(probs[0]),
+            "live_score": float(probs[1]),
             "probabilities": probability_map,
         }
 
