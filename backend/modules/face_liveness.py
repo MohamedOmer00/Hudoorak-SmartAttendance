@@ -24,13 +24,16 @@ class FaceLivenessDetector:
     INPUT_WIDTH = 80
     INPUT_HEIGHT = 80
 
-    # The ONNX model card documents the output order as:
-    # [live, print-attack, replay-attack].
+    # Upstream MiniVision inference contract: class index 1 is REAL.
+    # The upstream test.py maps only index 1 to RealFace; indices 0 and 2
+    # are both fake. Their individual attack subtype is not established
+    # by that inference contract, so keep them deliberately unnamed.
     CLASS_NAMES = (
+        "spoof_class_0",
         "live",
-        "print_attack",
-        "replay_attack",
+        "spoof_class_2",
     )
+    LIVE_CLASS_INDEX = 1
 
     def __init__(self, model_path=None):
         if model_path is None:
@@ -315,7 +318,7 @@ class FaceLivenessDetector:
             "model": self.MODEL_NAME,
             "predicted_class": self.CLASS_NAMES[predicted_index],
             "confidence": float(probs[predicted_index]),
-            "live_score": float(probs[0]),
+            "live_score": float(probs[self.LIVE_CLASS_INDEX]),
             "probabilities": probability_map,
             "preprocessing": preprocessing_diagnostics,
         }
