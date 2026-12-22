@@ -230,3 +230,54 @@ def test_pad_inference_error_is_counted_and_stream_continues(monkeypatch):
         assert sequence > 0
     finally:
         service.stop()
+
+
+def test_liveness_counters_match_minifasnet_output_classes():
+    class FakePAD:
+        def __init__(self):
+            self.classes = iter((
+                "live",
+                "spoof_class_0",
+                "spoof_class_2",
+            ))
+
+        def predict(self, frame, bbox):
+            predicted = next(self.classes)
+            return {
+                "status": "scored_not_calibrated",
+                "model": "FakePAD",
+                "predicted_class": predicted,
+                "confidence": 0.9,
+                "live_score": 0.9 if predicted == "live" else 0.05,
+                "probabilities": {},
+            }
+
+    service = GateCameraService(
+        face_detector_factory=lambda: None,
+        face_liveness_factory=FakePAD,
+    )
+
+    results = service._score_faces(
+        np.zeros((240, 320, 3), dtype=np.uint8),
+        [
+            (20, 30, 50, 60),
+            (80, 30, 50, 60),
+            (140, 30, 50, 60),
+        ],
+    )
+
+    status = service.get_status()
+
+    assert [item["predicted_class"] for item in results] == [
+        "live",
+        "spoof_class_0",
+        "spoof_class_2",
+    ]
+    assert status["liveness_counts"] == {
+        "live": 1,
+        "spoof_class_0": 1,
+        "spoof_class_2": 1,
+        "scored": 3,
+        "failed": 0,
+    }
+
