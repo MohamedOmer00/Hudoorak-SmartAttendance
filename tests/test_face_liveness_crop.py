@@ -153,7 +153,7 @@ def test_invalid_bounding_boxes_are_rejected(detector, frame, bbox):
         detector._crop_face(frame, bbox)
 
 
-def test_preprocess_preserves_bgr_channel_order(detector):
+def test_preprocess_preserves_bgr_channel_order_and_upstream_scale(detector):
     frame = np.empty((120, 120, 3), dtype=np.uint8)
     frame[:, :, 0] = 10
     frame[:, :, 1] = 80
@@ -164,20 +164,21 @@ def test_preprocess_preserves_bgr_channel_order(detector):
     assert tensor.shape == (1, 3, 80, 80)
     assert tensor.dtype == np.float32
 
-    assert np.allclose(tensor[0, 0], 10 / 255.0)
-    assert np.allclose(tensor[0, 1], 80 / 255.0)
-    assert np.allclose(tensor[0, 2], 200 / 255.0)
+    # MiniVision's upstream ToTensor keeps raw float pixel values (0..255).
+    assert np.allclose(tensor[0, 0], 10.0)
+    assert np.allclose(tensor[0, 1], 80.0)
+    assert np.allclose(tensor[0, 2], 200.0)
 
 
-def test_preprocess_values_are_normalized(detector, frame):
+def test_preprocess_preserves_upstream_0_255_input_range(detector, frame):
     tensor = detector.preprocess(frame, (80, 60, 80, 90))
 
     assert tensor.shape == (1, 3, 80, 80)
     assert tensor.dtype == np.float32
     assert np.isfinite(tensor).all()
-    assert tensor.min() >= 0.0
-    assert tensor.max() <= 1.0
-    assert np.allclose(tensor, 100 / 255.0)
+    assert tensor.min() == pytest.approx(100.0)
+    assert tensor.max() == pytest.approx(100.0)
+    assert np.allclose(tensor, 100.0)
 
 def test_preprocess_diagnostics_report_aggregate_values_only(detector, frame):
     tensor, diagnostics = detector.preprocess_with_diagnostics(
@@ -198,8 +199,8 @@ def test_preprocess_diagnostics_report_aggregate_values_only(detector, frame):
     assert diagnostics["mean_bgr"] == [100.0, 100.0, 100.0]
     assert diagnostics["model_input"]["shape"] == [1, 3, 80, 80]
     assert diagnostics["model_input"]["dtype"] == "float32"
-    assert diagnostics["model_input"]["min"] == pytest.approx(100 / 255.0)
-    assert diagnostics["model_input"]["max"] == pytest.approx(100 / 255.0)
+    assert diagnostics["model_input"]["min"] == pytest.approx(100.0)
+    assert diagnostics["model_input"]["max"] == pytest.approx(100.0)
     assert not any(
         isinstance(value, np.ndarray)
         for value in diagnostics.values()
