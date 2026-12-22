@@ -168,22 +168,8 @@ class FaceLivenessDetector:
         right = center_x + new_w / 2
         bottom = center_y + new_h / 2
 
-        if left < 0:
-            right -= left
-            left = 0
-
-        if top < 0:
-            bottom -= top
-            top = 0
-
-        if right > src_w - 1:
-            left -= right - src_w + 1
-            right = src_w - 1
-
-        if bottom > src_h - 1:
-            top -= bottom - src_h + 1
-            bottom = src_h - 1
-
+        # Match the reference implementation: clip each crop edge to
+        # the frame boundary without shifting the opposite edge.
         left = max(0, int(left))
         top = max(0, int(top))
         right = min(src_w - 1, int(right))
