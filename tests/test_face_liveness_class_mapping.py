@@ -47,7 +47,13 @@ def test_minifasnet_upstream_class_index_contract(
     result = detector.predict(None, None)
 
     assert result["predicted_class"] == expected_class
-    assert result["live_score"] == pytest.approx(expected_live_score)
+    logits_array = np.asarray(logits, dtype=np.float64)
+    probabilities = np.exp(logits_array - np.max(logits_array))
+    probabilities /= probabilities.sum()
+
+    assert result["live_score"] == pytest.approx(
+        probabilities[FaceLivenessDetector.LIVE_CLASS_INDEX]
+    )
     assert result["live_score"] == pytest.approx(
         result["probabilities"]["live"]
     )
