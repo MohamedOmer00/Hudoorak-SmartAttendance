@@ -232,7 +232,11 @@ class FaceLivenessDetector:
 
         face, diagnostics = self._crop_face_with_metadata(frame, bbox_xywh)
 
-        face = face.astype(np.float32) / 255.0
+        # Match MiniVision's upstream inference preprocessing exactly.
+        # In src/data_io/functional.py, to_tensor() converts the BGR ndarray
+        # to CHW and returns img.float(); the /255 division is explicitly
+        # commented out there. Keep the trained model's original 0..255 scale.
+        face = face.astype(np.float32)
         face = np.transpose(face, (2, 0, 1))
         face = np.expand_dims(face, axis=0)
         model_input = np.ascontiguousarray(face, dtype=np.float32)
@@ -250,7 +254,7 @@ class FaceLivenessDetector:
         return model_input, diagnostics
 
     def preprocess(self, frame, bbox_xywh):
-        """Convert a BGR face crop to float32 NCHW input."""
+        """Convert a BGR 0..255 face crop to float32 NCHW input."""
         model_input, _ = self.preprocess_with_diagnostics(frame, bbox_xywh)
         return model_input
 
