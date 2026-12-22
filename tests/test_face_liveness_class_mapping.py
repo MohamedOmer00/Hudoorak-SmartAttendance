@@ -13,14 +13,16 @@ class FixedOutputSession:
 
 
 @pytest.mark.parametrize(
-    ("logits", "expected_class"),
+    ("logits", "expected_class", "expected_live_score"),
     [
-        ([8.0, 0.0, 0.0], "live"),
-        ([0.0, 8.0, 0.0], "print_attack"),
-        ([0.0, 0.0, 8.0], "replay_attack"),
+        ([8.0, 0.0, 0.0], "spoof_class_0", 0.0),
+        ([0.0, 8.0, 0.0], "live", 1.0),
+        ([0.0, 0.0, 8.0], "spoof_class_2", 0.0),
     ],
 )
-def test_minifasnet_class_index_contract(logits, expected_class):
+def test_minifasnet_upstream_class_index_contract(
+    logits, expected_class, expected_live_score
+):
     detector = FaceLivenessDetector.__new__(FaceLivenessDetector)
     detector.session = FixedOutputSession(logits)
     detector.input_name = "input"
@@ -45,15 +47,17 @@ def test_minifasnet_class_index_contract(logits, expected_class):
     result = detector.predict(None, None)
 
     assert result["predicted_class"] == expected_class
+    assert result["live_score"] == pytest.approx(expected_live_score)
     assert result["live_score"] == pytest.approx(
         result["probabilities"]["live"]
     )
     assert result["status"] == "scored_not_calibrated"
 
 
-def test_minifasnet_documented_class_order():
+def test_minifasnet_class_order_is_explicit_and_subtypes_unassigned():
     assert FaceLivenessDetector.CLASS_NAMES == (
+        "spoof_class_0",
         "live",
-        "print_attack",
-        "replay_attack",
+        "spoof_class_2",
     )
+    assert FaceLivenessDetector.LIVE_CLASS_INDEX == 1
