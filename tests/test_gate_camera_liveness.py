@@ -219,3 +219,103 @@ def test_pad_inference_error_is_counted_and_stream_continues(monkeypatch):
         assert sequence > 0
     finally:
         service.stop()
+
+
+
+def test_tracking_retains_boxes_for_short_grace_only():
+    service = GateCameraService()
+    box = (40, 50, 60, 70)
+
+    service._face_count = 1
+    assert service._update_face_tracking([box], now=10.0) == []
+    assert service.get_status()["face_presence_state"] == "detected"
+
+    service._face_count = 0
+    assert service._update_face_tracking([], now=10.2) == [box]
+
+    status = service.get_status()
+    assert status["faces_detected"] == 0
+    assert status["faces_tracked"] == 1
+    assert status["face_presence_state"] == "tracked"
+
+    assert service._update_face_tracking([], now=10.501) == []
+    status = service.get_status()
+    assert status["faces_tracked"] == 0
+    assert status["face_presence_state"] == "none"
+
+
+def test_new_detection_replaces_the_retained_box():
+    service = GateCameraService()
+    first_box = (20, 30, 40, 50)
+    second_box = (100, 110, 60, 70)
+
+    assert service._update_face_tracking([first_box], now=20.0) == []
+    assert service._update_face_tracking([], now=20.1) == [first_box]
+    assert service._update_face_tracking([second_box], now=20.2) == []
+    assert service._update_face_tracking([], now=20.3) == [second_box]
+
+
+def test_detector_unavailability_clears_retained_boxes():
+    service = GateCameraService()
+    box = (20, 30, 40, 50)
+
+    assert service._update_face_tracking([box], now=30.0) == []
+    assert service._update_face_tracking(
+        [],
+        detection_available=False,
+        now=30.1,
+    ) == []
+    assert service._update_face_tracking([], now=30.2) == []
+    assert service.get_status()["faces_tracked"] == 0
+
+
+def test_tracked_boxes_are_not_passed_to_pad(monkeypatch):
+    install_fake_camera(monkeypatch)
+    received_boxes = []
+
+    class OneDetectionThenNoDetection:
+        def __init__(self):
+            self.calls = 0
+
+        def detect(self, frame):
+            self.calls += 1
+            time.sleep(0.02)
+            if self.calls == 1:
+                return [(60, 40, 80, 90)]
+            return []
+
+    class RecordingPAD:
+        def predict(self, frame, bbox):
+            received_boxes.append(bbox)
+            return {
+                "status": "scored_not_calibrated",
+                "model": "FakePAD",
+                "predicted_class": "live",
+                "confidence": 0.9,
+                "live_score": 0.9,
+                "probabilities": {
+                    "live": 0.9,
+                    "print_attack": 0.05,
+                    "replay_attack": 0.05,
+                },
+            }
+
+    service = GateCameraService(
+        face_detector_factory=OneDetectionThenNoDetection,
+        face_liveness_factory=RecordingPAD,
+    )
+    service.start()
+
+    try:
+        assert wait_until(
+            lambda: service.get_status()["faces_tracked"] == 1
+        )
+        status = service.get_status()
+
+        assert status["faces_detected"] == 0
+        assert status["faces_tracked"] == 1
+        assert status["face_presence_state"] == "tracked"
+        assert status["latest_liveness_results"] == []
+        assert received_boxes == [(60, 40, 80, 90)]
+    finally:
+        service.stop()

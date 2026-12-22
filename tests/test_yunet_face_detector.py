@@ -75,3 +75,31 @@ def test_yunet_returns_empty_list_when_no_face_is_found(tmp_path, monkeypatch):
 
     detector = YuNetFaceDetector(model_path=model)
     assert detector.detect(np.zeros((240, 320, 3), dtype=np.uint8)) == []
+
+
+
+def test_yunet_default_score_threshold_is_0_5(tmp_path, monkeypatch):
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"fake-model")
+    captured = {}
+
+    class FakeDetector:
+        def setInputSize(self, size):
+            pass
+
+        def detect(self, frame):
+            return 0, None
+
+    class FakeFaceDetectorYN:
+        @staticmethod
+        def create(*args):
+            captured["args"] = args
+            return FakeDetector()
+
+    monkeypatch.setattr(cv2, "FaceDetectorYN", FakeFaceDetectorYN, raising=False)
+
+    YuNetFaceDetector(model_path=model)
+
+    assert captured["args"][3] == 0.5
+    assert captured["args"][4] == 0.3
+    assert captured["args"][5] == 5000

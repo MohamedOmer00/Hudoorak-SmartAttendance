@@ -17,6 +17,10 @@ class GateCameraService:
     people, access the database, enroll faces, or record attendance.
     """
 
+    # Last-known boxes are retained briefly for display continuity only.
+    # They are never passed to PAD or any attendance decision.
+    TRACKING_GRACE_SECONDS = 0.5
+
     def __init__(
         self,
         camera_index: int = 0,
@@ -54,6 +58,10 @@ class GateCameraService:
         }
         self._latest_liveness_results = []
         self._latest_face_boxes = []
+        self._last_detected_face_boxes = []
+        self._last_detection_monotonic = None
+        self._tracked_face_boxes = []
+        self._tracked_face_count = 0
         self._started_at = None
 
     def start(self) -> dict:
@@ -84,6 +92,10 @@ class GateCameraService:
             }
             self._latest_liveness_results = []
             self._latest_face_boxes = []
+            self._last_detected_face_boxes = []
+            self._last_detection_monotonic = None
+            self._tracked_face_boxes = []
+            self._tracked_face_count = 0
             self._started_at = time.time()
 
             self._status = "starting"
@@ -133,6 +145,12 @@ class GateCameraService:
                 "running": running,
                 "frames_processed": self._frames_processed,
                 "faces_detected": self._face_count,
+                "faces_tracked": self._tracked_face_count,
+                "face_presence_state": (
+                    "detected" if self._face_count > 0
+                    else "tracked" if self._tracked_face_count > 0
+                    else "none"
+                ),
                 "frame_sequence": self._frame_sequence,
                 "face_detection_available": self._face_detection_available,
                 "face_detection_error": self._face_detection_error,
@@ -263,6 +281,40 @@ class GateCameraService:
                 self._latest_face_boxes = []
             return 0
 
+    def _update_face_tracking(self, detected_boxes, detection_available=True, now=None):
+        """
+        Retain the last detected boxes briefly for visual continuity.
+
+        This is display-only retention, not a fresh detection. The caller must
+        keep detected_boxes separate and must never pass tracked boxes to PAD
+        or use them for attendance.
+        """
+        timestamp = time.monotonic() if now is None else float(now)
+        fresh_boxes = list(detected_boxes or [])
+
+        with self._lock:
+            if not detection_available:
+                self._last_detected_face_boxes = []
+                self._last_detection_monotonic = None
+                self._tracked_face_boxes = []
+            elif fresh_boxes:
+                self._last_detected_face_boxes = fresh_boxes
+                self._last_detection_monotonic = timestamp
+                self._tracked_face_boxes = []
+            elif (
+                self._last_detection_monotonic is not None
+                and 0.0 <= timestamp - self._last_detection_monotonic
+                <= self.TRACKING_GRACE_SECONDS
+            ):
+                self._tracked_face_boxes = list(self._last_detected_face_boxes)
+            else:
+                self._last_detected_face_boxes = []
+                self._last_detection_monotonic = None
+                self._tracked_face_boxes = []
+
+            self._tracked_face_count = len(self._tracked_face_boxes)
+            return list(self._tracked_face_boxes)
+
     def _score_faces(self, raw_frame, boxes):
         """Score each face independently; never make an authorization decision."""
         if not boxes:
@@ -346,6 +398,29 @@ class GateCameraService:
                 cv2.LINE_AA,
             )
 
+    @staticmethod
+    def _draw_tracked_faces(display_frame, boxes):
+        """Draw retained boxes with an explicit non-detection label."""
+        for x, y, width, height in boxes:
+            color = (160, 160, 160)
+            cv2.rectangle(
+                display_frame,
+                (x, y),
+                (x + width, y + height),
+                color,
+                1,
+            )
+            cv2.putText(
+                display_frame,
+                "TRACKED ONLY - NO CURRENT DETECTION",
+                (x, max(20, y - 8)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                color,
+                1,
+                cv2.LINE_AA,
+            )
+
     def _camera_worker(self):
         capture = None
         try:
@@ -380,13 +455,22 @@ class GateCameraService:
                 # Keep raw_frame untouched for both YuNet and PAD.
                 face_count = self._detect_faces(raw_frame)
                 with self._lock:
-                    boxes = list(self._latest_face_boxes)
+                    detected_boxes = list(self._latest_face_boxes)
+                    detection_available = self._face_detection_available
 
-                liveness_results = self._score_faces(raw_frame, boxes)
+                # PAD receives only YuNet detections from this exact frame.
+                liveness_results = self._score_faces(raw_frame, detected_boxes)
+
+                # A short-lived prior box may be drawn, but never scored.
+                tracked_boxes = self._update_face_tracking(
+                    detected_boxes,
+                    detection_available=detection_available,
+                )
 
                 # All annotations happen on this separate display copy.
                 display_frame = raw_frame.copy()
-                self._draw_results(display_frame, boxes, liveness_results)
+                self._draw_results(display_frame, detected_boxes, liveness_results)
+                self._draw_tracked_faces(display_frame, tracked_boxes)
 
                 cv2.putText(
                     display_frame,
@@ -427,3 +511,10 @@ class GateCameraService:
                     self._status = "stopped"
                 self._latest_frame = None
                 self._latest_jpeg = None
+                self._face_count = 0
+                self._latest_face_boxes = []
+                self._latest_liveness_results = []
+                self._last_detected_face_boxes = []
+                self._last_detection_monotonic = None
+                self._tracked_face_boxes = []
+                self._tracked_face_count = 0
