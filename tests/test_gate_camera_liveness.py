@@ -83,8 +83,8 @@ def test_original_frame_reaches_yunet_and_pad_unchanged(monkeypatch):
                 "live_score": 0.9,
                 "probabilities": {
                     "live": 0.9,
-                    "print_attack": 0.05,
-                    "replay_attack": 0.05,
+                    "spoof_class_0": 0.05,
+                    "spoof_class_2": 0.05,
                 },
             }
 
@@ -133,8 +133,8 @@ def test_each_detected_face_is_scored_independently(monkeypatch):
                 "live_score": 0.8,
                 "probabilities": {
                     "live": 0.8,
-                    "print_attack": 0.1,
-                    "replay_attack": 0.1,
+                    "spoof_class_0": 0.1,
+                    "spoof_class_2": 0.1,
                 },
             }
 
