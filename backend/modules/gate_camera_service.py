@@ -49,8 +49,8 @@ class GateCameraService:
         self._frames_processed = 0
         self._liveness_counts = {
             "live": 0,
-            "print_attack": 0,
-            "replay_attack": 0,
+            "spoof_class_0": 0,
+            "spoof_class_2": 0,
             "scored": 0,
             "failed": 0,
         }
@@ -356,7 +356,11 @@ class GateCameraService:
                 predicted = result.get("predicted_class")
                 with self._lock:
                     self._liveness_counts["scored"] += 1
-                    if predicted in self._liveness_counts:
+                    if predicted in (
+                        "live",
+                        "spoof_class_0",
+                        "spoof_class_2",
+                    ):
                         self._liveness_counts[predicted] += 1
             except Exception as error:
                 results.append({
