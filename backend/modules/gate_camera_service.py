@@ -49,8 +49,8 @@ class GateCameraService:
         self._frames_processed = 0
         self._liveness_counts = {
             "live": 0,
-            "spoof_class_0": 0,
-            "spoof_class_2": 0,
+            "print_attack": 0,
+            "replay_attack": 0,
             "scored": 0,
             "failed": 0,
         }
@@ -81,8 +81,8 @@ class GateCameraService:
             self._frames_processed = 0
             self._liveness_counts = {
                 "live": 0,
-                "spoof_class_0": 0,
-                "spoof_class_2": 0,
+                "print_attack": 0,
+                "replay_attack": 0,
                 "scored": 0,
                 "failed": 0,
             }
