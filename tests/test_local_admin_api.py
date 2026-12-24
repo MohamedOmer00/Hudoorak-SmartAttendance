@@ -7,12 +7,21 @@ from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend.database import Base
-from backend.models import Branch, Organization, Student
+from backend.models import (
+    Branch,
+    GateAttendanceCorrection,
+    GateAttendanceEvent,
+    GateAttendanceManualEvent,
+    GateAttendanceState,
+    Organization,
+    Student,
+)
+from backend.models.local_gate_audit_event import LocalGateAuditEvent
 from backend.modules import local_admin
 
 
@@ -23,9 +32,17 @@ class LocalAdminApiTests(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
-        Organization.__table__.create(self.engine)
-        Branch.__table__.create(self.engine)
-        Student.__table__.create(self.engine)
+        tables = [
+            Organization.__table__,
+            Branch.__table__,
+            Student.__table__,
+            GateAttendanceEvent.__table__,
+            GateAttendanceState.__table__,
+            GateAttendanceManualEvent.__table__,
+            GateAttendanceCorrection.__table__,
+            LocalGateAuditEvent.__table__,
+        ]
+        Base.metadata.create_all(self.engine, tables=tables)
         self.factory = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)
         self.app = FastAPI()
         self.app.include_router(local_admin.router)
@@ -142,6 +159,85 @@ class LocalAdminApiTests(unittest.TestCase):
         second = self.client.post("/api/local-admin/students", json=payload, headers=self.headers())
         self.assertEqual(first.status_code, 201)
         self.assertEqual(second.status_code, 409)
+
+    def test_local_manual_event_and_gate_correction_work_with_local_admin(self) -> None:
+        organization = self.client.post(
+            "/api/local-admin/organizations",
+            json={"name": "Local Gate University", "code": "LOCAL-GATE"},
+            headers=self.headers(),
+        ).json()
+        branch = self.client.post(
+            "/api/local-admin/branches",
+            json={
+                "organization_id": organization["id"],
+                "name": "Local Branch",
+                "code": "LOCAL-BRANCH",
+            },
+            headers=self.headers(),
+        ).json()
+        student = self.client.post(
+            "/api/local-admin/students",
+            json={
+                "organization_id": organization["id"],
+                "branch_id": branch["id"],
+                "student_code": "LOCAL-ST-01",
+                "full_name": "Synthetic Local Student",
+            },
+            headers=self.headers(),
+        ).json()
+
+        manual_payload = {
+            "organization_id": organization["id"],
+            "branch_id": branch["id"],
+            "manual_event_id": "local-manual-event-001",
+            "student_id": str(student["id"]),
+            "event_type": "ENTRY",
+            "verification_method": "STUDENT_NUMBER",
+            "verified_student_number": "local-st-01",
+            "reason": "Student number checked by the local supervisor.",
+        }
+        first = self.client.post(
+            "/api/local-admin/attendance/gate-events:manual",
+            json=manual_payload,
+            headers=self.headers(),
+        )
+        replay = self.client.post(
+            "/api/local-admin/attendance/gate-events:manual",
+            json=manual_payload,
+            headers=self.headers(),
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertFalse(first.json()["replayed"])
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertTrue(replay.json()["replayed"])
+
+        correction_payload = {
+            "organization_id": organization["id"],
+            "branch_id": branch["id"],
+            "correction_id": "local-correction-001",
+            "student_id": str(student["id"]),
+            "corrected_state": "OUTSIDE",
+            "reason": "The local supervisor confirmed that the entry was recorded in error.",
+        }
+        correction = self.client.post(
+            "/api/local-admin/attendance/gate-state:correct",
+            json=correction_payload,
+            headers=self.headers(),
+        )
+        self.assertEqual(correction.status_code, 200, correction.text)
+        self.assertEqual(correction.json()["previous_state"], "INSIDE")
+        self.assertEqual(correction.json()["corrected_state"], "OUTSIDE")
+
+        with self.factory() as db:
+            state = db.get(
+                GateAttendanceState,
+                (organization["id"], branch["id"], student["id"]),
+            )
+            self.assertEqual(state.state, "OUTSIDE")
+            audit_rows = db.scalars(select(LocalGateAuditEvent)).all()
+            self.assertEqual(len(audit_rows), 2)
+            self.assertTrue(all(row.actor_type == "LOCAL_ADMIN" for row in audit_rows))
+            self.assertTrue(all(row.actor_id == "local-admin:local-admin" for row in audit_rows))
 
     def test_admin_api_fails_closed_without_credentials(self) -> None:
         with patch.dict(os.environ, {

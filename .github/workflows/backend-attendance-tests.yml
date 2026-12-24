@@ -6,10 +6,12 @@ on:
       - main
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-local-mvp-admin-students
+      - feature/hud-local-02-sqlite-corrections-manual-events
   pull_request:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - feature/hudoorak-local-mvp-admin-students
 
 jobs:
   attendance-tests:

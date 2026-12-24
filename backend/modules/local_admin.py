@@ -9,11 +9,26 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
 from backend.models import Branch, Organization, Student, GateAttendanceEvent, GateAttendanceState
+from backend.modules.attendance.application.gate_state_correction import (
+    CorrectGateStateCommand,
+    correct_gate_state,
+)
+from backend.modules.attendance.application.manual_gate_attendance import (
+    ManualGateEventCommand,
+    record_manual_gate_event,
+)
+from backend.modules.attendance.domain.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
+from backend.modules.attendance.domain.gate_event import GateEventType
 
 router = APIRouter(prefix="/api/local-admin", tags=["Local administration"])
 KHARTOUM_TZ = timezone(timedelta(hours=2), name="Africa/Khartoum")
@@ -39,6 +54,28 @@ class StudentInput(BaseModel):
     branch_id: int | None = Field(default=None, gt=0)
     student_code: str = Field(min_length=1, max_length=64)
     full_name: str = Field(min_length=2, max_length=200)
+
+
+class LocalManualGateEventInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    organization_id: int = Field(gt=0)
+    branch_id: int = Field(gt=0)
+    manual_event_id: str = Field(min_length=1, max_length=64)
+    student_id: str = Field(min_length=1, max_length=64)
+    event_type: Literal["ENTRY", "EXIT"]
+    verification_method: Literal["UNIVERSITY_CARD", "STUDENT_NUMBER"]
+    reason: str = Field(min_length=1, max_length=500)
+    verified_student_number: str | None = Field(default=None, max_length=64)
+
+
+class LocalGateStateCorrectionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    organization_id: int = Field(gt=0)
+    branch_id: int = Field(gt=0)
+    correction_id: str = Field(min_length=1, max_length=64)
+    student_id: str = Field(min_length=1, max_length=64)
+    corrected_state: Literal["INSIDE", "OUTSIDE"]
+    reason: str = Field(min_length=1, max_length=500)
 
 
 def require_local_admin(
@@ -227,6 +264,95 @@ def change_student_status(
     db.refresh(row)
     return {"id": row.id, "status": row.status}
 
+
+
+@router.post("/attendance/gate-events:manual")
+def local_manual_gate_event(
+    payload: LocalManualGateEventInput,
+    username: str = Depends(require_local_admin),
+):
+    """Record a staff-verified gate event through the loopback-only bootstrap admin."""
+    command = ManualGateEventCommand(
+        manual_event_id=payload.manual_event_id,
+        student_id=payload.student_id,
+        event_type=GateEventType(payload.event_type),
+        verification_method=payload.verification_method,
+        reason=payload.reason,
+        verified_student_number=payload.verified_student_number,
+    )
+    try:
+        result = record_manual_gate_event(
+            SessionLocal,
+            command=command,
+            actor_id=f"local-admin:{username}",
+            actor_type="LOCAL_ADMIN",
+            organization_id=payload.organization_id,
+            branch_id=payload.branch_id,
+        )
+        return {
+            "manual_event_id": result.manual_event_id,
+            "student_id": result.student_id,
+            "event_type": result.event_type.value,
+            "occurred_at": result.occurred_at,
+            "replayed": result.replayed,
+        }
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Local attendance storage is temporarily unavailable.",
+        ) from exc
+
+
+@router.post("/attendance/gate-state:correct")
+def local_correct_gate_state(
+    payload: LocalGateStateCorrectionInput,
+    username: str = Depends(require_local_admin),
+):
+    """Correct a gate-state projection through the loopback-only bootstrap admin."""
+    command = CorrectGateStateCommand(
+        correction_id=payload.correction_id,
+        student_id=payload.student_id,
+        corrected_state=payload.corrected_state,
+        reason=payload.reason,
+    )
+    try:
+        result = correct_gate_state(
+            SessionLocal,
+            command=command,
+            actor_id=f"local-admin:{username}",
+            actor_type="LOCAL_ADMIN",
+            organization_id=payload.organization_id,
+            branch_id=payload.branch_id,
+        )
+        return {
+            "correction_id": result.correction_id,
+            "student_id": result.student_id,
+            "previous_state": result.previous_state.value,
+            "corrected_state": result.corrected_state.value,
+            "created_at": result.created_at,
+            "replayed": result.replayed,
+        }
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Local attendance storage is temporarily unavailable.",
+        ) from exc
 
 
 @router.get("/attendance/daily")

@@ -8,14 +8,19 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
-from sqlalchemy import select, text
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from backend.models import Student
-from backend.models.audit_event import AuditEvent
 from backend.models.gate_attendance import GateAttendanceState
 from backend.models.gate_attendance_correction import GateAttendanceCorrection
+from backend.modules.attendance.application.database_compat import (
+    audit_model_for_session,
+    gate_write_transaction,
+    insert_for_session,
+    lock_idempotency_key,
+    lock_row_query_if_supported,
+)
 from backend.modules.attendance.domain.errors import (
     ConflictError, ForbiddenError, NotFoundError, ValidationError,
 )
@@ -47,7 +52,10 @@ def correct_gate_state(
     actor_id: str,
     organization_id: int,
     branch_id: int,
+    actor_type: Literal["USER", "LOCAL_ADMIN"] = "USER",
 ) -> CorrectGateStateResult:
+    if actor_type not in ("USER", "LOCAL_ADMIN"):
+        raise ForbiddenError("Unsupported gate-correction actor type.")
     if not actor_id or len(actor_id) > 128:
         raise ForbiddenError("Authenticated staff identity is missing.")
     if (
@@ -70,6 +78,7 @@ def correct_gate_state(
         "corrected_state": command.corrected_state,
         "reason": reason,
         "actor_id": actor_id,
+        "actor_type": actor_type,
         "organization_id": organization_id,
         "branch_id": branch_id,
     }
@@ -77,11 +86,10 @@ def correct_gate_state(
         json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
 
-    with session_factory.begin() as session:
-        # Serialize duplicate correction_id retries, including the first insert.
-        session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-            {"key": f"gate-correction:{command.correction_id}"},
+    with gate_write_transaction(session_factory) as session:
+        # PostgreSQL uses an advisory key lock; SQLite already holds BEGIN IMMEDIATE.
+        lock_idempotency_key(
+            session, namespace="gate-correction", identifier=command.correction_id
         )
         prior = session.get(GateAttendanceCorrection, command.correction_id)
         if prior is not None:
@@ -114,7 +122,7 @@ def correct_gate_state(
             raise NotFoundError("Student record was not found in the active staff scope.")
 
         session.execute(
-            pg_insert(GateAttendanceState)
+            insert_for_session(session, GateAttendanceState)
             .values(
                 organization_id=organization_id,
                 branch_id=branch_id,
@@ -125,15 +133,12 @@ def correct_gate_state(
                 index_elements=["organization_id", "branch_id", "student_id"]
             )
         )
-        state = session.scalar(
-            select(GateAttendanceState)
-            .where(
-                GateAttendanceState.organization_id == organization_id,
-                GateAttendanceState.branch_id == branch_id,
-                GateAttendanceState.student_id == student.id,
-            )
-            .with_for_update()
+        state_query = select(GateAttendanceState).where(
+            GateAttendanceState.organization_id == organization_id,
+            GateAttendanceState.branch_id == branch_id,
+            GateAttendanceState.student_id == student.id,
         )
+        state = session.scalar(lock_row_query_if_supported(session, state_query))
         if state is None:
             raise RuntimeError("The locked student gate state could not be loaded.")
 
@@ -162,11 +167,12 @@ def correct_gate_state(
         state.last_event_id = None
         state.last_event_at = created_at
 
+        audit_model = audit_model_for_session(session)
         session.add(
-            AuditEvent(
+            audit_model(
                 organization_id=organization_id,
                 branch_id=branch_id,
-                actor_type="USER",
+                actor_type=actor_type,
                 actor_id=actor_id,
                 action="attendance.gate_state.corrected",
                 target_type="GATE_ATTENDANCE_STATE",

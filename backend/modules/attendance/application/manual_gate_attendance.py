@@ -8,14 +8,19 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
-from sqlalchemy import select, text
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from backend.models import Student
-from backend.models.audit_event import AuditEvent
 from backend.models.gate_attendance import GateAttendanceState
 from backend.models.gate_attendance_manual_event import GateAttendanceManualEvent
+from backend.modules.attendance.application.database_compat import (
+    audit_model_for_session,
+    gate_write_transaction,
+    insert_for_session,
+    lock_idempotency_key,
+    lock_row_query_if_supported,
+)
 from backend.modules.attendance.domain.errors import (
     ConflictError, ForbiddenError, NotFoundError, ValidationError,
 )
@@ -51,7 +56,10 @@ def record_manual_gate_event(
     actor_id: str,
     organization_id: int,
     branch_id: int,
+    actor_type: Literal["USER", "LOCAL_ADMIN"] = "USER",
 ) -> ManualGateEventResult:
+    if actor_type not in ("USER", "LOCAL_ADMIN"):
+        raise ForbiddenError("Unsupported manual gate-event actor type.")
     if not actor_id or len(actor_id) > 128:
         raise ForbiddenError("Authenticated staff identity is missing.")
     if (
@@ -91,6 +99,7 @@ def record_manual_gate_event(
         "verified_student_number": command.verified_student_number,
         "reason": reason,
         "actor_id": actor_id,
+        "actor_type": actor_type,
         "organization_id": organization_id,
         "branch_id": branch_id,
     }
@@ -98,11 +107,10 @@ def record_manual_gate_event(
         json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
 
-    with session_factory.begin() as session:
-        # Serialize duplicate manual_event_id retries, including the first insert.
-        session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-            {"key": f"manual-gate:{command.manual_event_id}"},
+    with gate_write_transaction(session_factory) as session:
+        # PostgreSQL uses an advisory key lock; SQLite already holds BEGIN IMMEDIATE.
+        lock_idempotency_key(
+            session, namespace="manual-gate", identifier=command.manual_event_id
         )
         existing = session.get(GateAttendanceManualEvent, command.manual_event_id)
         if existing is not None:
@@ -142,7 +150,7 @@ def record_manual_gate_event(
                 )
 
         session.execute(
-            pg_insert(GateAttendanceState)
+            insert_for_session(session, GateAttendanceState)
             .values(
                 organization_id=organization_id,
                 branch_id=branch_id,
@@ -153,15 +161,12 @@ def record_manual_gate_event(
                 index_elements=["organization_id", "branch_id", "student_id"]
             )
         )
-        state = session.scalar(
-            select(GateAttendanceState)
-            .where(
-                GateAttendanceState.organization_id == organization_id,
-                GateAttendanceState.branch_id == branch_id,
-                GateAttendanceState.student_id == student.id,
-            )
-            .with_for_update()
+        state_query = select(GateAttendanceState).where(
+            GateAttendanceState.organization_id == organization_id,
+            GateAttendanceState.branch_id == branch_id,
+            GateAttendanceState.student_id == student.id,
         )
+        state = session.scalar(lock_row_query_if_supported(session, state_query))
         if state is None:
             raise RuntimeError("The locked student gate state could not be loaded.")
 
@@ -195,11 +200,12 @@ def record_manual_gate_event(
         state.last_event_id = None
         state.last_event_at = occurred_at
 
+        audit_model = audit_model_for_session(session)
         session.add(
-            AuditEvent(
+            audit_model(
                 organization_id=organization_id,
                 branch_id=branch_id,
-                actor_type="USER",
+                actor_type=actor_type,
                 actor_id=actor_id,
                 action="attendance.gate_event.manual_recorded",
                 target_type="GATE_ATTENDANCE_MANUAL_EVENT",
