@@ -49,13 +49,15 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "attendance_points",
                     "attendance_devices",
                     "local_gate_audit_events",
+                    "gate_attendance_manual_events",
+                    "gate_attendance_corrections",
                     "alembic_version",
                 }
                 self.assertTrue(expected.issubset(tables), expected - tables)
                 version = connection.execute(
                     "SELECT version_num FROM alembic_version"
                 ).fetchone()[0]
-                self.assertEqual(version, "20261219_sqlite_gate")
+                self.assertEqual(version, "20261224_sqlite_admin")
                 self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
 
