@@ -1,5 +1,7 @@
 # HUD-BE-01 — Backend Specification Review Index
 
+- **HUD-ACA-005 v1.0 — Academic Calendar, Stage, Enrolment and Lecture Domain Contract:** approved domain-design baseline; migration planning may proceed, but implementation/database changes require separate authorization.
+
 **Status:** DRAFT — phase not closed.  
 **Owner review applied:** scheduling of non-immediate work has been recorded in the deferral register.
 
