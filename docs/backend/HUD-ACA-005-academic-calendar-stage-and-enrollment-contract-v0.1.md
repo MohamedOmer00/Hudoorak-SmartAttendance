@@ -255,7 +255,7 @@ The relation must prove that both sides match on:
 - specialization and StudyLevel;
 - AcademicTerm (through the offering).
 
-The link may carry these parent-derived scope columns to support composite foreign keys. Such columns are populated by the service, not supplied as independent user decisions.
+The link must carry these parent-derived scope columns to support composite foreign keys: academic_year_id, academic_stage_id, specialization_id, and study_level_id, in addition to its current organization, branch, term, offering, and group identifiers. Such columns are populated by the service, not supplied as independent user decisions. Composite foreign keys must bind the tuple to both the selected CourseOffering and AcademicGroup.
 
 StudentCourseEnrollment remains a historical link between a StudentTermEnrollment and an eligible CourseOfferingGroup. Preserve the current design principle:
 - enrolment must be active;
@@ -291,7 +291,7 @@ A session cannot become scheduled or accept attendance without at least one vali
 
 Keep this as the bridge between one actual LectureSession and one or more CourseOfferings.
 
-Each bridge row identifies the specific offering and its AcademicTerm. It must ensure:
+Each bridge row identifies the specific offering and its AcademicTerm. Its target scope columns are organization_id, branch_id, academic_year_id, academic_stage_id, academic_term_id, lecture_session_id, and course_offering_id. It must ensure:
 - the session and offering belong to the same organization, branch, and AcademicYear;
 - the offering's term/stage are retained on the link;
 - different stages can be linked to one session;
@@ -302,7 +302,7 @@ A session that serves several courses in one stage, or several stages, remains o
 
 #### LectureAttendance
 
-Retain one attendance fact per student term enrolment and actual lecture session. The student's term/year/stage are derived from that student's StudentTermEnrollment, not from a single term stored on LectureSession.
+Retain one attendance fact per student term enrolment and actual lecture session. Keep academic_term_id and add academic_year_id and academic_stage_id as derived consistency keys from that student's StudentTermEnrollment. These values must not be supplied independently by the client. The student's term/year/stage are not taken from a single term stored on LectureSession.
 
 The target foreign keys should therefore:
 - scope the session by organization, branch, and AcademicYear;
@@ -356,7 +356,8 @@ erDiagram
     COURSE_OFFERING ||--o{ LECTURE_SESSION_OFFERING : taught_as
     LECTURE_SESSION ||--o{ LECTURE_ATTENDANCE : records
     STUDENT_TERM_ENROLLMENT ||--o{ LECTURE_ATTENDANCE : attends
-    STUDENT_TERM_ENROLLMENT ||--o{ STUDENT_ACADEMIC_TRANSITION_EVENT : from_or_to
+    STUDENT_TERM_ENROLLMENT ||--o{ STUDENT_ACADEMIC_TRANSITION_EVENT : from_enrolment
+    STUDENT_TERM_ENROLLMENT ||--o{ STUDENT_ACADEMIC_TRANSITION_EVENT : to_enrolment
 ```
 
 A shared LectureSession may be linked through LectureSessionOffering to multiple CourseOfferings from different AcademicStages, but all linked offerings must belong to the same AcademicYear and their own term date ranges must cover the session.
