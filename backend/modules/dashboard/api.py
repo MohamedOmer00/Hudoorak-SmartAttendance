@@ -29,6 +29,14 @@ DASHBOARD_PERMISSIONS = frozenset({
     "attendance.gate.correct",
     "attendance.gate.manual",
     "roles.assign",
+    "identity.users.manage",
+    "identity.memberships.manage",
+    "academic.structure.manage",
+    "academic.students.manage",
+    "academic.enrollments.manage",
+    "academic.courses.manage",
+    "academic.schedule.manage",
+    "academic.lecture_attendance.manual",
 })
 KHARTOUM_TZ = timezone(timedelta(hours=2), name="Africa/Khartoum")
 
@@ -86,41 +94,52 @@ def dashboard_summary(
         def count(statement) -> int:
             return int(db.scalar(statement) or 0)
 
-        metrics = {
-            "students": count(
+        metrics = {}
+
+        if "academic.students.manage" in principal.permissions:
+            metrics["students"] = count(
                 select(func.count()).select_from(Student).where(
                     Student.organization_id == principal.organization_id,
                     Student.branch_id == principal.branch_id,
                 )
-            ),
-            "active_students": count(
+            )
+            metrics["active_students"] = count(
                 select(func.count()).select_from(Student).where(
                     Student.organization_id == principal.organization_id,
                     Student.branch_id == principal.branch_id,
                     Student.status == "active",
                 )
-            ),
-            "inside_now": count(
-                select(func.count()).select_from(GateAttendanceState).where(
-                    GateAttendanceState.organization_id == principal.organization_id,
-                    GateAttendanceState.branch_id == principal.branch_id,
-                    GateAttendanceState.state == "INSIDE",
-                )
-            ),
-            "attendance_points": count(
+            )
+
+        if "attendance.points.manage" in principal.permissions:
+            metrics["attendance_points"] = count(
                 select(func.count()).select_from(AttendancePoint).where(
                     AttendancePoint.organization_id == principal.organization_id,
                     AttendancePoint.branch_id == principal.branch_id,
                 )
-            ),
-            "active_devices": count(
+            )
+
+        if "attendance.devices.manage" in principal.permissions:
+            metrics["active_devices"] = count(
                 select(func.count()).select_from(AttendanceDevice).where(
                     AttendanceDevice.organization_id == principal.organization_id,
                     AttendanceDevice.branch_id == principal.branch_id,
                     AttendanceDevice.status == "active",
                 )
-            ),
-            "today_entries": count(
+            )
+
+        if principal.permissions.intersection({
+            "attendance.gate.correct",
+            "attendance.gate.manual",
+        }):
+            metrics["inside_now"] = count(
+                select(func.count()).select_from(GateAttendanceState).where(
+                    GateAttendanceState.organization_id == principal.organization_id,
+                    GateAttendanceState.branch_id == principal.branch_id,
+                    GateAttendanceState.state == "INSIDE",
+                )
+            )
+            metrics["today_entries"] = count(
                 select(func.count()).select_from(GateAttendanceEvent).where(
                     GateAttendanceEvent.organization_id == principal.organization_id,
                     GateAttendanceEvent.branch_id == principal.branch_id,
@@ -128,8 +147,8 @@ def dashboard_summary(
                     GateAttendanceEvent.occurred_at >= start_utc,
                     GateAttendanceEvent.occurred_at < end_utc,
                 )
-            ),
-            "today_exits": count(
+            )
+            metrics["today_exits"] = count(
                 select(func.count()).select_from(GateAttendanceEvent).where(
                     GateAttendanceEvent.organization_id == principal.organization_id,
                     GateAttendanceEvent.branch_id == principal.branch_id,
@@ -137,8 +156,7 @@ def dashboard_summary(
                     GateAttendanceEvent.occurred_at >= start_utc,
                     GateAttendanceEvent.occurred_at < end_utc,
                 )
-            ),
-        }
+            )
 
         return {
             "organization": {"id": organization.id, "name": organization.name, "code": organization.code},

@@ -17,7 +17,8 @@ from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_ad
 from backend.modules.courses.enrollment_sync import sync_course_enrollments
 
 router = APIRouter(prefix="/api/v1/admin/courses", tags=["Administration - Courses and Offerings"])
-_admin = _require_admin_permission("roles.assign")
+_course_admin = _require_admin_permission("academic.courses.manage")
+_schedule_admin = _require_admin_permission("academic.schedule.manage")
 
 
 class CourseCreate(BaseModel):
@@ -112,7 +113,7 @@ def _offering_in_scope(db, offering_id: int, actor: AttendanceAdminPrincipal) ->
 
 
 @router.get("/catalog")
-def list_courses(q: str | None = None, department_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_courses(q: str | None = None, department_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     with SessionLocal() as db:
         stmt = select(Course).where(Course.organization_id == actor.organization_id)
         if department_id is not None:
@@ -124,7 +125,7 @@ def list_courses(q: str | None = None, department_id: int | None = None, actor: 
 
 
 @router.post("/catalog", status_code=201)
-def create_course(payload: CourseCreate, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def create_course(payload: CourseCreate, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     if payload.status not in {"active", "inactive", "archived"}:
         raise HTTPException(422, "حالة المقرر غير صالحة.")
     try:
@@ -149,7 +150,7 @@ def create_course(payload: CourseCreate, actor: AttendanceAdminPrincipal = Depen
 
 
 @router.patch("/catalog/{course_id}")
-def update_course(course_id: int, payload: CourseUpdate, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def update_course(course_id: int, payload: CourseUpdate, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     values = payload.model_dump(exclude_unset=True)
     if not values:
         raise HTTPException(422, "لم يتم إرسال حقول لتحديث المقرر.")
@@ -171,7 +172,7 @@ def update_course(course_id: int, payload: CourseUpdate, actor: AttendanceAdminP
 
 
 @router.get("/offerings")
-def list_offerings(term_id: int | None = None, specialization_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_offerings(term_id: int | None = None, specialization_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     with SessionLocal() as db:
         stmt = select(CourseOffering).where(
             CourseOffering.organization_id == actor.organization_id, CourseOffering.branch_id == actor.branch_id,
@@ -185,7 +186,7 @@ def list_offerings(term_id: int | None = None, specialization_id: int | None = N
 
 
 @router.post("/offerings", status_code=201)
-def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     if payload.status not in {"planned", "active"}:
         raise HTTPException(422, "يبدأ طرح المقرر بحالة planned أو active.")
     try:
@@ -232,7 +233,7 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
 
 
 @router.patch("/offerings/{offering_id}/status")
-def update_offering_status(offering_id: int, status: str, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def update_offering_status(offering_id: int, status: str, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     if status not in {"planned", "active", "closed", "cancelled"}:
         raise HTTPException(422, "حالة طرح المقرر غير صالحة.")
     try:
@@ -247,7 +248,7 @@ def update_offering_status(offering_id: int, status: str, actor: AttendanceAdmin
 
 
 @router.get("/offerings/{offering_id}/groups")
-def list_offering_groups(offering_id: int, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_offering_groups(offering_id: int, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     with SessionLocal() as db:
         offering = _offering_in_scope(db, offering_id, actor)
         links = db.scalars(select(CourseOfferingGroup).where(
@@ -259,7 +260,7 @@ def list_offering_groups(offering_id: int, actor: AttendanceAdminPrincipal = Dep
 
 
 @router.post("/offerings/{offering_id}/groups", status_code=201)
-def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     try:
         with SessionLocal.begin() as db:
             offering = _offering_in_scope(db, offering_id, actor)
@@ -311,7 +312,7 @@ def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, acto
 
 
 @router.get("/student-enrollments")
-def list_student_course_enrollments(term_id: int | None = None, offering_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_student_course_enrollments(term_id: int | None = None, offering_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_course_admin)):
     with SessionLocal() as db:
         stmt = select(StudentCourseEnrollment, CourseOffering, Course).join(
             CourseOffering,
@@ -342,7 +343,7 @@ def list_student_course_enrollments(term_id: int | None = None, offering_id: int
 
 
 @router.get("/sessions")
-def list_lecture_sessions(actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_lecture_sessions(actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     with SessionLocal() as db:
         sessions = db.scalars(select(LectureSession).where(
             LectureSession.organization_id == actor.organization_id, LectureSession.branch_id == actor.branch_id,
@@ -369,7 +370,7 @@ def list_lecture_sessions(actor: AttendanceAdminPrincipal = Depends(_admin)):
 
 
 @router.post("/sessions", status_code=201)
-def create_lecture_session(payload: LectureSessionCreate, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def create_lecture_session(payload: LectureSessionCreate, actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     try:
         with SessionLocal.begin() as db:
             _active_branch(db, actor)
@@ -429,7 +430,7 @@ def create_lecture_session(payload: LectureSessionCreate, actor: AttendanceAdmin
 
 
 @router.post("/sessions/{session_id}/offerings", status_code=201)
-def attach_offering_to_session(session_id: int, payload: SessionOfferingInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def attach_offering_to_session(session_id: int, payload: SessionOfferingInput, actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     try:
         with SessionLocal.begin() as db:
             session = db.scalar(select(LectureSession).where(

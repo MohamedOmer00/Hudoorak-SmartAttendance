@@ -15,9 +15,8 @@ from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_ad
 
 router = APIRouter(prefix="/api/v1/admin/students", tags=["Administration - Students"])
 
-# Until the dedicated academic permission catalogue is introduced, student
-# administration is restricted to the existing delegated administration grant.
-_admin = _require_admin_permission("roles.assign")
+# Student records are managed independently from identity and role administration.
+_admin = _require_admin_permission("academic.students.manage")
 
 
 class StudentCreateInput(BaseModel):

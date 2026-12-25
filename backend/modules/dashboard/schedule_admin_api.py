@@ -13,7 +13,8 @@ from backend.models.student import Student
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
 
 router = APIRouter(prefix="/api/v1/admin/schedule", tags=["Administration - Timetable and Lecture Attendance"])
-_admin = _require_admin_permission("roles.assign")
+_schedule_admin = _require_admin_permission("academic.schedule.manage")
+_lecture_attendance_admin = _require_admin_permission("academic.lecture_attendance.manual")
 
 class EmployeeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -43,13 +44,13 @@ def _session_in_scope(db, session_id: int, actor: AttendanceAdminPrincipal) -> L
     return row
 
 @router.get("/employees")
-def list_employees(actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_employees(actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     with SessionLocal() as db:
         rows = db.scalars(select(Employee).where(Employee.organization_id == actor.organization_id, Employee.branch_id == actor.branch_id).order_by(Employee.full_name)).all()
         return {"items": [{"id": x.id, "employee_code": x.employee_code, "full_name": x.full_name, "email": x.email, "phone": x.phone, "status": x.status} for x in rows]}
 
 @router.post("/employees", status_code=201)
-def create_employee(payload: EmployeeCreate, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def create_employee(payload: EmployeeCreate, actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     try:
         with SessionLocal.begin() as db:
             row = Employee(organization_id=actor.organization_id, branch_id=actor.branch_id,
@@ -64,13 +65,13 @@ def create_employee(payload: EmployeeCreate, actor: AttendanceAdminPrincipal = D
         raise HTTPException(503, "تعذر حفظ سجل الموظف.") from exc
 
 @router.get("/rooms")
-def list_rooms(actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_rooms(actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     with SessionLocal() as db:
         rows = db.scalars(select(Room).where(Room.organization_id == actor.organization_id, Room.branch_id == actor.branch_id).order_by(Room.code)).all()
         return {"items": [{"id": x.id, "code": x.code, "name": x.name, "capacity": x.capacity, "status": x.status} for x in rows]}
 
 @router.post("/rooms", status_code=201)
-def create_room(payload: RoomCreate, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def create_room(payload: RoomCreate, actor: AttendanceAdminPrincipal = Depends(_schedule_admin)):
     try:
         with SessionLocal.begin() as db:
             row = Room(organization_id=actor.organization_id, branch_id=actor.branch_id,
@@ -83,7 +84,7 @@ def create_room(payload: RoomCreate, actor: AttendanceAdminPrincipal = Depends(_
         raise HTTPException(503, "تعذر حفظ القاعة.") from exc
 
 @router.post("/sessions/{session_id}/attendance", status_code=201)
-def mark_manual_lecture_attendance(session_id: int, payload: ManualAttendanceInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def mark_manual_lecture_attendance(session_id: int, payload: ManualAttendanceInput, actor: AttendanceAdminPrincipal = Depends(_lecture_attendance_admin)):
     try:
         with SessionLocal.begin() as db:
             session = _session_in_scope(db, session_id, actor)
@@ -148,7 +149,7 @@ def mark_manual_lecture_attendance(session_id: int, payload: ManualAttendanceInp
         raise HTTPException(503, "تعذر حفظ سجل حضور المحاضرة.") from exc
 
 @router.get("/sessions/{session_id}/attendance")
-def list_lecture_attendance(session_id: int, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_lecture_attendance(session_id: int, actor: AttendanceAdminPrincipal = Depends(_lecture_attendance_admin)):
     with SessionLocal() as db:
         session = _session_in_scope(db, session_id, actor)
         rows = db.execute(select(LectureAttendance, StudentTermEnrollment, Student).join(

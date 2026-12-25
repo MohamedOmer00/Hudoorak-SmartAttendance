@@ -1,0 +1,382 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from backend.database import Base
+from backend.models.academic import (
+    AcademicGroup,
+    AcademicTerm,
+    AcademicYear,
+    Department,
+    Faculty,
+    Specialization,
+    StudentTermEnrollment,
+    StudyLevel,
+)
+from backend.models.branch import Branch
+from backend.models.courses import Course
+from backend.models.employee import Employee
+from backend.models.membership import Membership
+from backend.models.membership_role import MembershipRole
+from backend.models.organization import Organization
+from backend.models.permission import Permission
+from backend.models.role import Role
+from backend.models.role_permission import RolePermission
+from backend.models.student import Student
+from backend.models.user import User
+from backend.models.user_session import UserSession
+from backend.modules.accounts.application.session_service import create_session
+from backend.modules.attendance import attendance_auth
+from backend.modules.attendance.attendance_auth import resolve_attendance_admin_principal
+from backend.modules.dashboard import (
+    academic_admin_api,
+    course_admin_api,
+    identity_admin_api,
+    role_admin_api,
+    schedule_admin_api,
+    student_admin_api,
+)
+
+
+ALL_PERMISSION_CODES = (
+    "attendance.points.manage",
+    "attendance.devices.manage",
+    "retention.holds.manage",
+    "attendance.gate.correct",
+    "attendance.gate.manual",
+    "roles.assign",
+    "identity.users.manage",
+    "identity.memberships.manage",
+    "academic.structure.manage",
+    "academic.students.manage",
+    "academic.enrollments.manage",
+    "academic.courses.manage",
+    "academic.schedule.manage",
+    "academic.lecture_attendance.manual",
+)
+ACADEMIC_EMPLOYEE_PERMISSIONS = (
+    "academic.structure.manage",
+    "academic.students.manage",
+    "academic.enrollments.manage",
+    "academic.courses.manage",
+    "academic.schedule.manage",
+)
+
+
+class AdminPermissionBoundaryHttpTests(unittest.TestCase):
+    """HTTP-level permission and tenant/branch boundary tests."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        cls.SessionFactory = sessionmaker(
+            bind=cls.engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        tables = [
+            Organization.__table__,
+            Branch.__table__,
+            User.__table__,
+            Membership.__table__,
+            Role.__table__,
+            Permission.__table__,
+            RolePermission.__table__,
+            MembershipRole.__table__,
+            UserSession.__table__,
+            Student.__table__,
+            Faculty.__table__,
+            Department.__table__,
+            Specialization.__table__,
+            AcademicYear.__table__,
+            AcademicTerm.__table__,
+            StudyLevel.__table__,
+            AcademicGroup.__table__,
+            StudentTermEnrollment.__table__,
+            Course.__table__,
+            Employee.__table__,
+        ]
+        Base.metadata.create_all(cls.engine, tables=tables)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.engine.dispose()
+
+    def setUp(self) -> None:
+        self.patches = [
+            patch.object(attendance_auth, "SessionLocal", self.SessionFactory),
+            patch.object(identity_admin_api, "SessionLocal", self.SessionFactory),
+            patch.object(role_admin_api, "SessionLocal", self.SessionFactory),
+            patch.object(academic_admin_api, "SessionLocal", self.SessionFactory),
+            patch.object(student_admin_api, "SessionLocal", self.SessionFactory),
+            patch.object(course_admin_api, "SessionLocal", self.SessionFactory),
+            patch.object(schedule_admin_api, "SessionLocal", self.SessionFactory),
+        ]
+        for item in self.patches:
+            item.start()
+
+        self.tokens: dict[str, str] = {}
+        with self.SessionFactory.begin() as db:
+            org_a = Organization(name="Permission Test Institution A", code="PT-A", status="active")
+            org_b = Organization(name="Permission Test Institution B", code="PT-B", status="active")
+            db.add_all([org_a, org_b])
+            db.flush()
+
+            branch_a1 = Branch(
+                organization_id=org_a.id,
+                name="Institution A - Branch 1",
+                code="A-1",
+                status="active",
+            )
+            branch_a2 = Branch(
+                organization_id=org_a.id,
+                name="Institution A - Branch 2",
+                code="A-2",
+                status="active",
+            )
+            branch_b1 = Branch(
+                organization_id=org_b.id,
+                name="Institution B - Branch 1",
+                code="B-1",
+                status="active",
+            )
+            db.add_all([branch_a1, branch_a2, branch_b1])
+            db.flush()
+
+            self.org_a_id = org_a.id
+            self.org_b_id = org_b.id
+            self.branch_a1_id = branch_a1.id
+            self.branch_a2_id = branch_a2.id
+            self.branch_b1_id = branch_b1.id
+
+            permissions = {
+                code: Permission(code=code, name=code)
+                for code in ALL_PERMISSION_CODES
+            }
+            db.add_all(permissions.values())
+            db.flush()
+
+            def new_user(key: str) -> User:
+                user = User(
+                    email=f"{key}@permission-test.invalid",
+                    password_hash="test-only-not-used-for-login",
+                    is_active=True,
+                )
+                db.add(user)
+                db.flush()
+                return user
+
+            def new_membership(user: User, organization: Organization) -> Membership:
+                membership = Membership(
+                    user_id=user.id,
+                    organization_id=organization.id,
+                    status="active",
+                )
+                db.add(membership)
+                db.flush()
+                return membership
+
+            admin = new_user("system-admin")
+            academic_a1 = new_user("academic-a1")
+            academic_a2 = new_user("academic-a2")
+            no_permissions = new_user("active-member-no-permissions")
+
+            admin_membership = new_membership(admin, org_a)
+            academic_a1_membership = new_membership(academic_a1, org_a)
+            academic_a2_membership = new_membership(academic_a2, org_a)
+            new_membership(no_permissions, org_a)
+            # An active membership in Institution B still grants no permissions by itself.
+            new_membership(no_permissions, org_b)
+
+            def grant_test_role(
+                *,
+                membership: Membership,
+                organization: Organization,
+                branch: Branch,
+                role_code: str,
+                permission_codes: tuple[str, ...],
+                granted_by: User,
+            ) -> None:
+                role = Role(
+                    organization_id=organization.id,
+                    code=role_code,
+                    name=role_code,
+                    is_system=False,
+                    is_active=True,
+                )
+                db.add(role)
+                db.flush()
+                db.add_all([
+                    RolePermission(role_id=role.id, permission_id=permissions[code].id)
+                    for code in permission_codes
+                ])
+                db.add(MembershipRole(
+                    membership_id=membership.id,
+                    organization_id=organization.id,
+                    role_id=role.id,
+                    branch_id=branch.id,
+                    granted_by=granted_by.id,
+                ))
+
+            grant_test_role(
+                membership=admin_membership,
+                organization=org_a,
+                branch=branch_a1,
+                role_code="test_system_administrator",
+                permission_codes=ALL_PERMISSION_CODES,
+                granted_by=admin,
+            )
+            grant_test_role(
+                membership=academic_a1_membership,
+                organization=org_a,
+                branch=branch_a1,
+                role_code="test_academic_employee_a1",
+                permission_codes=ACADEMIC_EMPLOYEE_PERMISSIONS,
+                granted_by=admin,
+            )
+            grant_test_role(
+                membership=academic_a2_membership,
+                organization=org_a,
+                branch=branch_a2,
+                role_code="test_academic_employee_a2",
+                permission_codes=ACADEMIC_EMPLOYEE_PERMISSIONS,
+                granted_by=admin,
+            )
+
+            for key, user in (
+                ("admin", admin),
+                ("academic_a1", academic_a1),
+                ("academic_a2", academic_a2),
+                ("no_permissions", no_permissions),
+            ):
+                self.tokens[key] = create_session(db, user.id).token
+
+        app = FastAPI()
+        app.state.attendance_admin_authorizer = resolve_attendance_admin_principal
+        app.include_router(identity_admin_api.router)
+        app.include_router(role_admin_api.router)
+        app.include_router(academic_admin_api.router)
+        app.include_router(student_admin_api.router)
+        app.include_router(course_admin_api.router)
+        app.include_router(schedule_admin_api.router)
+        self.client = TestClient(app)
+
+    def tearDown(self) -> None:
+        self.client.close()
+        for item in reversed(self.patches):
+            item.stop()
+
+    def headers(
+        self,
+        actor: str,
+        organization_id: int | None = None,
+        branch_id: int | None = None,
+    ) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.tokens[actor]}",
+            "X-Organization-ID": str(organization_id or self.org_a_id),
+            "X-Branch-ID": str(branch_id or self.branch_a1_id),
+        }
+
+    def test_system_administrator_can_manage_identity_and_academic_structure(self) -> None:
+        headers = self.headers("admin")
+        users = self.client.get("/api/v1/admin/identity/users", headers=headers)
+        memberships = self.client.get("/api/v1/admin/identity/memberships", headers=headers)
+        faculty = self.client.post(
+            "/api/v1/admin/academic/resources/faculties",
+            headers=headers,
+            json={"code": "SCI", "name": "Science"},
+        )
+
+        self.assertEqual(users.status_code, 200, users.text)
+        self.assertEqual(memberships.status_code, 200, memberships.text)
+        self.assertEqual(faculty.status_code, 201, faculty.text)
+        self.assertEqual(faculty.json()["code"], "SCI")
+
+    def test_academic_employee_can_manage_academic_domains(self) -> None:
+        headers = self.headers("academic_a1")
+        faculty = self.client.get("/api/v1/admin/academic/resources/faculties", headers=headers)
+        enrollments = self.client.get("/api/v1/admin/academic/enrollments", headers=headers)
+        students = self.client.get("/api/v1/admin/students", headers=headers)
+        courses = self.client.get("/api/v1/admin/courses/catalog", headers=headers)
+        employees = self.client.get("/api/v1/admin/schedule/employees", headers=headers)
+
+        self.assertEqual(faculty.status_code, 200, faculty.text)
+        self.assertEqual(enrollments.status_code, 200, enrollments.text)
+        self.assertEqual(students.status_code, 200, students.text)
+        self.assertEqual(courses.status_code, 200, courses.text)
+        self.assertEqual(employees.status_code, 200, employees.text)
+
+    def test_academic_employee_is_denied_identity_and_role_administration(self) -> None:
+        headers = self.headers("academic_a1")
+        users = self.client.get("/api/v1/admin/identity/users", headers=headers)
+        assignment = self.client.post(
+            "/api/v1/admin/identity/role-assignments",
+            headers=headers,
+            json={"membership_id": 1, "role_id": 1, "branch_id": self.branch_a1_id},
+        )
+        role_update = self.client.put(
+            "/api/v1/admin/identity/roles/1",
+            headers=headers,
+            json={"name": "Edited Role", "description": None, "is_active": True, "permissions": []},
+        )
+
+        self.assertEqual(users.status_code, 403, users.text)
+        self.assertEqual(assignment.status_code, 403, assignment.text)
+        self.assertEqual(role_update.status_code, 403, role_update.text)
+
+    def test_tenant_and_branch_scope_cannot_be_changed_with_headers(self) -> None:
+        wrong_branch = self.client.get(
+            "/api/v1/admin/students",
+            headers=self.headers("academic_a1", self.org_a_id, self.branch_a2_id),
+        )
+        no_membership_in_other_org = self.client.get(
+            "/api/v1/admin/students",
+            headers=self.headers("academic_a1", self.org_b_id, self.branch_b1_id),
+        )
+        active_membership_without_role = self.client.get(
+            "/api/v1/admin/students",
+            headers=self.headers("no_permissions", self.org_b_id, self.branch_b1_id),
+        )
+        other_branch_role_used_correctly = self.client.get(
+            "/api/v1/admin/students",
+            headers=self.headers("academic_a2", self.org_a_id, self.branch_a2_id),
+        )
+        other_branch_role_cannot_be_reused = self.client.get(
+            "/api/v1/admin/students",
+            headers=self.headers("academic_a2", self.org_a_id, self.branch_a1_id),
+        )
+
+        self.assertEqual(wrong_branch.status_code, 403, wrong_branch.text)
+        self.assertEqual(no_membership_in_other_org.status_code, 403, no_membership_in_other_org.text)
+        self.assertEqual(active_membership_without_role.status_code, 403, active_membership_without_role.text)
+        self.assertEqual(other_branch_role_used_correctly.status_code, 200, other_branch_role_used_correctly.text)
+        self.assertEqual(other_branch_role_cannot_be_reused.status_code, 403, other_branch_role_cannot_be_reused.text)
+
+    def test_active_membership_is_not_enough_and_manual_lecture_attendance_is_separate(self) -> None:
+        no_permissions = self.client.get(
+            "/api/v1/admin/students",
+            headers=self.headers("no_permissions"),
+        )
+        manual_lecture_attendance = self.client.get(
+            "/api/v1/admin/schedule/sessions/999/attendance",
+            headers=self.headers("academic_a1"),
+        )
+
+        self.assertEqual(no_permissions.status_code, 403, no_permissions.text)
+        self.assertEqual(manual_lecture_attendance.status_code, 403, manual_lecture_attendance.text)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

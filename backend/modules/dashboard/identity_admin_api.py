@@ -55,8 +55,14 @@ class MembershipStatusInput(BaseModel):
     status: str = Field(pattern="^(pending|active|suspended|revoked)$")
 
 
-def _require_identity_admin(
-    actor: AttendanceAdminPrincipal = Depends(_require_admin_permission("roles.assign")),
+def _require_users_admin(
+    actor: AttendanceAdminPrincipal = Depends(_require_admin_permission("identity.users.manage")),
+) -> AttendanceAdminPrincipal:
+    return actor
+
+
+def _require_memberships_admin(
+    actor: AttendanceAdminPrincipal = Depends(_require_admin_permission("identity.memberships.manage")),
 ) -> AttendanceAdminPrincipal:
     return actor
 
@@ -79,7 +85,7 @@ def list_users(
     search: str | None = Query(default=None, max_length=254),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_users_admin),
 ):
     with SessionLocal() as db:
         statement = (
@@ -101,7 +107,7 @@ def list_users(
 @router.post("/users", status_code=201)
 def create_user(
     payload: UserCreateInput,
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_users_admin),
 ):
     try:
         with SessionLocal.begin() as db:
@@ -125,7 +131,7 @@ def create_user(
 def change_user_status(
     user_id: int,
     payload: UserStatusInput,
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_users_admin),
 ):
     with SessionLocal.begin() as db:
         user = db.scalar(
@@ -143,7 +149,7 @@ def change_user_status(
 
 @router.get("/memberships")
 def list_memberships(
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_memberships_admin),
 ):
     with SessionLocal() as db:
         rows = db.execute(
@@ -168,7 +174,7 @@ def list_memberships(
 @router.post("/memberships", status_code=201)
 def add_membership(
     payload: MembershipCreateInput,
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_memberships_admin),
 ):
     try:
         with SessionLocal.begin() as db:
@@ -201,7 +207,7 @@ def add_membership(
 def update_membership_status(
     membership_id: int,
     payload: MembershipStatusInput,
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_memberships_admin),
 ):
     try:
         with SessionLocal.begin() as db:
@@ -230,7 +236,7 @@ def update_membership_status(
 
 @router.get("/roles")
 def list_assignable_roles(
-    actor: AttendanceAdminPrincipal = Depends(_require_identity_admin),
+    actor: AttendanceAdminPrincipal = Depends(_require_admin_permission("roles.assign")),
 ):
     with SessionLocal() as db:
         roles = db.scalars(

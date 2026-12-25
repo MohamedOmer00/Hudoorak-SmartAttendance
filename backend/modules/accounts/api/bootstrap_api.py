@@ -36,6 +36,14 @@ INITIAL_ADMIN_PERMISSIONS = (
     "attendance.gate.correct",
     "attendance.gate.manual",
     "roles.assign",
+    "identity.users.manage",
+    "identity.memberships.manage",
+    "academic.structure.manage",
+    "academic.students.manage",
+    "academic.enrollments.manage",
+    "academic.courses.manage",
+    "academic.schedule.manage",
+    "academic.lecture_attendance.manual",
 )
 
 

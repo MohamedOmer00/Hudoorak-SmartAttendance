@@ -19,7 +19,8 @@ from backend.modules.courses.enrollment_sync import sync_course_enrollments
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
 
 router = APIRouter(prefix="/api/v1/admin/academic", tags=["Administration - Academic Structure"])
-_admin = _require_admin_permission("roles.assign")
+_structure_admin = _require_admin_permission("academic.structure.manage")
+_enrollments_admin = _require_admin_permission("academic.enrollments.manage")
 
 RESOURCES = {
     "faculties": Faculty,
@@ -144,7 +145,7 @@ def _validate_resource(db, kind: str, values: dict, actor):
 
 
 @router.get("/resources/{kind}")
-def list_resources(kind: str, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_resources(kind: str, actor: AttendanceAdminPrincipal = Depends(_structure_admin)):
     model = RESOURCES.get(kind)
     if model is None: raise HTTPException(404, "نوع المورد الأكاديمي غير معروف.")
     with SessionLocal() as db:
@@ -155,7 +156,7 @@ def list_resources(kind: str, actor: AttendanceAdminPrincipal = Depends(_admin))
 
 
 @router.post("/resources/{kind}", status_code=201)
-def create_resource(kind: str, payload: AcademicResourceInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def create_resource(kind: str, payload: AcademicResourceInput, actor: AttendanceAdminPrincipal = Depends(_structure_admin)):
     model = RESOURCES.get(kind)
     if model is None: raise HTTPException(404, "نوع المورد الأكاديمي غير معروف.")
     values = payload.model_dump(exclude_unset=True)
@@ -190,7 +191,7 @@ def create_resource(kind: str, payload: AcademicResourceInput, actor: Attendance
 
 
 @router.patch("/resources/{kind}/{resource_id}")
-def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput, actor: AttendanceAdminPrincipal = Depends(_structure_admin)):
     model = RESOURCES.get(kind)
     if model is None: raise HTTPException(404, "نوع المورد الأكاديمي غير معروف.")
     values = payload.model_dump(exclude_unset=True)
@@ -229,7 +230,7 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
 
 
 @router.get("/enrollments")
-def list_enrollments(term_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def list_enrollments(term_id: int | None = None, actor: AttendanceAdminPrincipal = Depends(_enrollments_admin)):
     with SessionLocal() as db:
         stmt = select(StudentTermEnrollment).where(
             StudentTermEnrollment.organization_id == actor.organization_id,
@@ -240,7 +241,7 @@ def list_enrollments(term_id: int | None = None, actor: AttendanceAdminPrincipal
 
 
 @router.post("/enrollments", status_code=201)
-def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = Depends(_enrollments_admin)):
     try:
         with SessionLocal.begin() as db:
             _active_branch(db, actor)
@@ -321,7 +322,7 @@ def _record_enrollment_event(db, row, action: str, old_status: str, old_group_id
 
 
 @router.post("/enrollments/{enrollment_id}:suspend")
-def suspend_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def suspend_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor: AttendanceAdminPrincipal = Depends(_enrollments_admin)):
     try:
         with SessionLocal.begin() as db:
             row = _enrollment_in_scope(db, enrollment_id, actor)
@@ -342,7 +343,7 @@ def suspend_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor
 
 
 @router.post("/enrollments/{enrollment_id}:resume")
-def resume_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def resume_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor: AttendanceAdminPrincipal = Depends(_enrollments_admin)):
     try:
         with SessionLocal.begin() as db:
             row = _enrollment_in_scope(db, enrollment_id, actor)
@@ -370,7 +371,7 @@ def resume_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor:
 
 
 @router.post("/enrollments/{enrollment_id}:transfer")
-def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, actor: AttendanceAdminPrincipal = Depends(_enrollments_admin)):
     try:
         with SessionLocal.begin() as db:
             row = _enrollment_in_scope(db, enrollment_id, actor)
@@ -398,7 +399,7 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
 
 
 @router.get("/enrollments/{enrollment_id}/history")
-def enrollment_history(enrollment_id: int, actor: AttendanceAdminPrincipal = Depends(_admin)):
+def enrollment_history(enrollment_id: int, actor: AttendanceAdminPrincipal = Depends(_enrollments_admin)):
     with SessionLocal() as db:
         _enrollment_in_scope(db, enrollment_id, actor)
         events = db.scalars(select(StudentEnrollmentStatusEvent).where(
