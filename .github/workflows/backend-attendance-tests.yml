@@ -57,9 +57,10 @@ jobs:
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
         run: alembic check
-      - name: Run camera, biometric, migration, and PostgreSQL integration tests
+      - name: Run camera, biometric, authorization, migration, and PostgreSQL integration tests
         run: >-
           python -m pytest -q
+          tests/test_admin_permission_boundaries.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py
           tests/test_gate_camera_liveness.py
