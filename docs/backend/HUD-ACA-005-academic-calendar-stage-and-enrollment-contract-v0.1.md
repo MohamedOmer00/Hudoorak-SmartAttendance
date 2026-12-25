@@ -325,6 +325,64 @@ Server-side checks remain authoritative. The timetable workflow must check:
 
 The current create-session path checks instructor and room overlap. Group-overlap and multi-stage term-window checks must be added to the target workflow; the UI warning is not a substitute for server validation.
 
+
+### 5.11 Logical ERD
+
+The following diagram is the target logical relationship map. It describes the intended domain; it is not the current database schema.
+
+```mermaid
+erDiagram
+    DEPARTMENT ||--o{ ACADEMIC_STAGE : defines
+    DEPARTMENT ||--o{ SPECIALIZATION : contains
+    SPECIALIZATION ||--o{ STUDY_LEVEL : has
+    ACADEMIC_STAGE ||--o{ STUDY_LEVEL : maps
+    ACADEMIC_YEAR ||--o{ ACADEMIC_TERM : contains
+    ACADEMIC_STAGE ||--o{ ACADEMIC_TERM : schedules
+    ACADEMIC_YEAR ||--o{ ACADEMIC_GROUP : organizes
+    SPECIALIZATION ||--o{ ACADEMIC_GROUP : classifies
+    STUDY_LEVEL ||--o{ ACADEMIC_GROUP : defines
+    STUDENT ||--o{ STUDENT_TERM_ENROLLMENT : registers
+    ACADEMIC_TERM ||--o{ STUDENT_TERM_ENROLLMENT : term
+    ACADEMIC_GROUP ||--o{ STUDENT_TERM_ENROLLMENT : group
+    COURSE ||--o{ COURSE_OFFERING : delivered_as
+    ACADEMIC_TERM ||--o{ COURSE_OFFERING : term
+    STUDY_LEVEL ||--o{ COURSE_OFFERING : level
+    COURSE_OFFERING ||--o{ COURSE_OFFERING_GROUP : eligible_for
+    ACADEMIC_GROUP ||--o{ COURSE_OFFERING_GROUP : eligible_group
+    STUDENT_TERM_ENROLLMENT ||--o{ STUDENT_COURSE_ENROLLMENT : has
+    COURSE_OFFERING ||--o{ STUDENT_COURSE_ENROLLMENT : enrols_in
+    ACADEMIC_YEAR ||--o{ LECTURE_SESSION : scopes
+    LECTURE_SESSION ||--o{ LECTURE_SESSION_OFFERING : includes
+    COURSE_OFFERING ||--o{ LECTURE_SESSION_OFFERING : taught_as
+    LECTURE_SESSION ||--o{ LECTURE_ATTENDANCE : records
+    STUDENT_TERM_ENROLLMENT ||--o{ LECTURE_ATTENDANCE : attends
+    STUDENT_TERM_ENROLLMENT ||--o{ STUDENT_ACADEMIC_TRANSITION_EVENT : from_or_to
+```
+
+A shared LectureSession may be linked through LectureSessionOffering to multiple CourseOfferings from different AcademicStages, but all linked offerings must belong to the same AcademicYear and their own term date ranges must cover the session.
+
+### 5.12 Relational key and constraint matrix
+
+The following is the target key/constraint checklist. Exact constraint names will be fixed in the migration design; the relationship rules themselves are required.
+
+| Table | Candidate unique keys | Required foreign-key / check rules |
+|---|---|---|
+| AcademicStage | (organization_id, department_id, code); (organization_id, department_id, sequence_no); (organization_id, department_id, id) | Department must belong to the same organization; status active/inactive. |
+| StudyLevel | (organization_id, specialization_id, academic_stage_id); (organization_id, specialization_id, academic_stage_id, id) | Specialization and stage must belong to the same department and organization; sequence_no > 0. |
+| AcademicYear | (organization_id, code); (organization_id, id) | ends_on > starts_on; valid lifecycle status; no overlapping year ranges under the pilot single-calendar rule. |
+| AcademicTerm | (organization_id, academic_year_id, academic_stage_id, code); (organization_id, id, academic_year_id, academic_stage_id) | Parent year and stage must belong to the same organization; ends_on > starts_on; term dates inside year; no overlap within one stage/year. |
+| AcademicGroup | (organization_id, branch_id, academic_year_id, specialization_id, study_level_id, code); (organization_id, branch_id, id, academic_year_id, academic_stage_id) | Branch and year scope valid; specialization, stage and level must map consistently; group stage must equal its StudyLevel stage. |
+| StudentTermEnrollment | (organization_id, student_id, academic_term_id); (organization_id, branch_id, academic_year_id, academic_stage_id, academic_term_id, id) | Student/branch scope valid; composite term FK and group FK must agree on the same year and stage; allowed status only. |
+| CourseOffering | (organization_id, branch_id, academic_term_id, specialization_id, study_level_id, course_id); (organization_id, branch_id, academic_year_id, academic_stage_id, academic_term_id, specialization_id, study_level_id, id) | Term year/stage and StudyLevel stage must match; course department must match specialization department; valid branch and status. |
+| CourseOfferingGroup | (organization_id, branch_id, academic_term_id, course_offering_id, academic_group_id) | Offering and group must match organization, branch, year, stage, specialization and level; offering term is the term of the link. |
+| StudentCourseEnrollment | (organization_id, branch_id, student_term_enrollment_id, course_offering_id) | The student term enrolment and offering-group link must match on organization, branch, term and group; allowed status only. |
+| LectureSession | (organization_id, branch_id, academic_year_id, id) | AcademicYear and branch scope valid; ends_at > starts_at; lifecycle status valid; instructor and room belong to the same branch. |
+| LectureSessionOffering | (organization_id, branch_id, lecture_session_id, course_offering_id) | Session and offering must match organization, branch and year; term/stage are taken from the offering; no duplicate link. |
+| LectureAttendance | (organization_id, branch_id, lecture_session_id, student_term_enrollment_id) | Session year must match the enrolment year; enrolment term/stage retained on attendance; allowed attendance status/source; one attendance fact per enrolment/session. |
+| StudentAcademicTransitionEvent | Unique transition target/action as approved by the event policy | From/to enrolments must belong to the same student and institution; append-only; reason, actor and timestamp required. |
+
+For critical same-year/same-stage relationships, prefer composite foreign keys using the parent scope keys described above. API validation must still re-check the relationships inside the write transaction. A service-only check must not be used to compensate for an avoidable tenant-scope foreign-key gap.
+
 ## 6. Calendar lifecycle and date rules
 
 ### 6.1 AcademicYear lifecycle
@@ -376,7 +434,7 @@ Expected pilot records in the academic-structure tables, once populated:
 - 9 StudyLevels.
 - 9 initial AcademicGroups (one per specialization/stage combination).
 
-The exact total depends on whether the existing schema counts/retains separate structure rows and on the final migration mapping. Do not treat a record-count estimate as proof of correct relationships.
+Expected total: 33 rows across these eight academic-structure tables, assuming the nine initial AcademicGroups are created. This excludes students, courses, offerings, rooms, employees, lectures, and enrolments. Do not treat a record count as proof of correct relationships.
 
 ## 8. Administration and UI contract
 
