@@ -7,6 +7,7 @@
 
 - Original screen-to-interface draft: [HUD-BE-01 screen-to-interface traceability v0.1](HUD-BE-01-screen-to-interface-traceability-v0.1.md)
 - [Phase scheduling and reminder register v0.1](HUD-BE-01-deferral-and-reminder-register-v0.1.md)
+- [HUD-ACA-005 — Academic Calendar, Stage, Enrolment and Lecture Domain Contract v0.1](HUD-ACA-005-academic-calendar-stage-and-enrollment-contract-v0.1.md) — DRAFT for owner review; no migration authorized.
 - Full row-level workbook is currently delivered as an attached/downloadable artifact: `Hudoorak_HUD-BE-01_Requirement_and_Interface_Traceability_v0.3.xlsx`.
 - OpenAPI 3.1 provisional draft, G/W/T plan, interface test register, Phase 4 isolated sample and security deferred-decision register are included in the HUD-BE-01 package.
 
@@ -19,7 +20,7 @@ Verification: OpenAPI YAML parses as 3.1.0 with 81 unique operations across 75 p
 ## What remains before closure
 
 1. Exact action-level validation of the 73 candidate REQ/IF mappings or explicit no-interface classification.
-2. Approved target ERD/data dictionary.
+2. Owner review and approval of HUD-ACA-005 as the target academic ERD/data contract; migration planning remains blocked until approval.
 3. Formal permission catalogue and scope rules.
 4. Product disposition for the registration-review and Excel/CSV import UX gaps.
 5. Recovery of `DEC-011..014` original text or retention as explicitly unresolved.
