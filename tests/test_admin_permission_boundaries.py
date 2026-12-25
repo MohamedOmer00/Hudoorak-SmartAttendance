@@ -75,17 +75,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.engine = create_engine(
-            "sqlite://",
-            connect_args={"check_same_thread": False},
-            poolclass=StaticPool,
-        )
-        cls.SessionFactory = sessionmaker(
-            bind=cls.engine,
-            autoflush=False,
-            expire_on_commit=False,
-        )
-        tables = [
+        cls.tables = [
             Organization.__table__,
             Branch.__table__,
             User.__table__,
@@ -107,13 +97,20 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Course.__table__,
             Employee.__table__,
         ]
-        Base.metadata.create_all(cls.engine, tables=tables)
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.engine.dispose()
 
     def setUp(self) -> None:
+        # A fresh database per test keeps organization codes, users, and roles isolated.
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        self.SessionFactory = sessionmaker(
+            bind=self.engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        Base.metadata.create_all(self.engine, tables=self.tables)
         self.patches = [
             patch.object(attendance_auth, "SessionLocal", self.SessionFactory),
             patch.object(identity_admin_api, "SessionLocal", self.SessionFactory),
@@ -276,6 +273,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.client.close()
         for item in reversed(self.patches):
             item.stop()
+        self.engine.dispose()
 
     def headers(
         self,
