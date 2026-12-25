@@ -14,6 +14,7 @@
 | Related layouts | HUD-03.3 — Layout and Page Template Catalogue |
 | Related components | HUD-03.5 — Core Components Library |
 | Related role dashboards | HUD-03.7 — Role-Based Workspace Dashboards |
+| Related backend domain contract | [HUD-ACA-005 — Academic Calendar and Stage Contract](../backend/HUD-ACA-005-academic-calendar-stage-and-enrollment-contract-v0.1.md) — DRAFT |
 
 ## 1. Purpose and scope
 
@@ -193,3 +194,17 @@ All four screens were rendered and individually inspected.
 HUD-03.9 — Academic Structure, Courses and Scheduling Screens is complete and accepted as a desktop Figma screen-design baseline.
 
 The Figma file contains four role-scoped desktop screens with reusable local component instances. They are not connected to FastAPI, do not persist academic changes, and do not run real schedule-conflict validation. Mobile layouts, detailed course editing forms, room availability calendars, drag-and-drop scheduling, and conflict-resolution workflows remain future design or implementation tasks.
+
+
+## 13. Academic calendar domain-contract alignment
+
+The academic data relationships and calendar lifecycle are specified in [HUD-ACA-005 — Academic Calendar, Stage, Enrolment and Lecture Domain Contract v0.1](../backend/HUD-ACA-005-academic-calendar-stage-and-enrollment-contract-v0.1.md).
+
+The contract refines the meaning of the academic hierarchy shown in ACAD-01:
+- Academic stages are shared at department level and reused across academic years.
+- Each AcademicYear has separate term records for each stage.
+- Specializations mapped to the same stage use the same term records and dates.
+- Groups, student term enrolments, and course offerings must match both the term's year and stage.
+- A shared actual lecture may be linked to offerings from different stages within the same year, subject to term-date and timetable validation.
+
+This is a backend/domain alignment note. The existing four Figma frames and their frame IDs have not been modified or re-audited. A calendar-management visual extension remains a separate design task before frontend implementation.
