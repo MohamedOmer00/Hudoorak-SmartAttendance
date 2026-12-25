@@ -73,7 +73,26 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "SELECT version_num FROM alembic_version"
                 ).fetchone()[0]
 
-                self.assertEqual(version, "20261221_hud03f_camera_capture_devices")
+                self.assertEqual(version, "20261224_hud04_permissions")
+
+                expected_admin_permissions = {
+                    "identity.users.manage",
+                    "identity.memberships.manage",
+                    "academic.structure.manage",
+                    "academic.students.manage",
+                    "academic.enrollments.manage",
+                    "academic.courses.manage",
+                    "academic.schedule.manage",
+                    "academic.lecture_attendance.manual",
+                }
+                actual_permissions = {
+                    row[0]
+                    for row in connection.execute("SELECT code FROM permissions")
+                }
+                self.assertTrue(
+                    expected_admin_permissions.issubset(actual_permissions),
+                    expected_admin_permissions - actual_permissions,
+                )
 
                 self.assertEqual(
                     connection.execute(
