@@ -51,7 +51,7 @@
 | الحضور البيومتري | اختياري، بموافقة صريحة وفحص حيوية معتمد، مع بديل يدوي | لا يُفعّل الحضور الآلي ما دامت شروط الجاهزية والمعايرة غير مستوفاة. |
 
 المراجع:
-- [ADR-HUD-002-001 — Modular Monolith](../architecture/ADR-HUD-002-001-modular-monolith.md)
+- ADR-HUD-002-001 — Modular Monolith (قرار معماري مسجل في المشروع؛ ملف ADR مستقل غير موجود ضمن شجرة الوثائق الحالية)
 - [ADR-HUD-002-002 — Web Frontend Architecture](../architecture/ADR-HUD-002-002-web-frontend-architecture.md)
 - [ADR-HUD-002-003 — Runtime and Deployment Baseline](../architecture/ADR-HUD-002-003-runtime-deployment-baseline.md)
 - [HUD-AUTH-ARCH-001 — Accounts, Memberships, Roles and Permissions](../architecture/HUD-AUTH-ARCH-001.md)
