@@ -363,6 +363,31 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(stage.status_code, 201, stage.text)
 
+        other_department = self.client.post(
+            "/api/v1/admin/academic/resources/departments",
+            headers=headers,
+            json={"faculty_id": faculty.json()["id"], "code": "D-OTHER", "name": "Other Department"},
+        )
+        self.assertEqual(other_department.status_code, 201, other_department.text)
+        other_stage = self.client.post(
+            "/api/v1/admin/academic/resources/stages",
+            headers=headers,
+            json={"department_id": other_department.json()["id"], "code": "OTHER-YEAR", "name": "Other Department Stage", "sequence_no": 1},
+        )
+        self.assertEqual(other_stage.status_code, 201, other_stage.text)
+        mismatched_department_level = self.client.post(
+            "/api/v1/admin/academic/resources/levels",
+            headers=headers,
+            json={
+                "specialization_id": specializations[0]["id"],
+                "academic_stage_id": other_stage.json()["id"],
+                "code": "BAD-DEPT",
+                "name": "Wrong Department Level",
+                "sequence_no": 99,
+            },
+        )
+        self.assertEqual(mismatched_department_level.status_code, 422, mismatched_department_level.text)
+
         year = self.client.post(
             "/api/v1/admin/academic/resources/years",
             headers=headers,
