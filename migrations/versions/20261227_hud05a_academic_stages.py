@@ -291,9 +291,9 @@ def downgrade() -> None:
         batch.drop_index("ix_study_levels_department_id")
         batch.drop_constraint("fk_study_levels_department_stage_scope", type_="foreignkey")
         batch.drop_constraint("fk_study_levels_department_specialization_scope", type_="foreignkey")
-        batch.drop_column("department_id")
         batch.drop_constraint("fk_study_levels_stage_scope", type_="foreignkey")
         batch.drop_constraint("uq_study_levels_org_spec_stage_id", type_="unique")
+        batch.drop_column("department_id")
         batch.drop_column("academic_stage_id")
 
     with op.batch_alter_table("specializations") as batch:
