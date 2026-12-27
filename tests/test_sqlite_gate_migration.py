@@ -302,7 +302,7 @@ class SqliteGateMigrationTests(unittest.TestCase):
 
                 expected_stage_columns = {
                     "academic_terms": {"academic_stage_id"},
-                    "study_levels": {"academic_stage_id"},
+                    "study_levels": {"department_id", "academic_stage_id"},
                     "academic_groups": {"academic_stage_id"},
                     "student_term_enrollments": {"academic_year_id", "academic_stage_id"},
                     "course_offerings": {"academic_year_id", "academic_stage_id"},
