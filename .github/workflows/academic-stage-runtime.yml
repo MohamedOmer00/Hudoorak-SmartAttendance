@@ -76,6 +76,7 @@ jobs:
           DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic upgrade head
           DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic downgrade base
           DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic upgrade head
+          DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic check
       - name: Run persistence, authorization, biometric and attendance tests
         run: >-
           python -m pytest -q
