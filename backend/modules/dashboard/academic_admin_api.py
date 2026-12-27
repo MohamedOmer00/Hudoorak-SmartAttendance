@@ -13,7 +13,7 @@ from backend.models.academic import (
     AcademicGroup, AcademicStage, AcademicTerm, AcademicYear, Department, Faculty,
     Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel,
 )
-from backend.models.courses import CourseOffering, LectureSession
+from backend.models.courses import CourseOffering, LectureSession, StudentCourseEnrollment
 from backend.models.branch import Branch
 from backend.models.student import Student
 from backend.modules.courses.enrollment_sync import sync_course_enrollments
@@ -434,11 +434,22 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
                 raise HTTPException(409, "السنة أو الفصل مجمد ولا يسمح بتغيير المجموعة.")
             if target is None or target.status != "active" or target.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة الجديدة غير نشطة أو لا تتبع سنة الفصل.")
+            old_group = db.scalar(select(AcademicGroup).where(AcademicGroup.id == row.academic_group_id, AcademicGroup.organization_id == actor.organization_id, AcademicGroup.branch_id == actor.branch_id))
+            if old_group is None or target.specialization_id != old_group.specialization_id:
+                raise HTTPException(422, "تغيير المجموعة لا يغيّر تخصص الطالب؛ تغيير التخصص يتطلب إجراءً أكاديميًا مستقلًا.")
             if target.academic_stage_id is None or target.academic_stage_id != row.academic_stage_id or term.academic_stage_id != row.academic_stage_id:
                 raise HTTPException(422, "لا يمكن نقل التسجيل إلى مجموعة من مرحلة دراسية مختلفة.")
             if target.id == row.academic_group_id:
                 raise HTTPException(409, "الطالب مسجل بالفعل في هذه المجموعة.")
             old_status, old_group_id = row.status, row.academic_group_id
+            for course_enrollment in db.scalars(select(StudentCourseEnrollment).where(
+                StudentCourseEnrollment.organization_id == actor.organization_id,
+                StudentCourseEnrollment.branch_id == actor.branch_id,
+                StudentCourseEnrollment.student_term_enrollment_id == row.id,
+                StudentCourseEnrollment.academic_group_id == old_group_id,
+                StudentCourseEnrollment.status == "enrolled",
+            )).all():
+                course_enrollment.status = "withdrawn"
             row.academic_group_id = target.id
             sync_course_enrollments(db, row)
             _record_enrollment_event(db, row, "transfer", old_status, old_group_id, payload.reason, actor)
