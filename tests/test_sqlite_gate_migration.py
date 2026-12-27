@@ -277,6 +277,9 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "study_levels": {"academic_stage_id"},
                     "academic_groups": {"academic_stage_id"},
                     "student_term_enrollments": {"academic_year_id", "academic_stage_id"},
+                    "course_offerings": {"academic_year_id", "academic_stage_id"},
+                    "course_offering_groups": {"academic_year_id", "academic_stage_id"},
+                    "student_course_enrollments": {"academic_year_id", "academic_stage_id"},
                 }
                 for table_name, expected_columns in expected_stage_columns.items():
                     actual_columns = {
