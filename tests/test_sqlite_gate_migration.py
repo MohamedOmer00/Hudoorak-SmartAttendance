@@ -53,6 +53,83 @@ class SqliteGateMigrationTests(unittest.TestCase):
             ),
         )
 
+    def test_academic_stage_migration_preserves_legacy_rows_unmapped(self):
+        project_root = Path(__file__).resolve().parents[1]
+
+        with tempfile.TemporaryDirectory(prefix="hudoorak-academic-stage-legacy-") as tmp:
+            database_path = Path(tmp) / "legacy-academic.db"
+            env = os.environ.copy()
+            env["DATABASE_URL"] = f"sqlite:///{database_path.as_posix()}"
+            self._run_alembic(project_root, env, "20261224_hud04_permissions")
+
+            with closing(sqlite3.connect(database_path)) as connection:
+                organization_id = connection.execute(
+                    "INSERT INTO organizations (name, code) VALUES (?, ?)",
+                    ("Legacy Academic Institution", "LEGACY-ACADEMIC"),
+                ).lastrowid
+                branch_id = connection.execute(
+                    "INSERT INTO branches (organization_id, name, code) VALUES (?, ?, ?)",
+                    (organization_id, "Legacy Branch", "LEGACY-BRANCH"),
+                ).lastrowid
+                faculty_id = connection.execute(
+                    "INSERT INTO faculties (organization_id, code, name) VALUES (?, ?, ?)",
+                    (organization_id, "FAC", "Faculty"),
+                ).lastrowid
+                department_id = connection.execute(
+                    "INSERT INTO departments (organization_id, faculty_id, code, name) VALUES (?, ?, ?, ?)",
+                    (organization_id, faculty_id, "DEP", "Department"),
+                ).lastrowid
+                specialization_id = connection.execute(
+                    "INSERT INTO specializations (organization_id, department_id, code, name) VALUES (?, ?, ?, ?)",
+                    (organization_id, department_id, "SPEC", "Specialization"),
+                ).lastrowid
+                year_id = connection.execute(
+                    "INSERT INTO academic_years (organization_id, code, name, starts_on, ends_on) VALUES (?, ?, ?, ?, ?)",
+                    (organization_id, "AY-LEGACY", "Legacy Year", "2026-09-01", "2027-06-30"),
+                ).lastrowid
+                term_id = connection.execute(
+                    "INSERT INTO academic_terms (organization_id, academic_year_id, code, name, starts_on, ends_on) VALUES (?, ?, ?, ?, ?, ?)",
+                    (organization_id, year_id, "S1", "Semester One", "2026-09-01", "2027-01-15"),
+                ).lastrowid
+                level_id = connection.execute(
+                    "INSERT INTO study_levels (organization_id, specialization_id, code, name, sequence_no) VALUES (?, ?, ?, ?, ?)",
+                    (organization_id, specialization_id, "L1", "Level One", 1),
+                ).lastrowid
+                group_id = connection.execute(
+                    "INSERT INTO academic_groups (organization_id, branch_id, academic_year_id, specialization_id, study_level_id, code, name) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (organization_id, branch_id, year_id, specialization_id, level_id, "G1", "Group One"),
+                ).lastrowid
+                student_id = connection.execute(
+                    "INSERT INTO students (organization_id, branch_id, student_code, full_name) VALUES (?, ?, ?, ?)",
+                    (organization_id, branch_id, "ST-LEGACY", "Legacy Student"),
+                ).lastrowid
+                enrollment_id = connection.execute(
+                    "INSERT INTO student_term_enrollments (organization_id, branch_id, student_id, academic_term_id, academic_group_id) VALUES (?, ?, ?, ?, ?)",
+                    (organization_id, branch_id, student_id, term_id, group_id),
+                ).lastrowid
+                connection.commit()
+
+            self._run_alembic(project_root, env, "head")
+
+            with closing(sqlite3.connect(database_path)) as connection:
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_stage_id FROM academic_terms").fetchone(),
+                    (term_id, None),
+                )
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_stage_id FROM study_levels").fetchone(),
+                    (level_id, None),
+                )
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_stage_id FROM academic_groups").fetchone(),
+                    (group_id, None),
+                )
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_year_id, academic_stage_id FROM student_term_enrollments").fetchone(),
+                    (enrollment_id, None, None),
+                )
+                self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_upgrade_creates_local_schema_and_upgrades_existing_bootstrap_admin(self):
         project_root = Path(__file__).resolve().parents[1]
 
