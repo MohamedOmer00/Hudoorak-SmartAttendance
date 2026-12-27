@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261224_hud04_permissions"
+CURRENT_REVISION = "20261227_hud05a_academic_stages"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
