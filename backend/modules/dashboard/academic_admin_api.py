@@ -146,6 +146,16 @@ def _validate_resource(db, kind: str, values: dict, actor):
                 overlap_stmt = overlap_stmt.where(AcademicTerm.id != values["_id"])
             if db.scalar(overlap_stmt.limit(1)) is not None:
                 raise HTTPException(409, "تتداخل تواريخ الفصل مع فصل آخر في المرحلة والسنة نفسيهما.")
+
+        stage_terms_stmt = select(AcademicTerm.id).where(
+            AcademicTerm.organization_id == org,
+            AcademicTerm.academic_year_id == year.id,
+            AcademicTerm.academic_stage_id == stage.id,
+        )
+        if values.get("_id") is not None:
+            stage_terms_stmt = stage_terms_stmt.where(AcademicTerm.id != values["_id"])
+        if len(db.scalars(stage_terms_stmt).all()) >= 2:
+            raise HTTPException(409, "تسمح الخطة بفصلين دراسيين فقط لكل مرحلة في السنة الأكاديمية.")
     elif kind == "levels":
         parent = db.scalar(select(Specialization).where(Specialization.id == values.get("specialization_id"), Specialization.organization_id == org))
         stage = db.scalar(select(AcademicStage).where(AcademicStage.id == values.get("academic_stage_id"), AcademicStage.organization_id == org, AcademicStage.status == "active"))
