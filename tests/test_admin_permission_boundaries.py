@@ -22,7 +22,7 @@ from backend.models.academic import (
     StudyLevel,
 )
 from backend.models.branch import Branch
-from backend.models.courses import Course, CourseOffering
+from backend.models.courses import Course, CourseOffering, CourseOfferingGroup
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -98,6 +98,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             StudentTermEnrollment.__table__,
             Course.__table__,
             CourseOffering.__table__,
+            CourseOfferingGroup.__table__,
             Employee.__table__,
         ]
 
@@ -457,6 +458,27 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             },
         )
         self.assertEqual(mismatched_offering.status_code, 422, mismatched_offering.text)
+
+        valid_offering = self.client.post(
+            "/api/v1/admin/courses/offerings",
+            headers=headers,
+            json={
+                "course_id": course.json()["id"],
+                "academic_term_id": term.json()["id"],
+                "specialization_id": specializations[0]["id"],
+                "study_level_id": levels[0]["id"],
+            },
+        )
+        self.assertEqual(valid_offering.status_code, 201, valid_offering.text)
+        self.assertEqual(valid_offering.json()["academic_stage_id"], stage.json()["id"])
+        self.assertEqual(valid_offering.json()["academic_year_id"], year.json()["id"])
+
+        linked_group = self.client.post(
+            f"/api/v1/admin/courses/offerings/{valid_offering.json()['id']}/groups",
+            headers=headers,
+            json={"academic_group_id": groups[0]["id"]},
+        )
+        self.assertEqual(linked_group.status_code, 201, linked_group.text)
 
         with self.SessionFactory.begin() as db:
             student = Student(
