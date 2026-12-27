@@ -96,7 +96,8 @@ def _offering_item(db, row: CourseOffering) -> dict:
     course = db.scalar(select(Course).where(Course.id == row.course_id, Course.organization_id == row.organization_id))
     return {
         "id": row.id, "organization_id": row.organization_id, "branch_id": row.branch_id,
-        "academic_term_id": row.academic_term_id, "course_id": row.course_id,
+        "academic_term_id": row.academic_term_id, "academic_year_id": row.academic_year_id,
+        "academic_stage_id": row.academic_stage_id, "course_id": row.course_id,
         "course_code": course.code if course else None, "course_name": course.name if course else None,
         "specialization_id": row.specialization_id, "study_level_id": row.study_level_id, "status": row.status,
     }
@@ -223,7 +224,8 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(409, "السنة الأكاديمية مجمدة أو غير متاحة لطرح المقررات.")
             row = CourseOffering(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
-                academic_term_id=term.id, course_id=course.id,
+                academic_term_id=term.id, academic_year_id=term.academic_year_id,
+                academic_stage_id=term.academic_stage_id, course_id=course.id,
                 specialization_id=specialization.id, study_level_id=level.id, status=payload.status,
             )
             db.add(row); db.flush()
@@ -258,7 +260,7 @@ def list_offering_groups(offering_id: int, actor: AttendanceAdminPrincipal = Dep
             CourseOfferingGroup.branch_id == actor.branch_id,
             CourseOfferingGroup.course_offering_id == offering.id,
         )).all()
-        return {"items": [{"academic_group_id": x.academic_group_id, "academic_term_id": x.academic_term_id} for x in links]}
+        return {"items": [{"academic_group_id": x.academic_group_id, "academic_term_id": x.academic_term_id, "academic_year_id": x.academic_year_id, "academic_stage_id": x.academic_stage_id} for x in links]}
 
 
 @router.post("/offerings/{offering_id}/groups", status_code=201)
@@ -292,7 +294,8 @@ def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, acto
                 raise HTTPException(422, "المجموعة لا تتبع التخصص والمستوى المحددين في طرح المقرر.")
             db.add(CourseOfferingGroup(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
-                academic_term_id=offering.academic_term_id, course_offering_id=offering.id,
+                academic_term_id=offering.academic_term_id, academic_year_id=offering.academic_year_id,
+                academic_stage_id=offering.academic_stage_id, course_offering_id=offering.id,
                 academic_group_id=group.id,
             ))
             db.flush()
@@ -340,6 +343,7 @@ def list_student_course_enrollments(term_id: int | None = None, offering_id: int
                 "id": enrollment.id, "student_term_enrollment_id": enrollment.student_term_enrollment_id,
                 "course_offering_id": offering.id, "course_id": course.id, "course_code": course.code,
                 "course_name": course.name, "academic_term_id": enrollment.academic_term_id,
+                "academic_year_id": enrollment.academic_year_id, "academic_stage_id": enrollment.academic_stage_id,
                 "academic_group_id": enrollment.academic_group_id, "status": enrollment.status,
             }
             for enrollment, offering, course in rows
