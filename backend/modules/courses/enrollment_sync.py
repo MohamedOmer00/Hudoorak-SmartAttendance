@@ -33,6 +33,7 @@ def sync_course_enrollments(db, term_enrollment: StudentTermEnrollment) -> int:
             StudentCourseEnrollment.branch_id == term_enrollment.branch_id,
             StudentCourseEnrollment.student_term_enrollment_id == term_enrollment.id,
             StudentCourseEnrollment.course_offering_id.in_(offering_ids),
+            StudentCourseEnrollment.status.in_({"enrolled", "completed"}),
         )
     ).all())
     created = 0
