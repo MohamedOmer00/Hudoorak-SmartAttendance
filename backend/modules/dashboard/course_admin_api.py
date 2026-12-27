@@ -214,6 +214,8 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(422, "التخصص أو المستوى غير موجود أو غير نشط.")
             if course.department_id != specialization.department_id:
                 raise HTTPException(422, "القسم الأكاديمي للمقرر لا يتبع القسم الذي ينتمي إليه التخصص.")
+            if term.academic_stage_id != level.academic_stage_id:
+                raise HTTPException(422, "الفصل الدراسي والمستوى يجب أن يتبعا المرحلة الدراسية نفسها.")
             year = db.scalar(select(AcademicYear).where(
                 AcademicYear.id == term.academic_year_id, AcademicYear.organization_id == actor.organization_id,
             ))

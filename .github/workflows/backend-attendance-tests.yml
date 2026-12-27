@@ -7,10 +7,12 @@ on:
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-local-mvp-admin-students
       - feature/hudoorak-admin-dashboard-auth
+      - feature/hudoorak-academic-stage-calendar
   pull_request:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - feature/hudoorak-admin-dashboard-auth
 
 jobs:
   attendance-tests:
