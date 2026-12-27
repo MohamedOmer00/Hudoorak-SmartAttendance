@@ -47,6 +47,7 @@ __all__ = [
     "Faculty",
     "Department",
     "Specialization",
+    "AcademicStage",
     "AcademicYear",
     "AcademicTerm",
     "StudyLevel",
@@ -64,7 +65,7 @@ __all__ = [
     "Room",
 ]
 
-from .academic import Faculty, Department, Specialization, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment, StudentEnrollmentStatusEvent
+from .academic import Faculty, Department, Specialization, AcademicStage, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment, StudentEnrollmentStatusEvent
 
 from .courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, LectureSession, LectureSessionOffering, LectureAttendance
 
