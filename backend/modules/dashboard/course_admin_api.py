@@ -15,6 +15,7 @@ from backend.models.employee import Employee
 from backend.models.room import Room
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
 from backend.modules.courses.enrollment_sync import sync_course_enrollments
+from backend.modules.dashboard.academic_calendar import session_fits_term
 
 router = APIRouter(prefix="/api/v1/admin/courses", tags=["Administration - Courses and Offerings"])
 _course_admin = _require_admin_permission("academic.courses.manage")
@@ -96,7 +97,8 @@ def _offering_item(db, row: CourseOffering) -> dict:
     course = db.scalar(select(Course).where(Course.id == row.course_id, Course.organization_id == row.organization_id))
     return {
         "id": row.id, "organization_id": row.organization_id, "branch_id": row.branch_id,
-        "academic_term_id": row.academic_term_id, "course_id": row.course_id,
+        "academic_term_id": row.academic_term_id, "academic_year_id": row.academic_year_id,
+        "academic_stage_id": row.academic_stage_id, "course_id": row.course_id,
         "course_code": course.code if course else None, "course_name": course.name if course else None,
         "specialization_id": row.specialization_id, "study_level_id": row.study_level_id, "status": row.status,
     }
@@ -212,6 +214,8 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(422, "الفصل الدراسي غير موجود أو غير متاح.")
             if specialization is None or level is None:
                 raise HTTPException(422, "التخصص أو المستوى غير موجود أو غير نشط.")
+            if term.academic_stage_id is None or level.academic_stage_id is None or level.academic_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "طرح المقرر يتطلب مستوى وفصلًا مرتبطين بالمرحلة الدراسية نفسها.")
             if course.department_id != specialization.department_id:
                 raise HTTPException(422, "القسم الأكاديمي للمقرر لا يتبع القسم الذي ينتمي إليه التخصص.")
             year = db.scalar(select(AcademicYear).where(
@@ -221,7 +225,8 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(409, "السنة الأكاديمية مجمدة أو غير متاحة لطرح المقررات.")
             row = CourseOffering(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
-                academic_term_id=term.id, course_id=course.id,
+                academic_term_id=term.id, academic_year_id=term.academic_year_id,
+                academic_stage_id=term.academic_stage_id, course_id=course.id,
                 specialization_id=specialization.id, study_level_id=level.id, status=payload.status,
             )
             db.add(row); db.flush()
@@ -256,7 +261,7 @@ def list_offering_groups(offering_id: int, actor: AttendanceAdminPrincipal = Dep
             CourseOfferingGroup.branch_id == actor.branch_id,
             CourseOfferingGroup.course_offering_id == offering.id,
         )).all()
-        return {"items": [{"academic_group_id": x.academic_group_id, "academic_term_id": x.academic_term_id} for x in links]}
+        return {"items": [{"academic_group_id": x.academic_group_id, "academic_term_id": x.academic_term_id, "academic_year_id": x.academic_year_id, "academic_stage_id": x.academic_stage_id} for x in links]}
 
 
 @router.post("/offerings/{offering_id}/groups", status_code=201)
@@ -282,13 +287,20 @@ def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, acto
                 raise HTTPException(409, "الفصل أو السنة الأكاديمية مجمدان أو غير متاحين.")
             if group.status != "active":
                 raise HTTPException(409, "المجموعة الأكاديمية غير نشطة.")
+            if offering.academic_year_id is None or offering.academic_stage_id is None:
+                raise HTTPException(409, "لا يمكن ربط مجموعة بطرح مقرر تاريخي غير محدد السنة والمرحلة؛ يجب إكمال الربط التاريخي الصريح أولاً.")
+            if offering.academic_year_id != term.academic_year_id or offering.academic_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "نطاق السنة والمرحلة في طرح المقرر لا يطابق الفصل الدراسي.")
             if group.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة وطرح المقرر لا يتبعان السنة الأكاديمية نفسها.")
+            if term.academic_stage_id is None or group.academic_stage_id is None or group.academic_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "المجموعة وطرح المقرر لا يتبعان المرحلة الدراسية نفسها.")
             if group.specialization_id != offering.specialization_id or group.study_level_id != offering.study_level_id:
                 raise HTTPException(422, "المجموعة لا تتبع التخصص والمستوى المحددين في طرح المقرر.")
             db.add(CourseOfferingGroup(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
-                academic_term_id=offering.academic_term_id, course_offering_id=offering.id,
+                academic_term_id=offering.academic_term_id, academic_year_id=term.academic_year_id,
+                academic_stage_id=term.academic_stage_id, course_offering_id=offering.id,
                 academic_group_id=group.id,
             ))
             db.flush()
@@ -302,7 +314,7 @@ def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, acto
             created = sum(sync_course_enrollments(db, enrollment) for enrollment in enrollments)
             return {
                 "course_offering_id": offering.id, "academic_group_id": group.id,
-                "student_course_enrollments_created": created,
+                "student_course_enrollments_synchronized": created,
                 "message": "تم ربط المجموعة ومزامنة تسجيلات الطلاب الفعالة مع المقرر.",
             }
     except IntegrityError as exc:
@@ -336,6 +348,7 @@ def list_student_course_enrollments(term_id: int | None = None, offering_id: int
                 "id": enrollment.id, "student_term_enrollment_id": enrollment.student_term_enrollment_id,
                 "course_offering_id": offering.id, "course_id": course.id, "course_code": course.code,
                 "course_name": course.name, "academic_term_id": enrollment.academic_term_id,
+                "academic_year_id": enrollment.academic_year_id, "academic_stage_id": enrollment.academic_stage_id,
                 "academic_group_id": enrollment.academic_group_id, "status": enrollment.status,
             }
             for enrollment, offering, course in rows
@@ -397,6 +410,11 @@ def create_lecture_session(payload: LectureSessionCreate, actor: AttendanceAdmin
                 raise HTTPException(422, "الدكتور المسؤول غير موجود أو غير نشط في الفرع الحالي.")
             if room is None:
                 raise HTTPException(422, "القاعة غير موجودة أو غير نشطة في الفرع الحالي.")
+            if not session_fits_term(payload.starts_at, payload.ends_at, term.starts_on, term.ends_on):
+                raise HTTPException(
+                    422,
+                    "يجب أن تقع المحاضرة بالكامل داخل الفصل. تاريخا الفصل شاملان، ويُسمح بالانتهاء حتى منتصف الليل التالي لليوم الأخير بتوقيت Africa/Khartoum.",
+                )
             starts_at = payload.starts_at.astimezone(timezone.utc)
             ends_at = payload.ends_at.astimezone(timezone.utc)
             conflict = db.scalar(select(LectureSession.id).where(
@@ -442,8 +460,18 @@ def attach_offering_to_session(session_id: int, payload: SessionOfferingInput, a
             if session.status != "scheduled":
                 raise HTTPException(409, "لا يمكن تغيير المقررات المرتبطة بمحاضرة غير مجدولة.")
             offering = _offering_in_scope(db, payload.course_offering_id, actor)
+            if offering.academic_year_id is None or offering.academic_stage_id is None:
+                raise HTTPException(409, "لا يمكن ربط جلسة بطرح مقرر تاريخي غير محدد السنة والمرحلة؛ يجب إكمال الربط التاريخي الصريح أولاً.")
+            term = db.scalar(select(AcademicTerm).where(
+                AcademicTerm.id == session.academic_term_id,
+                AcademicTerm.organization_id == actor.organization_id,
+            ))
+            if term is None or term.academic_stage_id is None:
+                raise HTTPException(409, "جلسة المحاضرة مرتبطة بفصل تاريخي غير محدد المرحلة.")
             if offering.academic_term_id != session.academic_term_id:
                 raise HTTPException(422, "يجب أن تكون جلسة المحاضرة وطرح المقرر في الفصل الدراسي نفسه.")
+            if offering.academic_year_id != term.academic_year_id or offering.academic_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "السنة والمرحلة في طرح المقرر لا تتطابقان مع فصل جلسة المحاضرة.")
             if offering.status not in {"planned", "active"}:
                 raise HTTPException(409, "طرح المقرر مغلق أو ملغى.")
             db.add(LectureSessionOffering(

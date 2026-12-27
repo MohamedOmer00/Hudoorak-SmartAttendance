@@ -47,16 +47,21 @@ __all__ = [
     "Faculty",
     "Department",
     "Specialization",
+    "AcademicStage",
+    "AcademicCalendarLock",
     "AcademicYear",
     "AcademicTerm",
     "StudyLevel",
     "AcademicGroup",
     "StudentTermEnrollment",
     "StudentEnrollmentStatusEvent",
+    "AcademicHistoricalMappingBatch",
+    "AcademicHistoricalMappingEvent",
     "Course",
     "CourseOffering",
     "CourseOfferingGroup",
     "StudentCourseEnrollment",
+    "StudentCourseEnrollmentEvent",
     "LectureSession",
     "LectureSessionOffering",
     "LectureAttendance",
@@ -64,9 +69,9 @@ __all__ = [
     "Room",
 ]
 
-from .academic import Faculty, Department, Specialization, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment, StudentEnrollmentStatusEvent
+from .academic import Faculty, Department, Specialization, AcademicStage, AcademicCalendarLock, AcademicYear, AcademicTerm, StudyLevel, AcademicGroup, StudentTermEnrollment, StudentEnrollmentStatusEvent, AcademicHistoricalMappingBatch, AcademicHistoricalMappingEvent
 
-from .courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, LectureSession, LectureSessionOffering, LectureAttendance
+from .courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, StudentCourseEnrollmentEvent, LectureSession, LectureSessionOffering, LectureAttendance
 
 from .employee import Employee
 from .room import Room

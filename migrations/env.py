@@ -118,17 +118,37 @@ def run_migrations_online():
                     )
                 )
 
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            compare_type=True,
-            render_as_batch=DATABASE_URL.startswith("sqlite"),
-            include_name=include_name,
-            include_schemas=True,
-        )
+        # SQLite batch migrations rebuild tables. Temporarily disable FK
+        # enforcement on this migration connection so a referenced parent
+        # table can be rebuilt without dropping historical child rows. Always
+        # restore enforcement and validate every FK before the migration exits.
+        sqlite_fk_checks_disabled = connection.dialect.name == "sqlite"
+        if sqlite_fk_checks_disabled:
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
 
-        with context.begin_transaction():
-            context.run_migrations()
+        try:
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                compare_type=True,
+                render_as_batch=DATABASE_URL.startswith("sqlite"),
+                include_name=include_name,
+                include_schemas=True,
+            )
+
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            if sqlite_fk_checks_disabled:
+                connection.commit()
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+                connection.commit()
+                violations = connection.exec_driver_sql("PRAGMA foreign_key_check").all()
+                if violations:
+                    raise RuntimeError(
+                        f"SQLite foreign-key violations after migration: {violations[:10]}"
+                    )
 
 
 # =========================================
