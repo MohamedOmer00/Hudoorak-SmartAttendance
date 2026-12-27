@@ -702,6 +702,34 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(overlap.status_code, 409, overlap.text)
 
+        second_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "academic_stage_id": stage.json()["id"],
+                "code": "S2",
+                "name": "Semester Two",
+                "starts_on": "2027-02-01",
+                "ends_on": "2027-06-30",
+            },
+        )
+        self.assertEqual(second_term.status_code, 201, second_term.text)
+
+        third_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "academic_stage_id": stage.json()["id"],
+                "code": "S3",
+                "name": "Unexpected Third Semester",
+                "starts_on": "2027-01-16",
+                "ends_on": "2027-01-31",
+            },
+        )
+        self.assertEqual(third_term.status_code, 409, third_term.text)
+
     def test_academic_employee_is_denied_identity_and_role_administration(self) -> None:
         headers = self.headers("academic_a1")
         users = self.client.get("/api/v1/admin/identity/users", headers=headers)
