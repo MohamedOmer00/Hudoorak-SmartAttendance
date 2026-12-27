@@ -49,6 +49,7 @@ class Specialization(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_specializations_org_code"),
         UniqueConstraint("organization_id", "id", name="uq_specializations_org_id"),
+        UniqueConstraint("organization_id", "department_id", "id", name="uq_specializations_org_department_id"),
         ForeignKeyConstraint(["organization_id", "department_id"], ["departments.organization_id", "departments.id"], ondelete="RESTRICT", name="fk_specializations_department_scope"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_specializations_status"),
     )
@@ -143,6 +144,8 @@ class StudyLevel(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "specialization_id", "code", name="uq_study_levels_specialization_code"),
         UniqueConstraint("organization_id", "specialization_id", "id", name="uq_study_levels_org_specialization_id"),
+        ForeignKeyConstraint(["organization_id", "department_id", "specialization_id"], ["specializations.organization_id", "specializations.department_id", "specializations.id"], ondelete="RESTRICT", name="fk_study_levels_department_specialization_scope"),
+        ForeignKeyConstraint(["organization_id", "department_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.department_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_study_levels_department_stage_scope"),
         UniqueConstraint("organization_id", "specialization_id", "academic_stage_id", "id", name="uq_study_levels_org_spec_stage_id"),
         ForeignKeyConstraint(["organization_id", "specialization_id"], ["specializations.organization_id", "specializations.id"], ondelete="RESTRICT", name="fk_study_levels_specialization_scope"),
         ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_study_levels_stage_scope"),
@@ -152,6 +155,7 @@ class StudyLevel(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
     specialization_id: Mapped[int] = mapped_column(nullable=False)
+    department_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     academic_stage_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     code: Mapped[str] = mapped_column(String(30), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
