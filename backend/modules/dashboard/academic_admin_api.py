@@ -88,7 +88,7 @@ def _data(row: Any) -> dict:
         AcademicStage: ("id", "organization_id", "department_id", "code", "name", "sequence_no", "status"),
         AcademicYear: ("id", "organization_id", "code", "name", "starts_on", "ends_on", "status"),
         AcademicTerm: ("id", "organization_id", "academic_year_id", "academic_stage_id", "code", "name", "starts_on", "ends_on", "status"),
-        StudyLevel: ("id", "organization_id", "specialization_id", "academic_stage_id", "code", "name", "sequence_no", "status"),
+        StudyLevel: ("id", "organization_id", "specialization_id", "department_id", "academic_stage_id", "code", "name", "sequence_no", "status"),
         AcademicGroup: ("id", "organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "academic_stage_id", "code", "name", "status"),
         StudentTermEnrollment: ("id", "organization_id", "branch_id", "student_id", "academic_term_id", "academic_year_id", "academic_stage_id", "academic_group_id", "status"),
     }[type(row)]
@@ -152,6 +152,7 @@ def _validate_resource(db, kind: str, values: dict, actor):
         if parent is None: raise HTTPException(422, "التخصص غير موجود في المؤسسة الحالية.")
         if stage is None: raise HTTPException(422, "المرحلة الدراسية غير موجودة أو غير نشطة.")
         if parent.department_id != stage.department_id: raise HTTPException(422, "يجب أن تنتمي المرحلة والتخصص إلى القسم نفسه.")
+        values["department_id"] = parent.department_id
     elif kind == "groups":
         _active_branch(db, actor)
         branch_id = values.get("branch_id", actor.branch_id)
