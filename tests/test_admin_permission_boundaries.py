@@ -677,6 +677,14 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(transferred.status_code, 200, transferred.text)
         self.assertEqual(transferred.json()["item"]["academic_group_id"], transfer_group.json()["id"])
+        transfer_history = self.client.get(
+            f"/api/v1/admin/academic/enrollments/{valid_enrollment.json()['id']}/history",
+            headers=headers,
+        )
+        self.assertEqual(transfer_history.status_code, 200, transfer_history.text)
+        self.assertEqual(transfer_history.json()["items"][-1]["action"], "transfer")
+        self.assertEqual(transfer_history.json()["items"][-1]["from_group_id"], groups[0]["id"])
+        self.assertEqual(transfer_history.json()["items"][-1]["to_group_id"], transfer_group.json()["id"])
 
         with self.SessionFactory() as db:
             course_enrollments = db.scalars(select(StudentCourseEnrollment).order_by(StudentCourseEnrollment.id)).all()
