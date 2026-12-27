@@ -26,6 +26,7 @@ def upgrade() -> None:
         sa.Column("status", sa.String(20), server_default=sa.text("'active'"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
+        sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(
             ["organization_id", "department_id"],
             ["departments.organization_id", "departments.id"],
