@@ -105,6 +105,10 @@ def upgrade() -> None:
             "uq_study_levels_org_spec_stage_id",
             ["organization_id", "specialization_id", "academic_stage_id", "id"],
         )
+        batch.create_unique_constraint(
+            "uq_study_levels_specialization_stage",
+            ["organization_id", "specialization_id", "academic_stage_id"],
+        )
         batch.create_index("ix_study_levels_department_id", ["department_id"])
         batch.create_index("ix_study_levels_academic_stage_id", ["academic_stage_id"])
 
@@ -308,6 +312,7 @@ def downgrade() -> None:
         batch.drop_constraint("fk_study_levels_department_stage_scope", type_="foreignkey")
         batch.drop_constraint("fk_study_levels_department_specialization_scope", type_="foreignkey")
         batch.drop_constraint("fk_study_levels_stage_scope", type_="foreignkey")
+        batch.drop_constraint("uq_study_levels_specialization_stage", type_="unique")
         batch.drop_constraint("uq_study_levels_org_spec_stage_id", type_="unique")
         batch.drop_column("department_id")
         batch.drop_column("academic_stage_id")
