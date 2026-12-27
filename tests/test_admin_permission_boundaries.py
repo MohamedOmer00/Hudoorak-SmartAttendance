@@ -451,6 +451,26 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(second_group.status_code, 201, second_group.text)
 
+        second_year = self.client.post(
+            "/api/v1/admin/academic/resources/years",
+            headers=headers,
+            json={"code": "AY-TEST-2", "name": "Academic Test Year 2", "starts_on": "2027-09-01", "ends_on": "2028-06-30"},
+        )
+        self.assertEqual(second_year.status_code, 201, second_year.text)
+        second_year_group = self.client.post(
+            "/api/v1/admin/academic/resources/groups",
+            headers=headers,
+            json={
+                "academic_year_id": second_year.json()["id"],
+                "specialization_id": specializations[0]["id"],
+                "study_level_id": levels[0]["id"],
+                "code": "G-YEAR-2",
+                "name": "Group in Second Year",
+            },
+        )
+        self.assertEqual(second_year_group.status_code, 201, second_year_group.text)
+        self.assertEqual(second_year_group.json()["academic_stage_id"], stage.json()["id"])
+
         course = self.client.post(
             "/api/v1/admin/courses/catalog",
             headers=headers,
@@ -524,6 +544,13 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(duplicate_session_offering.status_code, 409, duplicate_session_offering.text)
 
+        wrong_year_course_group = self.client.post(
+            f"/api/v1/admin/courses/offerings/{valid_offering.json()['id']}/groups",
+            headers=headers,
+            json={"academic_group_id": second_year_group.json()["id"]},
+        )
+        self.assertEqual(wrong_year_course_group.status_code, 422, wrong_year_course_group.text)
+
         linked_group = self.client.post(
             f"/api/v1/admin/courses/offerings/{valid_offering.json()['id']}/groups",
             headers=headers,
@@ -542,6 +569,17 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             db.add(student)
             db.flush()
             student_id = student.id
+
+        mismatched_year_enrollment = self.client.post(
+            "/api/v1/admin/academic/enrollments",
+            headers=headers,
+            json={
+                "student_id": student_id,
+                "academic_term_id": term.json()["id"],
+                "academic_group_id": second_year_group.json()["id"],
+            },
+        )
+        self.assertEqual(mismatched_year_enrollment.status_code, 422, mismatched_year_enrollment.text)
 
         mismatched_enrollment = self.client.post(
             "/api/v1/admin/academic/enrollments",
