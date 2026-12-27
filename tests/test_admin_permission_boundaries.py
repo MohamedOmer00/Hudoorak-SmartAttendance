@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from backend.database import Base
 from backend.models.academic import (
     AcademicGroup,
+    AcademicStage,
     AcademicTerm,
     AcademicYear,
     Department,
@@ -88,6 +89,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Student.__table__,
             Faculty.__table__,
             Department.__table__,
+            AcademicStage.__table__,
             Specialization.__table__,
             AcademicYear.__table__,
             AcademicTerm.__table__,
@@ -315,6 +317,24 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(students.status_code, 200, students.text)
         self.assertEqual(courses.status_code, 200, courses.text)
         self.assertEqual(employees.status_code, 200, employees.text)
+
+    def test_pilot_seed_creates_33_records_and_is_idempotent(self) -> None:
+        headers = self.headers("admin")
+        first = self.client.post("/api/v1/admin/academic/pilot/seed", headers=headers, json={})
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["created_total"], 33)
+        self.assertEqual(first.json()["expected_total"], 33)
+
+        expected = {"stages": 3, "terms": 6, "levels": 9, "groups": 9}
+        for resource, count in expected.items():
+            response = self.client.get(f"/api/v1/admin/academic/resources/{resource}", headers=headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(len(response.json()["items"]), count)
+
+        second = self.client.post("/api/v1/admin/academic/pilot/seed", headers=headers, json={})
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(second.json()["created_total"], 0)
+        self.assertEqual(second.json()["existing_total"], 33)
 
     def test_academic_employee_is_denied_identity_and_role_administration(self) -> None:
         headers = self.headers("academic_a1")
