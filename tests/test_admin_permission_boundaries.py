@@ -648,6 +648,13 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(valid_enrollment.status_code, 201, valid_enrollment.text)
         self.assertEqual(valid_enrollment.json()["academic_stage_id"], stage.json()["id"])
 
+        wrong_specialization_transfer = self.client.post(
+            f"/api/v1/admin/academic/enrollments/{valid_enrollment.json()['id']}:transfer",
+            headers=headers,
+            json={"academic_group_id": groups[1]["id"], "reason": "Should not change specialization"},
+        )
+        self.assertEqual(wrong_specialization_transfer.status_code, 422, wrong_specialization_transfer.text)
+
         transferred = self.client.post(
             f"/api/v1/admin/academic/enrollments/{valid_enrollment.json()['id']}:transfer",
             headers=headers,
