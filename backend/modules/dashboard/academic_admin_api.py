@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
@@ -13,6 +13,7 @@ from backend.models.academic import (
     AcademicGroup, AcademicStage, AcademicTerm, AcademicYear, Department, Faculty,
     Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel,
 )
+from backend.models.courses import CourseOffering, LectureSession
 from backend.models.branch import Branch
 from backend.models.student import Student
 from backend.modules.courses.enrollment_sync import sync_course_enrollments
@@ -133,6 +134,18 @@ def _validate_resource(db, kind: str, values: dict, actor):
             raise HTTPException(422, "بداية الفصل تسبق بداية السنة الأكاديمية.")
         if ends_on and ends_on > year.ends_on:
             raise HTTPException(422, "نهاية الفصل تتجاوز نهاية السنة الأكاديمية.")
+        if starts_on and ends_on:
+            overlap_stmt = select(AcademicTerm.id).where(
+                AcademicTerm.organization_id == org,
+                AcademicTerm.academic_year_id == year.id,
+                AcademicTerm.academic_stage_id == stage.id,
+                AcademicTerm.starts_on < ends_on,
+                AcademicTerm.ends_on > starts_on,
+            )
+            if values.get("_id") is not None:
+                overlap_stmt = overlap_stmt.where(AcademicTerm.id != values["_id"])
+            if db.scalar(overlap_stmt.limit(1)) is not None:
+                raise HTTPException(409, "تتداخل تواريخ الفصل مع فصل آخر في المرحلة والسنة نفسيهما.")
     elif kind == "levels":
         parent = db.scalar(select(Specialization).where(Specialization.id == values.get("specialization_id"), Specialization.organization_id == org))
         stage = db.scalar(select(AcademicStage).where(AcademicStage.id == values.get("academic_stage_id"), AcademicStage.organization_id == org, AcademicStage.status == "active"))
@@ -148,6 +161,8 @@ def _validate_resource(db, kind: str, values: dict, actor):
         level = db.scalar(select(StudyLevel).where(StudyLevel.id == values.get("study_level_id"), StudyLevel.organization_id == org, StudyLevel.specialization_id == values.get("specialization_id")))
         if year is None or spec is None or level is None: raise HTTPException(422, "السنة أو التخصص أو المستوى غير متوافق مع المؤسسة الحالية.")
         if year.status == "frozen": raise HTTPException(409, "لا يمكن تعديل مجموعات سنة أكاديمية مجمدة.")
+        if level.academic_stage_id is None:
+            raise HTTPException(422, "لا يمكن إنشاء مجموعة قبل ربط المستوى بمرحلة دراسية معتمدة.")
         values["branch_id"] = branch_id
     for date_key in ("starts_on", "ends_on"):
         if date_key in values and values[date_key] is not None and isinstance(values[date_key], str):
@@ -231,7 +246,24 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
                 year = db.scalar(select(AcademicYear).where(AcademicYear.id == year_id, AcademicYear.organization_id == actor.organization_id))
                 if year and year.status == "frozen":
                     raise HTTPException(409, "السنة الأكاديمية مجمدة؛ التعديلات غير مسموحة.")
-            merged = {**{k: getattr(row, k) for k in RESOURCE_FIELDS[kind] if hasattr(row, k)}, **values}
+            if kind == "stages" and "department_id" in values and values["department_id"] != row.department_id:
+                linked_levels = db.scalar(select(StudyLevel.id).where(StudyLevel.organization_id == actor.organization_id, StudyLevel.academic_stage_id == row.id).limit(1))
+                linked_terms = db.scalar(select(AcademicTerm.id).where(AcademicTerm.organization_id == actor.organization_id, AcademicTerm.academic_stage_id == row.id).limit(1))
+                if linked_levels is not None or linked_terms is not None:
+                    raise HTTPException(409, "لا يمكن نقل مرحلة مرتبطة بمستويات أو فصول تاريخية إلى قسم آخر.")
+            if kind == "terms" and "academic_stage_id" in values and values["academic_stage_id"] != row.academic_stage_id:
+                linked = any((
+                    db.scalar(select(StudentTermEnrollment.id).where(StudentTermEnrollment.organization_id == actor.organization_id, StudentTermEnrollment.academic_term_id == row.id).limit(1)),
+                    db.scalar(select(CourseOffering.id).where(CourseOffering.organization_id == actor.organization_id, CourseOffering.academic_term_id == row.id).limit(1)),
+                    db.scalar(select(LectureSession.id).where(LectureSession.organization_id == actor.organization_id, LectureSession.academic_term_id == row.id).limit(1)),
+                ))
+                if linked:
+                    raise HTTPException(409, "لا يمكن تغيير مرحلة فصل مرتبط بتسجيلات أو عروض مقررات أو محاضرات تاريخية.")
+            if kind == "levels" and "academic_stage_id" in values and values["academic_stage_id"] != row.academic_stage_id:
+                linked_group = db.scalar(select(AcademicGroup.id).where(AcademicGroup.organization_id == actor.organization_id, AcademicGroup.study_level_id == row.id).limit(1))
+                if linked_group is not None:
+                    raise HTTPException(409, "لا يمكن تغيير مرحلة مستوى مرتبط بمجموعات أكاديمية قائمة.")
+            merged = {**{k: getattr(row, k) for k in RESOURCE_FIELDS[kind] if hasattr(row, k)}, **values, "_id": row.id}
             _validate_resource(db, kind, merged, actor)
             for key, value in values.items(): setattr(row, key, value)
             db.flush()
