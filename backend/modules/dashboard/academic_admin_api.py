@@ -89,8 +89,8 @@ def _data(row: Any) -> dict:
         AcademicYear: ("id", "organization_id", "code", "name", "starts_on", "ends_on", "status"),
         AcademicTerm: ("id", "organization_id", "academic_year_id", "academic_stage_id", "code", "name", "starts_on", "ends_on", "status"),
         StudyLevel: ("id", "organization_id", "specialization_id", "academic_stage_id", "code", "name", "sequence_no", "status"),
-        AcademicGroup: ("id", "organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", "name", "status"),
-        StudentTermEnrollment: ("id", "organization_id", "branch_id", "student_id", "academic_term_id", "academic_group_id", "status"),
+        AcademicGroup: ("id", "organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "academic_stage_id", "code", "name", "status"),
+        StudentTermEnrollment: ("id", "organization_id", "branch_id", "student_id", "academic_term_id", "academic_year_id", "academic_stage_id", "academic_group_id", "status"),
     }[type(row)]
     out = {}
     for key in names:
@@ -163,6 +163,7 @@ def _validate_resource(db, kind: str, values: dict, actor):
         if year.status == "frozen": raise HTTPException(409, "لا يمكن تعديل مجموعات سنة أكاديمية مجمدة.")
         if level.academic_stage_id is None:
             raise HTTPException(422, "لا يمكن إنشاء مجموعة قبل ربط المستوى بمرحلة دراسية معتمدة.")
+        values["academic_stage_id"] = level.academic_stage_id
         values["branch_id"] = branch_id
     for date_key in ("starts_on", "ends_on"):
         if date_key in values and values[date_key] is not None and isinstance(values[date_key], str):
@@ -319,13 +320,14 @@ def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = D
             level = db.scalar(select(StudyLevel).where(StudyLevel.id == group.study_level_id, StudyLevel.organization_id == actor.organization_id, StudyLevel.specialization_id == group.specialization_id))
             if group.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة والفصل لا يتبعان السنة الأكاديمية نفسها.")
-            if level is None or level.academic_stage_id is None or term.academic_stage_id is None or level.academic_stage_id != term.academic_stage_id:
+            if level is None or level.academic_stage_id is None or term.academic_stage_id is None or level.academic_stage_id != term.academic_stage_id or group.academic_stage_id != term.academic_stage_id:
                 raise HTTPException(422, "المجموعة والفصل لا ينتميان إلى المرحلة الدراسية نفسها.")
             if group.status != "active" or student.status != "active":
                 raise HTTPException(409, "لا يمكن تسجيل طالب أو مجموعة غير نشطة.")
             row = StudentTermEnrollment(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
                 student_id=student.id, academic_term_id=term.id,
+                academic_year_id=term.academic_year_id, academic_stage_id=term.academic_stage_id,
                 academic_group_id=group.id, status="enrolled",
             )
             db.add(row); db.flush()
@@ -432,6 +434,8 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
                 raise HTTPException(409, "السنة أو الفصل مجمد ولا يسمح بتغيير المجموعة.")
             if target is None or target.status != "active" or target.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة الجديدة غير نشطة أو لا تتبع سنة الفصل.")
+            if target.academic_stage_id is None or target.academic_stage_id != row.academic_stage_id or term.academic_stage_id != row.academic_stage_id:
+                raise HTTPException(422, "لا يمكن نقل التسجيل إلى مجموعة من مرحلة دراسية مختلفة.")
             if target.id == row.academic_group_id:
                 raise HTTPException(409, "الطالب مسجل بالفعل في هذه المجموعة.")
             old_status, old_group_id = row.status, row.academic_group_id
