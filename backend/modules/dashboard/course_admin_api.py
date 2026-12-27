@@ -212,6 +212,8 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(422, "الفصل الدراسي غير موجود أو غير متاح.")
             if specialization is None or level is None:
                 raise HTTPException(422, "التخصص أو المستوى غير موجود أو غير نشط.")
+            if term.academic_stage_id is None or level.academic_stage_id is None or level.academic_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "طرح المقرر يتطلب مستوى وفصلًا مرتبطين بالمرحلة الدراسية نفسها.")
             if course.department_id != specialization.department_id:
                 raise HTTPException(422, "القسم الأكاديمي للمقرر لا يتبع القسم الذي ينتمي إليه التخصص.")
             year = db.scalar(select(AcademicYear).where(
@@ -284,6 +286,8 @@ def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, acto
                 raise HTTPException(409, "المجموعة الأكاديمية غير نشطة.")
             if group.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة وطرح المقرر لا يتبعان السنة الأكاديمية نفسها.")
+            if term.academic_stage_id is None or group.academic_stage_id is None or group.academic_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "المجموعة وطرح المقرر لا يتبعان المرحلة الدراسية نفسها.")
             if group.specialization_id != offering.specialization_id or group.study_level_id != offering.study_level_id:
                 raise HTTPException(422, "المجموعة لا تتبع التخصص والمستوى المحددين في طرح المقرر.")
             db.add(CourseOfferingGroup(
