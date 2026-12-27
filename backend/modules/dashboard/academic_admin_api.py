@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, select, update as sql_update
+from sqlalchemy import and_, select, update as sql_update, text as sql_text
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -158,10 +158,15 @@ def _lock_academic_year(db, organization_id: int, academic_year_id: int) -> None
     if dialect == "sqlite":
         # SQLite has no row-level FOR UPDATE; a no-op update obtains the
         # database write reservation before dependent calendar reads.
-        db.execute(sql_update(AcademicYear).where(
-            AcademicYear.organization_id == organization_id,
-            AcademicYear.id == academic_year_id,
-        ).values(starts_on=AcademicYear.starts_on))
+        # Execute a raw no-op write: ORM mapper-level onupdate hooks must not
+        # alter AcademicYear.updated_at and invalidate a reviewed fingerprint.
+        db.execute(
+            sql_text(
+                "UPDATE academic_years SET starts_on = starts_on "
+                "WHERE organization_id = :organization_id AND id = :academic_year_id"
+            ),
+            {"organization_id": organization_id, "academic_year_id": academic_year_id},
+        )
     else:
         db.scalar(select(AcademicYear.id).where(
             AcademicYear.organization_id == organization_id,
