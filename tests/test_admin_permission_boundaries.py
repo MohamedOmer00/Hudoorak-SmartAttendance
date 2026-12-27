@@ -22,7 +22,7 @@ from backend.models.academic import (
     StudyLevel,
 )
 from backend.models.branch import Branch
-from backend.models.courses import Course
+from backend.models.courses import Course, CourseOffering
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -97,6 +97,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             AcademicGroup.__table__,
             StudentTermEnrollment.__table__,
             Course.__table__,
+            CourseOffering.__table__,
             Employee.__table__,
         ]
 
@@ -438,6 +439,24 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             },
         )
         self.assertEqual(second_group.status_code, 201, second_group.text)
+
+        course = self.client.post(
+            "/api/v1/admin/courses/catalog",
+            headers=headers,
+            json={"department_id": department.json()["id"], "code": "COURSE-STAGE", "name": "Stage Scoped Course"},
+        )
+        self.assertEqual(course.status_code, 201, course.text)
+        mismatched_offering = self.client.post(
+            "/api/v1/admin/courses/offerings",
+            headers=headers,
+            json={
+                "course_id": course.json()["id"],
+                "academic_term_id": term.json()["id"],
+                "specialization_id": specializations[0]["id"],
+                "study_level_id": second_level.json()["id"],
+            },
+        )
+        self.assertEqual(mismatched_offering.status_code, 422, mismatched_offering.text)
 
         with self.SessionFactory.begin() as db:
             student = Student(
