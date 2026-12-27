@@ -14,6 +14,8 @@ from sqlalchemy.pool import StaticPool
 from backend.database import Base
 from backend.models.academic import (
     AcademicCalendarLock,
+    AcademicHistoricalMappingBatch,
+    AcademicHistoricalMappingEvent,
     AcademicGroup,
     AcademicStage,
     AcademicTerm,
@@ -44,6 +46,7 @@ from backend.modules.attendance import attendance_auth
 from backend.modules.attendance.attendance_auth import resolve_attendance_admin_principal
 from backend.modules.dashboard import (
     academic_admin_api,
+    academic_historical_mapping_api,
     course_admin_api,
     identity_admin_api,
     role_admin_api,
@@ -99,6 +102,8 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Specialization.__table__,
             AcademicStage.__table__,
             AcademicCalendarLock.__table__,
+            AcademicHistoricalMappingBatch.__table__,
+            AcademicHistoricalMappingEvent.__table__,
             AcademicYear.__table__,
             AcademicTerm.__table__,
             StudyLevel.__table__,
@@ -135,6 +140,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             patch.object(identity_admin_api, "SessionLocal", self.SessionFactory),
             patch.object(role_admin_api, "SessionLocal", self.SessionFactory),
             patch.object(academic_admin_api, "SessionLocal", self.SessionFactory),
+            patch.object(academic_historical_mapping_api, "SessionLocal", self.SessionFactory),
             patch.object(student_admin_api, "SessionLocal", self.SessionFactory),
             patch.object(course_admin_api, "SessionLocal", self.SessionFactory),
             patch.object(schedule_admin_api, "SessionLocal", self.SessionFactory),
@@ -283,6 +289,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         app.include_router(identity_admin_api.router)
         app.include_router(role_admin_api.router)
         app.include_router(academic_admin_api.router)
+        app.include_router(academic_historical_mapping_api.router)
         app.include_router(student_admin_api.router)
         app.include_router(course_admin_api.router)
         app.include_router(schedule_admin_api.router)
@@ -842,6 +849,310 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             },
         )
         self.assertEqual(third_term.status_code, 409, third_term.text)
+
+
+    def test_historical_mapping_preview_requires_second_admin_and_preserves_legacy_history(self) -> None:
+        with self.SessionFactory.begin() as db:
+            faculty = Faculty(organization_id=self.org_a_id, code="HIST-F", name="Historical Faculty")
+            db.add(faculty)
+            db.flush()
+            department = Department(
+                organization_id=self.org_a_id, faculty_id=faculty.id,
+                code="HIST-D", name="Historical Department",
+            )
+            db.add(department)
+            db.flush()
+            specialization = Specialization(
+                organization_id=self.org_a_id, department_id=department.id,
+                code="HIST-S", name="Historical Specialization",
+            )
+            stage = AcademicStage(
+                organization_id=self.org_a_id, department_id=department.id,
+                code="HIST-Y1", name="Historical Stage One", sequence_no=1,
+            )
+            year = AcademicYear(
+                organization_id=self.org_a_id, code="HIST-AY",
+                name="Historical Academic Year",
+                starts_on=datetime(2026, 9, 1).date(),
+                ends_on=datetime(2027, 6, 30).date(),
+            )
+            db.add_all([specialization, stage, year])
+            db.flush()
+            term = AcademicTerm(
+                organization_id=self.org_a_id, academic_year_id=year.id,
+                academic_stage_id=None, code="HIST-S1", name="Historical Semester",
+                starts_on=datetime(2026, 9, 1).date(),
+                ends_on=datetime(2027, 1, 15).date(),
+            )
+            level = StudyLevel(
+                organization_id=self.org_a_id, specialization_id=specialization.id,
+                department_id=None, academic_stage_id=None,
+                code="HIST-L1", name="Historical Level One", sequence_no=1,
+            )
+            db.add_all([term, level])
+            db.flush()
+            group = AcademicGroup(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                academic_year_id=year.id, specialization_id=specialization.id,
+                study_level_id=level.id, academic_stage_id=None,
+                code="HIST-G1", name="Historical Group One",
+            )
+            student = Student(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                student_code="HIST-ST-1", full_name="Historical Student",
+            )
+            course = Course(
+                organization_id=self.org_a_id, department_id=department.id,
+                code="HIST-C1", name="Historical Course",
+            )
+            db.add_all([group, student, course])
+            db.flush()
+            term_enrollment = StudentTermEnrollment(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                student_id=student.id, academic_term_id=term.id,
+                academic_year_id=None, academic_stage_id=None,
+                academic_group_id=group.id, status="completed",
+            )
+            db.add(term_enrollment)
+            db.flush()
+            offering = CourseOffering(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                academic_term_id=term.id, academic_year_id=None, academic_stage_id=None,
+                course_id=course.id, specialization_id=specialization.id,
+                study_level_id=level.id, status="closed",
+            )
+            db.add(offering)
+            db.flush()
+            offering_group = CourseOfferingGroup(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                academic_term_id=term.id, academic_year_id=None, academic_stage_id=None,
+                course_offering_id=offering.id, academic_group_id=group.id,
+            )
+            db.add(offering_group)
+            db.flush()
+            student_course = StudentCourseEnrollment(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                academic_term_id=term.id, academic_year_id=None, academic_stage_id=None,
+                student_term_enrollment_id=term_enrollment.id,
+                course_offering_id=offering.id, academic_group_id=group.id,
+                status="withdrawn", withdrawal_reason="manual",
+            )
+            db.add(student_course)
+            db.flush()
+            source_ids = {
+                "level": level.id, "term": term.id, "group": group.id,
+                "term_enrollment": term_enrollment.id, "offering": offering.id,
+                "offering_group": offering_group.id, "student_course": student_course.id,
+                "stage": stage.id, "department": department.id, "year": year.id,
+            }
+
+        # Take an actual SQLite backup and direct the administrative API at the
+        # restored database. This exercises the workflow against a restored copy,
+        # not the source connection used to create the historical fixture.
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from sqlalchemy import create_engine, event
+        from sqlalchemy.orm import sessionmaker
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from backend.modules.attendance.api import AttendanceAdminPrincipal
+
+        with tempfile.TemporaryDirectory(prefix="hudoorak-historical-restore-") as tmp:
+            restored_path = Path(tmp) / "restored-legacy-snapshot.sqlite"
+            source_connection = self.engine.raw_connection()
+            destination = sqlite3.connect(restored_path)
+            source_connection.driver_connection.backup(destination)
+            destination.close()
+            source_connection.close()
+
+            restored_engine = create_engine(
+                f"sqlite:///{restored_path.as_posix()}",
+                connect_args={"check_same_thread": False},
+            )
+
+            @event.listens_for(restored_engine, "connect")
+            def enable_restored_foreign_keys(connection, record):
+                cursor = connection.cursor()
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.close()
+
+            restored_factory = sessionmaker(
+                bind=restored_engine, autoflush=False, expire_on_commit=False,
+            )
+            mapping_patch = patch.object(
+                academic_historical_mapping_api, "SessionLocal", restored_factory,
+            )
+            mapping_patch.start()
+            app = FastAPI()
+            def resolve_test_actor(request):
+                user_id = request.headers.get("X-Test-Actor", "historical-preview-user")
+                return AttendanceAdminPrincipal(
+                    user_id=user_id,
+                    organization_id=self.org_a_id,
+                    branch_id=self.branch_a1_id,
+                    permissions=(
+                        frozenset({"academic.structure.manage"})
+                        if user_id == "structure-only"
+                        else frozenset({"academic.structure.manage", "academic.enrollments.manage"})
+                    ),
+                )
+            app.state.attendance_admin_authorizer = resolve_test_actor
+            app.include_router(academic_historical_mapping_api.router)
+            client = TestClient(app)
+            headers = {
+                "X-Organization-ID": str(self.org_a_id),
+                "X-Branch-ID": str(self.branch_a1_id),
+                "X-Test-Actor": "historical-preview-user",
+            }
+            mapping_payload = {
+                "reason": "ربط السجلات التاريخية بعد مراجعة الوثائق الأصلية.",
+                "levels": [{
+                    "study_level_id": source_ids["level"],
+                    "department_id": source_ids["department"],
+                    "academic_stage_id": source_ids["stage"],
+                }],
+                "terms": [{
+                    "academic_term_id": source_ids["term"],
+                    "academic_stage_id": source_ids["stage"],
+                }],
+            }
+            try:
+                structure_only_headers = {**headers, "X-Test-Actor": "structure-only"}
+                denied = client.get(
+                    "/api/v1/admin/academic/historical-mappings/unmapped",
+                    headers=structure_only_headers,
+                )
+                self.assertEqual(denied.status_code, 403, denied.text)
+                unmapped = client.get("/api/v1/admin/academic/historical-mappings/unmapped", headers=headers)
+                self.assertEqual(unmapped.status_code, 200, unmapped.text)
+                self.assertEqual(len(unmapped.json()["levels"]), 1)
+                self.assertEqual(len(unmapped.json()["terms"]), 1)
+                preview = client.post(
+                    "/api/v1/admin/academic/historical-mappings/preview",
+                    headers=headers,
+                    json=mapping_payload,
+                )
+                self.assertEqual(preview.status_code, 201, preview.text)
+                batch = preview.json()
+                self.assertEqual(batch["status"], "ready", batch)
+                self.assertEqual(batch["blocker_count"], 0)
+                self.assertEqual(batch["mapped_rows"], 7)
+                self.assertEqual(
+                    batch["counts"],
+                    {
+                        "academic_groups": 1,
+                        "academic_terms": 1,
+                        "course_offering_groups": 1,
+                        "course_offerings": 1,
+                        "student_course_enrollments": 1,
+                        "student_term_enrollments": 1,
+                        "study_levels": 1,
+                    },
+                )
+
+                self_apply = client.post(
+                    f"/api/v1/admin/academic/historical-mappings/{batch['id']}/apply",
+                    headers=headers,
+                    json={},
+                )
+                self.assertEqual(self_apply.status_code, 409, self_apply.text)
+                with restored_factory() as db:
+                    self.assertIsNone(db.get(StudyLevel, source_ids["level"]).academic_stage_id)
+                    self.assertIsNone(db.get(AcademicTerm, source_ids["term"]).academic_stage_id)
+
+                reviewer_headers = {**headers, "X-Test-Actor": "independent-academic-reviewer"}
+                applied = client.post(
+                    f"/api/v1/admin/academic/historical-mappings/{batch['id']}/apply",
+                    headers=reviewer_headers,
+                    json={},
+                )
+                self.assertEqual(applied.status_code, 200, applied.text)
+                self.assertEqual(applied.json()["status"], "applied")
+                self.assertEqual(applied.json()["reviewed_by"], "independent-academic-reviewer")
+                self.assertEqual(applied.json()["mapped_rows"], 7)
+
+                with restored_factory() as db:
+                    mapped_level = db.get(StudyLevel, source_ids["level"])
+                    mapped_term = db.get(AcademicTerm, source_ids["term"])
+                    mapped_group = db.get(AcademicGroup, source_ids["group"])
+                    mapped_enrollment = db.get(StudentTermEnrollment, source_ids["term_enrollment"])
+                    mapped_offering = db.get(CourseOffering, source_ids["offering"])
+                    mapped_link = db.get(CourseOfferingGroup, source_ids["offering_group"])
+                    mapped_student_course = db.get(StudentCourseEnrollment, source_ids["student_course"])
+                    expected_stage = source_ids["stage"]
+                    expected_year = source_ids["year"]
+                    self.assertEqual(mapped_level.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_level.department_id, source_ids["department"])
+                    self.assertEqual(mapped_term.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_group.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_enrollment.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_enrollment.academic_year_id, expected_year)
+                    self.assertEqual(mapped_offering.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_offering.academic_year_id, expected_year)
+                    self.assertEqual(mapped_link.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_link.academic_year_id, expected_year)
+                    self.assertEqual(mapped_student_course.academic_stage_id, expected_stage)
+                    self.assertEqual(mapped_student_course.academic_year_id, expected_year)
+                    self.assertEqual(mapped_student_course.status, "withdrawn")
+                    self.assertEqual(mapped_student_course.withdrawal_reason, "manual")
+                    self.assertEqual(db.query(AcademicHistoricalMappingEvent).count(), 7)
+
+                events = client.get(
+                    f"/api/v1/admin/academic/historical-mappings/{batch['id']}/events",
+                    headers=reviewer_headers,
+                )
+                self.assertEqual(events.status_code, 200, events.text)
+                self.assertEqual(len(events.json()["items"]), 7)
+                replay = client.post(
+                    f"/api/v1/admin/academic/historical-mappings/{batch['id']}/apply",
+                    headers=reviewer_headers,
+                    json={},
+                )
+                self.assertEqual(replay.status_code, 409, replay.text)
+
+                # A row changed after preview invalidates the batch. No partial
+                # update may be applied from a stale snapshot.
+                with restored_factory.begin() as db:
+                    stale_group = AcademicGroup(
+                        organization_id=self.org_a_id,
+                        branch_id=self.branch_a1_id,
+                        academic_year_id=source_ids["year"],
+                        specialization_id=db.get(StudyLevel, source_ids["level"]).specialization_id,
+                        study_level_id=source_ids["level"],
+                        academic_stage_id=None,
+                        code="HIST-G2",
+                        name="Second Historical Group",
+                    )
+                    db.add(stale_group)
+                    db.flush()
+                    stale_group_id = stale_group.id
+                stale_preview = client.post(
+                    "/api/v1/admin/academic/historical-mappings/preview",
+                    headers=reviewer_headers,
+                    json={
+                        "reason": "معاينة مستقلة لمجموعة تاريخية إضافية.",
+                        "levels": [],
+                        "terms": [],
+                    },
+                )
+                self.assertEqual(stale_preview.status_code, 201, stale_preview.text)
+                self.assertEqual(stale_preview.json()["status"], "ready", stale_preview.text)
+                with restored_factory.begin() as db:
+                    db.get(AcademicGroup, stale_group_id).name = "Changed after preview"
+                stale_apply = client.post(
+                    f"/api/v1/admin/academic/historical-mappings/{stale_preview.json()['id']}/apply",
+                    headers={**reviewer_headers, "X-Test-Actor": "third-independent-reviewer"},
+                    json={},
+                )
+                self.assertEqual(stale_apply.status_code, 200, stale_apply.text)
+                self.assertEqual(stale_apply.json()["status"], "stale")
+                with restored_factory() as db:
+                    self.assertIsNone(db.get(AcademicGroup, stale_group_id).academic_stage_id)
+            finally:
+                client.close()
+                mapping_patch.stop()
+                restored_engine.dispose()
 
     def test_academic_employee_is_denied_identity_and_role_administration(self) -> None:
         headers = self.headers("academic_a1")

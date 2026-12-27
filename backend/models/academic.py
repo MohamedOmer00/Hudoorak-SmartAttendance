@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String,
+    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, Text,
     UniqueConstraint, Date, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -269,4 +269,77 @@ class StudentEnrollmentStatusEvent(Base):
     to_group_id: Mapped[int] = mapped_column(nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     actor_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    occurred_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+
+class AcademicHistoricalMappingBatch(Base):
+    """Preview record and two-person approval state for historical scope mapping."""
+    __tablename__ = "academic_historical_mapping_batches"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_academic_historical_mapping_batches_scope_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id"],
+            ["branches.organization_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_academic_historical_mapping_batches_branch_scope",
+        ),
+        CheckConstraint(
+            "status IN ('ready', 'blocked', 'applied', 'stale')",
+            name="ck_academic_historical_mapping_batches_status",
+        ),
+        CheckConstraint(
+            "reviewed_by IS NULL OR reviewed_by <> created_by",
+            name="ck_academic_historical_mapping_batches_two_person",
+        ),
+        Index("ix_academic_historical_mapping_batches_org_branch", "organization_id", "branch_id"),
+        Index("ix_academic_historical_mapping_batches_status", "status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    reviewed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    mapping_payload: Mapped[str] = mapped_column(Text, nullable=False)
+    preview_payload: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    mapped_rows: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
+    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    reviewed_at: Mapped[object | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[object | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AcademicHistoricalMappingEvent(Base):
+    """Append-only audit record for each historical row mapped by an approved batch."""
+    __tablename__ = "academic_historical_mapping_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "batch_id"],
+            ["academic_historical_mapping_batches.organization_id", "academic_historical_mapping_batches.branch_id", "academic_historical_mapping_batches.id"],
+            ondelete="RESTRICT",
+            name="fk_academic_historical_mapping_events_batch_scope",
+        ),
+        UniqueConstraint(
+            "batch_id", "source_table", "source_id",
+            name="uq_academic_historical_mapping_events_source",
+        ),
+        CheckConstraint(
+            "source_table IN ('study_levels', 'academic_terms', 'academic_groups', "
+            "'student_term_enrollments', 'course_offerings', 'course_offering_groups', "
+            "'student_course_enrollments')",
+            name="ck_academic_historical_mapping_events_source",
+        ),
+        Index("ix_academic_historical_mapping_events_batch", "batch_id"),
+        Index("ix_academic_historical_mapping_events_org", "organization_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(nullable=False)
+    source_table: Mapped[str] = mapped_column(String(40), nullable=False)
+    source_id: Mapped[int] = mapped_column(nullable=False)
+    before_values: Mapped[str] = mapped_column(Text, nullable=False)
+    after_values: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False)
     occurred_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))

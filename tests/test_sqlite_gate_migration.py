@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261227_hud05b_academic_integrity"
+CURRENT_REVISION = "20261227_hud05c_historical_mapping"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -251,6 +251,8 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "academic_stages",
                     "academic_calendar_locks",
                     "student_course_enrollment_events",
+                    "academic_historical_mapping_batches",
+                    "academic_historical_mapping_events",
                 }
                 self.assertTrue(
                     expected_tables.issubset(tables),
@@ -339,6 +341,22 @@ class SqliteGateMigrationTests(unittest.TestCase):
                 }.items():
                     self.assertIn(constraint, check_sql[table])
 
+                batch_columns = {
+                    row[1] for row in connection.execute(
+                        "PRAGMA table_info(academic_historical_mapping_batches)"
+                    )
+                }
+                self.assertTrue(
+                    {"created_by", "reviewed_by", "status", "mapping_payload", "preview_payload", "fingerprint"}.issubset(batch_columns)
+                )
+                event_columns = {
+                    row[1] for row in connection.execute(
+                        "PRAGMA table_info(academic_historical_mapping_events)"
+                    )
+                }
+                self.assertTrue(
+                    {"batch_id", "source_table", "source_id", "before_values", "after_values", "created_by"}.issubset(event_columns)
+                )
                 self.assertEqual(
                     connection.execute("PRAGMA foreign_key_check").fetchall(),
                     [],
