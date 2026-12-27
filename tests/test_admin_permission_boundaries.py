@@ -445,6 +445,19 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(len({group["academic_stage_id"] for group in groups}), 1)
         self.assertEqual(term.json()["academic_stage_id"], stage.json()["id"])
 
+        duplicate_level = self.client.post(
+            "/api/v1/admin/academic/resources/levels",
+            headers=headers,
+            json={
+                "specialization_id": specializations[0]["id"],
+                "academic_stage_id": stage.json()["id"],
+                "code": "L1-DUPLICATE",
+                "name": "Duplicate Stage Level",
+                "sequence_no": 2,
+            },
+        )
+        self.assertEqual(duplicate_level.status_code, 409, duplicate_level.text)
+
         second_stage = self.client.post(
             "/api/v1/admin/academic/resources/stages",
             headers=headers,
