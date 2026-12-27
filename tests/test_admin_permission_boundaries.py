@@ -451,6 +451,19 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(second_group.status_code, 201, second_group.text)
 
+        transfer_group = self.client.post(
+            "/api/v1/admin/academic/resources/groups",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "specialization_id": specializations[0]["id"],
+                "study_level_id": levels[0]["id"],
+                "code": "G1-B",
+                "name": "Second Group for Same Stage",
+            },
+        )
+        self.assertEqual(transfer_group.status_code, 201, transfer_group.text)
+
         second_year = self.client.post(
             "/api/v1/admin/academic/resources/years",
             headers=headers,
@@ -557,6 +570,12 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             json={"academic_group_id": groups[0]["id"]},
         )
         self.assertEqual(linked_group.status_code, 201, linked_group.text)
+        transfer_group_link = self.client.post(
+            f"/api/v1/admin/courses/offerings/{valid_offering.json()['id']}/groups",
+            headers=headers,
+            json={"academic_group_id": transfer_group.json()["id"]},
+        )
+        self.assertEqual(transfer_group_link.status_code, 201, transfer_group_link.text)
 
         with self.SessionFactory.begin() as db:
             student = Student(
@@ -604,11 +623,23 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(valid_enrollment.status_code, 201, valid_enrollment.text)
         self.assertEqual(valid_enrollment.json()["academic_stage_id"], stage.json()["id"])
 
+        transferred = self.client.post(
+            f"/api/v1/admin/academic/enrollments/{valid_enrollment.json()['id']}:transfer",
+            headers=headers,
+            json={"academic_group_id": transfer_group.json()["id"], "reason": "Approved group transfer"},
+        )
+        self.assertEqual(transferred.status_code, 200, transferred.text)
+        self.assertEqual(transferred.json()["item"]["academic_group_id"], transfer_group.json()["id"])
+
         with self.SessionFactory() as db:
-            course_enrollments = db.scalars(select(StudentCourseEnrollment)).all()
-            self.assertEqual(len(course_enrollments), 1)
-            self.assertEqual(course_enrollments[0].academic_stage_id, stage.json()["id"])
-            self.assertEqual(course_enrollments[0].academic_year_id, year.json()["id"])
+            course_enrollments = db.scalars(select(StudentCourseEnrollment).order_by(StudentCourseEnrollment.id)).all()
+            self.assertEqual(len(course_enrollments), 2)
+            self.assertEqual(course_enrollments[0].academic_group_id, groups[0]["id"])
+            self.assertEqual(course_enrollments[0].status, "withdrawn")
+            self.assertEqual(course_enrollments[1].academic_group_id, transfer_group.json()["id"])
+            self.assertEqual(course_enrollments[1].status, "enrolled")
+            self.assertEqual(course_enrollments[1].academic_stage_id, stage.json()["id"])
+            self.assertEqual(course_enrollments[1].academic_year_id, year.json()["id"])
 
         attendance_values = {
             "organization_id": self.org_a_id,
