@@ -237,6 +237,22 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # A transfer can now preserve one course-enrolment row per group. The old
+    # schema's narrower unique key cannot represent that history; refuse a
+    # destructive downgrade rather than deleting or merging those records.
+    duplicate_transfer_history = op.get_bind().execute(sa.text("""
+        SELECT organization_id, branch_id, student_term_enrollment_id, course_offering_id
+        FROM student_course_enrollments
+        GROUP BY organization_id, branch_id, student_term_enrollment_id, course_offering_id
+        HAVING COUNT(*) > 1
+        LIMIT 1
+    """)).first()
+    if duplicate_transfer_history is not None:
+        raise RuntimeError(
+            "Cannot downgrade academic stages: student course-enrolment group-transfer history "
+            "contains multiple rows for the same term enrolment and offering."
+        )
+
     with op.batch_alter_table("student_course_enrollments") as batch:
         batch.drop_index("ix_student_course_enrollments_academic_stage_id")
         batch.drop_index("ix_student_course_enrollments_academic_year_id")
