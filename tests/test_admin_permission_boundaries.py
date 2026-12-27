@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -22,7 +22,7 @@ from backend.models.academic import (
     StudyLevel,
 )
 from backend.models.branch import Branch
-from backend.models.courses import Course, CourseOffering, CourseOfferingGroup
+from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -99,6 +99,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Course.__table__,
             CourseOffering.__table__,
             CourseOfferingGroup.__table__,
+            StudentCourseEnrollment.__table__,
             Employee.__table__,
         ]
 
@@ -502,6 +503,24 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             },
         )
         self.assertEqual(mismatched_enrollment.status_code, 422, mismatched_enrollment.text)
+
+        valid_enrollment = self.client.post(
+            "/api/v1/admin/academic/enrollments",
+            headers=headers,
+            json={
+                "student_id": student_id,
+                "academic_term_id": term.json()["id"],
+                "academic_group_id": groups[0]["id"],
+            },
+        )
+        self.assertEqual(valid_enrollment.status_code, 201, valid_enrollment.text)
+        self.assertEqual(valid_enrollment.json()["academic_stage_id"], stage.json()["id"])
+
+        with self.SessionFactory() as db:
+            course_enrollments = db.scalars(select(StudentCourseEnrollment)).all()
+            self.assertEqual(len(course_enrollments), 1)
+            self.assertEqual(course_enrollments[0].academic_stage_id, stage.json()["id"])
+            self.assertEqual(course_enrollments[0].academic_year_id, year.json()["id"])
 
         overlap = self.client.post(
             "/api/v1/admin/academic/resources/terms",
