@@ -408,6 +408,60 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(len({group["academic_stage_id"] for group in groups}), 1)
         self.assertEqual(term.json()["academic_stage_id"], stage.json()["id"])
 
+        second_stage = self.client.post(
+            "/api/v1/admin/academic/resources/stages",
+            headers=headers,
+            json={"department_id": department.json()["id"], "code": "YEAR-2", "name": "السنة الثانية", "sequence_no": 2},
+        )
+        self.assertEqual(second_stage.status_code, 201, second_stage.text)
+        second_level = self.client.post(
+            "/api/v1/admin/academic/resources/levels",
+            headers=headers,
+            json={
+                "specialization_id": specializations[0]["id"],
+                "academic_stage_id": second_stage.json()["id"],
+                "code": "L1-Y2",
+                "name": "Level 1 - Year 2",
+                "sequence_no": 2,
+            },
+        )
+        self.assertEqual(second_level.status_code, 201, second_level.text)
+        second_group = self.client.post(
+            "/api/v1/admin/academic/resources/groups",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "specialization_id": specializations[0]["id"],
+                "study_level_id": second_level.json()["id"],
+                "code": "G-Y2",
+                "name": "Group Year 2",
+            },
+        )
+        self.assertEqual(second_group.status_code, 201, second_group.text)
+
+        with self.SessionFactory.begin() as db:
+            student = Student(
+                organization_id=self.org_a_id,
+                branch_id=self.branch_a1_id,
+                student_code="STAGE-MISMATCH-1",
+                full_name="Stage Mismatch Test Student",
+                status="active",
+            )
+            db.add(student)
+            db.flush()
+            student_id = student.id
+
+        mismatched_enrollment = self.client.post(
+            "/api/v1/admin/academic/enrollments",
+            headers=headers,
+            json={
+                "student_id": student_id,
+                "academic_term_id": term.json()["id"],
+                "academic_group_id": second_group.json()["id"],
+            },
+        )
+        self.assertEqual(mismatched_enrollment.status_code, 422, mismatched_enrollment.text)
+
         overlap = self.client.post(
             "/api/v1/admin/academic/resources/terms",
             headers=headers,
