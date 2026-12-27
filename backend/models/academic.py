@@ -295,8 +295,8 @@ class AcademicHistoricalMappingBatch(Base):
         Index("ix_academic_historical_mapping_batches_status", "status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
-    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
-    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False)
+    branch_id: Mapped[int] = mapped_column(nullable=False)
     created_by: Mapped[str] = mapped_column(String(64), nullable=False)
     reviewed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -334,8 +334,8 @@ class AcademicHistoricalMappingEvent(Base):
         Index("ix_academic_historical_mapping_events_org", "organization_id"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
-    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
-    branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False)
+    branch_id: Mapped[int] = mapped_column(nullable=False)
     batch_id: Mapped[int] = mapped_column(nullable=False)
     source_table: Mapped[str] = mapped_column(String(40), nullable=False)
     source_id: Mapped[int] = mapped_column(nullable=False)

@@ -122,6 +122,7 @@ def _build_mapping_plan(
     """Build a deterministic, read-only map and detect every broken dependency."""
     blockers: list[dict[str, Any]] = []
     updates: list[dict[str, Any]] = []
+    context_guards: dict[str, dict[str, Any]] = {}
 
     def block(table: str, row_id: int | None, code: str, message: str) -> None:
         blockers.append({
@@ -318,6 +319,7 @@ def _build_mapping_plan(
                 "academic_year_id": row.academic_year_id,
                 "academic_stage_id": row.academic_stage_id,
                 "specialization_id": row.specialization_id,
+                "study_level_id": row.study_level_id,
             }
             continue
         level_scope = effective_levels.get(row.study_level_id)
@@ -342,6 +344,7 @@ def _build_mapping_plan(
             "academic_year_id": row.academic_year_id,
             "academic_stage_id": stage.id,
             "specialization_id": row.specialization_id,
+            "study_level_id": row.study_level_id,
         }
         add_update("academic_groups", row, {"academic_stage_id": stage.id}, ("academic_stage_id",))
 
@@ -475,6 +478,8 @@ def _build_mapping_plan(
             offering_scope["academic_term_id"] != row.academic_term_id
             or group_scope["academic_year_id"] != offering_scope["academic_year_id"]
             or group_scope["academic_stage_id"] != offering_scope["academic_stage_id"]
+            or group_scope["specialization_id"] != offering_scope["specialization_id"]
+            or group_scope["study_level_id"] != offering_scope["study_level_id"]
         ):
             block("course_offering_groups", row.id, "offering_group_scope_mismatch", "نطاق الطرح والمجموعة والفصل غير متطابق.")
             continue
@@ -548,10 +553,34 @@ def _build_mapping_plan(
     for item in updates:
         counts[item["table"]] = counts.get(item["table"], 0) + 1
 
+    # Include all source and parent rows that informed this preview. A
+    # parent edit after review must invalidate the snapshot even when the
+    # resulting relationships would still pass validation.
+    tenant_context = (
+        ("departments", Department, Department.organization_id == organization_id),
+        ("specializations", Specialization, Specialization.organization_id == organization_id),
+        ("academic_stages", AcademicStage, AcademicStage.organization_id == organization_id),
+        ("academic_years", AcademicYear, AcademicYear.organization_id == organization_id),
+        ("study_levels", StudyLevel, StudyLevel.organization_id == organization_id),
+        ("academic_terms", AcademicTerm, AcademicTerm.organization_id == organization_id),
+        ("courses", Course, Course.organization_id == organization_id),
+    )
+    branch_context = (
+        ("academic_groups", AcademicGroup, (AcademicGroup.organization_id == organization_id) & (AcademicGroup.branch_id == branch_id)),
+        ("student_term_enrollments", StudentTermEnrollment, (StudentTermEnrollment.organization_id == organization_id) & (StudentTermEnrollment.branch_id == branch_id)),
+        ("course_offerings", CourseOffering, (CourseOffering.organization_id == organization_id) & (CourseOffering.branch_id == branch_id)),
+        ("course_offering_groups", CourseOfferingGroup, (CourseOfferingGroup.organization_id == organization_id) & (CourseOfferingGroup.branch_id == branch_id)),
+        ("student_course_enrollments", StudentCourseEnrollment, (StudentCourseEnrollment.organization_id == organization_id) & (StudentCourseEnrollment.branch_id == branch_id)),
+    )
+    for table_name, model, predicate in tenant_context + branch_context:
+        for context_row in db.scalars(select(model).where(predicate)).all():
+            context_guards[f"{table_name}:{context_row.id}"] = _row_guard(context_row)
+
     fingerprint_data = {
         "organization_id": organization_id,
         "branch_id": branch_id,
         "request": payload.model_dump(mode="json"),
+        "context": context_guards,
         "updates": [
             {
                 "table": item["table"],
@@ -805,16 +834,37 @@ def apply_historical_mapping(
             for year_id, stage_id in sorted(lock_pairs):
                 _lock_academic_year(db, actor.organization_id, year_id)
                 _lock_academic_calendar(db, actor.organization_id, year_id, stage_id)
-            db.scalars(select(StudyLevel).where(
-                StudyLevel.organization_id == actor.organization_id,
-            ).with_for_update()).all()
-            db.scalars(select(AcademicTerm).where(
-                AcademicTerm.organization_id == actor.organization_id,
-            ).with_for_update()).all()
-            db.scalars(select(AcademicGroup).where(
-                AcademicGroup.organization_id == actor.organization_id,
-                AcademicGroup.branch_id == actor.branch_id,
-            ).with_for_update()).all()
+            lock_queries = (
+                select(Department).where(Department.organization_id == actor.organization_id),
+                select(Specialization).where(Specialization.organization_id == actor.organization_id),
+                select(AcademicStage).where(AcademicStage.organization_id == actor.organization_id),
+                select(AcademicYear).where(AcademicYear.organization_id == actor.organization_id),
+                select(StudyLevel).where(StudyLevel.organization_id == actor.organization_id),
+                select(AcademicTerm).where(AcademicTerm.organization_id == actor.organization_id),
+                select(Course).where(Course.organization_id == actor.organization_id),
+                select(AcademicGroup).where(
+                    AcademicGroup.organization_id == actor.organization_id,
+                    AcademicGroup.branch_id == actor.branch_id,
+                ),
+                select(StudentTermEnrollment).where(
+                    StudentTermEnrollment.organization_id == actor.organization_id,
+                    StudentTermEnrollment.branch_id == actor.branch_id,
+                ),
+                select(CourseOffering).where(
+                    CourseOffering.organization_id == actor.organization_id,
+                    CourseOffering.branch_id == actor.branch_id,
+                ),
+                select(CourseOfferingGroup).where(
+                    CourseOfferingGroup.organization_id == actor.organization_id,
+                    CourseOfferingGroup.branch_id == actor.branch_id,
+                ),
+                select(StudentCourseEnrollment).where(
+                    StudentCourseEnrollment.organization_id == actor.organization_id,
+                    StudentCourseEnrollment.branch_id == actor.branch_id,
+                ),
+            )
+            for lock_query in lock_queries:
+                db.scalars(lock_query.with_for_update()).all()
 
             plan = _build_mapping_plan(
                 db,
