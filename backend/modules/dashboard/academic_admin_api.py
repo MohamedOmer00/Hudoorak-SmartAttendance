@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -469,6 +470,7 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
     except IntegrityError as exc:
         raise HTTPException(409, "يوجد تعارض يمنع تغيير المجموعة.") from exc
     except SQLAlchemyError as exc:
+        logging.getLogger(__name__).exception("Academic enrollment transfer failed")
         raise HTTPException(503, "تعذر تغيير المجموعة الأكاديمية.") from exc
 
 
