@@ -71,7 +71,29 @@ def upgrade() -> None:
         sqlite_where=sa.text("academic_stage_id IS NULL"),
     )
 
+    with op.batch_alter_table("specializations") as batch:
+        batch.create_unique_constraint(
+            "uq_specializations_org_department_id",
+            ["organization_id", "department_id", "id"],
+        )
+
     with op.batch_alter_table("study_levels") as batch:
+        batch.add_column(sa.Column("department_id", sa.Integer(), nullable=True))
+        batch.create_foreign_key(
+            "fk_study_levels_department_specialization_scope",
+            "specializations",
+            ["organization_id", "department_id", "specialization_id"],
+            ["organization_id", "department_id", "id"],
+            ondelete="RESTRICT",
+        )
+        batch.create_foreign_key(
+            "fk_study_levels_department_stage_scope",
+            "academic_stages",
+            ["organization_id", "department_id", "academic_stage_id"],
+            ["organization_id", "department_id", "id"],
+            ondelete="RESTRICT",
+        )
+        batch.create_index("ix_study_levels_department_id", ["department_id"])
         batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(
             "fk_study_levels_stage_scope",
@@ -263,9 +285,16 @@ def downgrade() -> None:
 
     with op.batch_alter_table("study_levels") as batch:
         batch.drop_index("ix_study_levels_academic_stage_id")
+        batch.drop_index("ix_study_levels_department_id")
+        batch.drop_constraint("fk_study_levels_department_stage_scope", type_="foreignkey")
+        batch.drop_constraint("fk_study_levels_department_specialization_scope", type_="foreignkey")
+        batch.drop_column("department_id")
         batch.drop_constraint("fk_study_levels_stage_scope", type_="foreignkey")
         batch.drop_constraint("uq_study_levels_org_spec_stage_id", type_="unique")
         batch.drop_column("academic_stage_id")
+
+    with op.batch_alter_table("specializations") as batch:
+        batch.drop_constraint("uq_specializations_org_department_id", type_="unique")
 
     with op.batch_alter_table("academic_terms") as batch:
         batch.drop_index("ix_academic_terms_academic_stage_id")
