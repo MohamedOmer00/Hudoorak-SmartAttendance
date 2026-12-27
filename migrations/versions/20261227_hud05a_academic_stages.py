@@ -45,6 +45,7 @@ def upgrade() -> None:
     # Nullable expansion is deliberate: historical rows remain unmapped until
     # an administrator supplies an explicit, verified stage mapping.
     with op.batch_alter_table("academic_terms") as batch:
+        batch.drop_constraint("uq_academic_terms_year_code", type_="unique")
         batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(
             "fk_academic_terms_stage_scope",
@@ -54,6 +55,19 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         )
         batch.create_index("ix_academic_terms_academic_stage_id", ["academic_stage_id"])
+
+    op.create_index(
+        "uq_academic_terms_year_stage_code", "academic_terms",
+        ["academic_year_id", "academic_stage_id", "code"], unique=True,
+        postgresql_where=sa.text("academic_stage_id IS NOT NULL"),
+        sqlite_where=sa.text("academic_stage_id IS NOT NULL"),
+    )
+    op.create_index(
+        "uq_academic_terms_legacy_year_code", "academic_terms",
+        ["academic_year_id", "code"], unique=True,
+        postgresql_where=sa.text("academic_stage_id IS NULL"),
+        sqlite_where=sa.text("academic_stage_id IS NULL"),
+    )
 
     with op.batch_alter_table("study_levels") as batch:
         batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
@@ -68,6 +82,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index("uq_academic_terms_legacy_year_code", table_name="academic_terms")
+    op.drop_index("uq_academic_terms_year_stage_code", table_name="academic_terms")
+
     with op.batch_alter_table("study_levels") as batch:
         batch.drop_index("ix_study_levels_academic_stage_id")
         batch.drop_constraint("fk_study_levels_stage_scope", type_="foreignkey")
@@ -77,6 +94,7 @@ def downgrade() -> None:
         batch.drop_index("ix_academic_terms_academic_stage_id")
         batch.drop_constraint("fk_academic_terms_stage_scope", type_="foreignkey")
         batch.drop_column("academic_stage_id")
+        batch.create_unique_constraint("uq_academic_terms_year_code", ["academic_year_id", "code"])
 
     op.drop_index("ix_academic_stages_department_id", table_name="academic_stages")
     op.drop_index("ix_academic_stages_organization_id", table_name="academic_stages")
