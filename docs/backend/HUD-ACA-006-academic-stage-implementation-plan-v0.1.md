@@ -1,6 +1,6 @@
-# HUD-ACA-006 — Academic Stage Implementation Plan
+# HUD-ACA-006 — Academic Stage Implementation Plan v0.2
 
-**Status:** Implementation plan opened for review. This document does not seed academic records or authorize deployment to the local SQLite database.
+**Status:** Runtime implementation is in progress on an isolated feature branch. The migration preserves unmapped historical rows and has not been applied to any operational database. No academic records are seeded by this change.
 
 ## 1. Product structure to preserve
 
@@ -32,9 +32,9 @@ The often-quoted total of 33 records assumes exactly one department row. It is n
 
 ## 3. Existing implementation gap
 
-The current implementation has no AcademicStage model/table. StudyLevel currently points only to Specialization; AcademicTerm points only to AcademicYear; AcademicGroup and StudentTermEnrollment do not carry the derived stage/year scope needed to prove that a term and group belong to the same stage and year.
+The runtime branch now introduces AcademicStage and nullable stage/year scope through terms, levels, groups, student term enrolments, course offerings, course-offering group links, and student-course enrolments. Existing records remain explicitly unmapped (NULL); no stage is inferred from sequence numbers or historical codes. The migration also preserves legacy uniqueness for unmapped terms while allowing repeated semester codes across different stages.
 
-The gap is cross-cutting. A migration limited to the academic structure tables would leave course delivery and lecture attendance capable of combining inconsistent stages.
+LectureSession remains tied to one stage-specific AcademicTerm. One actual session can be linked to multiple course offerings within that same term, which is the approved shared-lecture pattern across specializations in one stage. Cross-stage or cross-term session sharing is not introduced.
 
 ## 4. Required implementation phases
 
@@ -53,18 +53,18 @@ The gap is cross-cutting. A migration limited to the academic structure tables w
 4. Add database and service-level tests for cross-stage and cross-year rejection.
 
 ### Phase C — shared lectures and attendance
-1. Move the actual LectureSession's academic scope to AcademicYear (rather than requiring one AcademicTerm on the session).
-2. Keep term identity on each LectureSessionOffering link so one real lecture can serve multiple stages in the same year only when each linked offering's term covers the session time.
-3. Update LectureAttendance to retain the student's own term/year/stage scope derived from StudentTermEnrollment.
-4. Review manual attendance, biometric eligibility, reports, duplicate prevention, and all queries that currently assume LectureSession.academic_term_id.
-5. Preserve the invariant of one attendance fact per student term enrolment and actual lecture session. Do not modify camera, PAD, or face-recognition behavior as part of this academic change.
+1. Keep each LectureSession attached to one stage-specific AcademicTerm.
+2. Allow one actual session to link to multiple CourseOfferings in that same term, including the three specializations mapped to the same stage. A session cannot be linked to a different stage/term.
+3. Preserve LectureAttendance as one fact per student term enrolment and actual lecture session. Its stage is derived through the term enrolment and session term; duplicate attendance remains blocked by the existing unique key.
+4. Keep manual attendance, biometric eligibility, reports, and attendance authorization behavior unchanged except for enforcing the same term/stage context.
+5. Do not modify camera, PAD, or face-recognition behavior as part of this academic change.
 
 ### Phase D — API, authorization, and UI
-1. Add AcademicStage to the academic resource API and UI.
-2. Make term creation and listing stage-aware; all three specializations for a stage use the same two AcademicTerm rows.
-3. Derive stage and year values server-side for groups, enrolments, offerings, and attendance; reject client-supplied inconsistent scope values.
-4. Add the approved candidate permission `academic.calendar.manage` to the formal permission catalogue and role matrix before assigning it. Calendar management must be institution-scoped; no role receives it implicitly.
-5. Update the academic admin screen to guide the user through Faculty/Department/Specialization, shared stages, year calendars, stage terms, specialization levels, and branch groups. Display names in Arabic using UTF-8 responses.
+1. Expose AcademicStage through the existing academic resource API and academic admin screen.
+2. Require an explicit stage when creating new terms and StudyLevels; the three specializations mapped to one stage reuse the same two term rows.
+3. Derive stage/year values server-side for groups, term enrolments, course offerings, offering-group links, and course enrolments. Reject mismatched stage/year combinations.
+4. Continue using the existing `academic.structure.manage` permission for academic structure and calendar resources. Do not add or assign `academic.calendar.manage` unless that separate permission is formally approved.
+5. Display stage/year context in academic groups and course delivery views. No official calendar dates, department names, courses, or student data are fabricated.
 
 ### Phase E — validation and release
 1. Run Alembic upgrade and downgrade checks on disposable SQLite and PostgreSQL databases.
@@ -88,6 +88,8 @@ The 2026–2027 academic year and proposed semester dates are demonstration valu
 - No camera/PAD/recognition code is changed by this work.
 - No local or production database is changed until a separately approved deployment step.
 
-## 7. Current scope of this PR
+## 7. Current implementation scope
 
-This PR records the implementation sequence and safety boundaries only. It deliberately does not add a partial migration that would leave course and attendance tables inconsistent, and it does not create academic data. The implementation should proceed in the phases above, with tests at each phase.
+The isolated runtime branch contains the AcademicStage model and migration, stage-aware academic APIs, stage/year integrity across groups and course delivery, academic/course UI updates, and focused API/migration tests. Historical stage fields remain NULL until a separately reviewed explicit mapping is performed. The branch includes a dedicated CI workflow that validates the migration chain on disposable PostgreSQL and SQLite databases and runs the relevant permission, persistence, course, shared-lecture, and attendance tests.
+
+This work has not changed the user's local `attendance.db`, has not seeded the university structure or calendar, and has not altered camera/PAD/face-recognition code. Merge and deployment remain separate approval steps.
