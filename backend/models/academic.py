@@ -104,7 +104,20 @@ class AcademicYear(TimestampMixin, Base):
 class AcademicTerm(TimestampMixin, Base):
     __tablename__ = "academic_terms"
     __table_args__ = (
-        UniqueConstraint("academic_year_id", "code", name="uq_academic_terms_year_code"),
+        Index(
+            "uq_academic_terms_year_stage_code",
+            "academic_year_id", "academic_stage_id", "code",
+            unique=True,
+            postgresql_where=text("academic_stage_id IS NOT NULL"),
+            sqlite_where=text("academic_stage_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_academic_terms_legacy_year_code",
+            "academic_year_id", "code",
+            unique=True,
+            postgresql_where=text("academic_stage_id IS NULL"),
+            sqlite_where=text("academic_stage_id IS NULL"),
+        ),
         UniqueConstraint("organization_id", "id", name="uq_academic_terms_org_id"),
         ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_terms_year_scope"),
         ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_academic_terms_stage_scope"),
