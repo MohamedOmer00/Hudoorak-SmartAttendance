@@ -119,6 +119,7 @@ class AcademicTerm(TimestampMixin, Base):
             sqlite_where=text("academic_stage_id IS NULL"),
         ),
         UniqueConstraint("organization_id", "id", name="uq_academic_terms_org_id"),
+        UniqueConstraint("organization_id", "academic_year_id", "academic_stage_id", "id", name="uq_academic_terms_org_year_stage_id"),
         ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_terms_year_scope"),
         ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_academic_terms_stage_scope"),
         CheckConstraint("status IN ('planned', 'active', 'frozen', 'completed')", name="ck_academic_terms_status"),
@@ -142,6 +143,7 @@ class StudyLevel(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "specialization_id", "code", name="uq_study_levels_specialization_code"),
         UniqueConstraint("organization_id", "specialization_id", "id", name="uq_study_levels_org_specialization_id"),
+        UniqueConstraint("organization_id", "specialization_id", "academic_stage_id", "id", name="uq_study_levels_org_spec_stage_id"),
         ForeignKeyConstraint(["organization_id", "specialization_id"], ["specializations.organization_id", "specializations.id"], ondelete="RESTRICT", name="fk_study_levels_specialization_scope"),
         ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_study_levels_stage_scope"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_study_levels_status"),
@@ -162,10 +164,13 @@ class AcademicGroup(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", name="uq_academic_groups_context_code"),
         UniqueConstraint("organization_id", "branch_id", "id", name="uq_academic_groups_org_branch_id"),
+        UniqueConstraint("organization_id", "branch_id", "academic_stage_id", "id", name="uq_academic_groups_org_branch_stage_id"),
         ForeignKeyConstraint(["organization_id", "branch_id"], ["branches.organization_id", "branches.id"], ondelete="RESTRICT", name="fk_academic_groups_branch_scope"),
         ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_groups_year_scope"),
         ForeignKeyConstraint(["organization_id", "specialization_id"], ["specializations.organization_id", "specializations.id"], ondelete="RESTRICT", name="fk_academic_groups_specialization_scope"),
         ForeignKeyConstraint(["organization_id", "specialization_id", "study_level_id"], ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id"], ondelete="RESTRICT", name="fk_academic_groups_level_scope"),
+        ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_academic_groups_stage_scope"),
+        ForeignKeyConstraint(["organization_id", "specialization_id", "academic_stage_id", "study_level_id"], ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.academic_stage_id", "study_levels.id"], ondelete="RESTRICT", name="fk_academic_groups_level_stage_scope"),
         CheckConstraint("status IN ('active', 'inactive', 'archived')", name="ck_academic_groups_status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -174,6 +179,7 @@ class AcademicGroup(TimestampMixin, Base):
     academic_year_id: Mapped[int] = mapped_column(nullable=False)
     specialization_id: Mapped[int] = mapped_column(nullable=False)
     study_level_id: Mapped[int] = mapped_column(nullable=False)
+    academic_stage_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     code: Mapped[str] = mapped_column(String(50), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
@@ -184,10 +190,13 @@ class StudentTermEnrollment(TimestampMixin, Base):
     __table_args__ = (
         Index("uq_student_term_enrollments_org_branch_id", "organization_id", "branch_id", "id", unique=True),
         Index("uq_student_term_enrollments_org_branch_term_id", "organization_id", "branch_id", "academic_term_id", "id", unique=True),
+        UniqueConstraint("organization_id", "branch_id", "academic_year_id", "academic_stage_id", "id", name="uq_student_term_enrollments_year_stage_scope"),
         UniqueConstraint("organization_id", "student_id", "academic_term_id", name="uq_student_term_enrollments_student_term"),
         ForeignKeyConstraint(["organization_id", "branch_id", "student_id"], ["students.organization_id", "students.branch_id", "students.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_student_scope"),
         ForeignKeyConstraint(["organization_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_term_scope"),
+        ForeignKeyConstraint(["organization_id", "academic_year_id", "academic_stage_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.academic_year_id", "academic_terms.academic_stage_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_term_stage_scope"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_stage_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.academic_stage_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_stage_scope"),
         CheckConstraint("status IN ('enrolled', 'frozen', 'withdrawn', 'completed')", name="ck_student_term_enrollments_status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -195,6 +204,8 @@ class StudentTermEnrollment(TimestampMixin, Base):
     branch_id: Mapped[int] = mapped_column(nullable=False, index=True)
     student_id: Mapped[int] = mapped_column(nullable=False, index=True)
     academic_term_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_year_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
+    academic_stage_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     academic_group_id: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'enrolled'"))
 
