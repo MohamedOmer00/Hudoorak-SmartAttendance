@@ -6,18 +6,21 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, select
+from sqlalchemy import and_, select, update as sql_update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
 from backend.models.academic import (
-    AcademicGroup, AcademicStage, AcademicTerm, AcademicYear, Department, Faculty,
+    AcademicCalendarLock, AcademicGroup, AcademicStage, AcademicTerm, AcademicYear, Department, Faculty,
     Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel,
 )
 from backend.models.courses import CourseOffering, LectureSession, StudentCourseEnrollment
 from backend.models.branch import Branch
 from backend.models.student import Student
-from backend.modules.courses.enrollment_sync import sync_course_enrollments
+from backend.modules.courses.enrollment_sync import record_course_enrollment_event, sync_course_enrollments
+from backend.modules.dashboard.academic_calendar import session_fits_term
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
 
 router = APIRouter(prefix="/api/v1/admin/academic", tags=["Administration - Academic Structure"])
@@ -110,6 +113,62 @@ def _active_branch(db, actor):
         raise HTTPException(status_code=403, detail="الفرع الحالي غير نشط أو خارج نطاق المؤسسة.")
 
 
+def _lock_academic_calendar(db, organization_id: int, academic_year_id: int, academic_stage_id: int) -> None:
+    """Serialize calendar writes for one stage/year pair for the whole transaction."""
+    table = AcademicCalendarLock.__table__
+    values = {
+        "organization_id": organization_id,
+        "academic_year_id": academic_year_id,
+        "academic_stage_id": academic_stage_id,
+    }
+    key = (
+        table.c.organization_id == organization_id,
+        table.c.academic_year_id == academic_year_id,
+        table.c.academic_stage_id == academic_stage_id,
+    )
+    dialect = db.get_bind().dialect.name
+    if dialect == "sqlite":
+        stmt = sqlite_insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["organization_id", "academic_year_id", "academic_stage_id"]
+        )
+    elif dialect == "postgresql":
+        stmt = postgresql_insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["organization_id", "academic_year_id", "academic_stage_id"]
+        )
+    else:
+        stmt = None
+    if stmt is not None:
+        db.execute(stmt)
+        # UPDATE obtains a transaction-scoped row lock in PostgreSQL and a write
+        # reservation in SQLite before any calendar count/overlap query runs.
+        db.execute(sql_update(table).where(*key).values(lock_version=table.c.lock_version + 1))
+        return
+    row = db.scalar(select(AcademicCalendarLock).where(*key).with_for_update())
+    if row is None:
+        row = AcademicCalendarLock(**values)
+        db.add(row)
+        db.flush()
+    row.lock_version += 1
+    db.flush()
+
+
+def _lock_academic_year(db, organization_id: int, academic_year_id: int) -> None:
+    """Lock the parent year while reading/changing its child term boundaries."""
+    dialect = db.get_bind().dialect.name
+    if dialect == "sqlite":
+        # SQLite has no row-level FOR UPDATE; a no-op update obtains the
+        # database write reservation before dependent calendar reads.
+        db.execute(sql_update(AcademicYear).where(
+            AcademicYear.organization_id == organization_id,
+            AcademicYear.id == academic_year_id,
+        ).values(starts_on=AcademicYear.starts_on))
+    else:
+        db.scalar(select(AcademicYear.id).where(
+            AcademicYear.organization_id == organization_id,
+            AcademicYear.id == academic_year_id,
+        ).with_for_update())
+
+
 def _validate_resource(db, kind: str, values: dict, actor):
     org = actor.organization_id
     if kind == "departments":
@@ -140,8 +199,9 @@ def _validate_resource(db, kind: str, values: dict, actor):
                 AcademicTerm.organization_id == org,
                 AcademicTerm.academic_year_id == year.id,
                 AcademicTerm.academic_stage_id == stage.id,
-                AcademicTerm.starts_on < ends_on,
-                AcademicTerm.ends_on > starts_on,
+                # Term date ranges are inclusive, so touching one day overlaps.
+                AcademicTerm.starts_on <= ends_on,
+                AcademicTerm.ends_on >= starts_on,
             )
             if values.get("_id") is not None:
                 overlap_stmt = overlap_stmt.where(AcademicTerm.id != values["_id"])
@@ -157,6 +217,16 @@ def _validate_resource(db, kind: str, values: dict, actor):
             stage_terms_stmt = stage_terms_stmt.where(AcademicTerm.id != values["_id"])
         if len(db.scalars(stage_terms_stmt).all()) >= 2:
             raise HTTPException(409, "تسمح الخطة بفصلين دراسيين فقط لكل مرحلة في السنة الأكاديمية.")
+    elif kind == "years":
+        starts_on = values.get("starts_on")
+        ends_on = values.get("ends_on")
+        if starts_on is not None and ends_on is not None:
+            linked_terms = db.scalars(select(AcademicTerm).where(
+                AcademicTerm.organization_id == org,
+                AcademicTerm.academic_year_id == values.get("_id", -1),
+            )).all()
+            if any(term.starts_on < starts_on or term.ends_on > ends_on for term in linked_terms):
+                raise HTTPException(409, "لا يمكن تغيير حدود السنة؛ توجد فصول دراسية ستصبح خارج نطاقها.")
     elif kind == "levels":
         parent = db.scalar(select(Specialization).where(Specialization.id == values.get("specialization_id"), Specialization.organization_id == org))
         stage = db.scalar(select(AcademicStage).where(AcademicStage.id == values.get("academic_stage_id"), AcademicStage.organization_id == org, AcademicStage.status == "active"))
@@ -182,6 +252,17 @@ def _validate_resource(db, kind: str, values: dict, actor):
             values[date_key] = date.fromisoformat(values[date_key])
     if kind in ("years", "terms") and values.get("starts_on") and values.get("ends_on") and values["ends_on"] <= values["starts_on"]:
         raise HTTPException(422, "تاريخ النهاية يجب أن يكون بعد تاريخ البداية.")
+    if kind == "terms" and values.get("_id") is not None:
+        term_sessions = db.scalars(select(LectureSession).where(
+            LectureSession.organization_id == org,
+            LectureSession.academic_term_id == values["_id"],
+            LectureSession.status.in_({"scheduled", "completed"}),
+        )).all()
+        if any(
+            not session_fits_term(session.starts_at, session.ends_at, values["starts_on"], values["ends_on"])
+            for session in term_sessions
+        ):
+            raise HTTPException(409, "لا يمكن تعديل حدود الفصل؛ توجد محاضرات ستقع خارج نطاقه الزمني.")
 
 
 @router.get("/resources/{kind}")
@@ -221,6 +302,11 @@ def create_resource(kind: str, payload: AcademicResourceInput, actor: Attendance
     values["status"] = status
     try:
         with SessionLocal.begin() as db:
+            if kind == "terms":
+                _lock_academic_year(db, actor.organization_id, values["academic_year_id"])
+                _lock_academic_calendar(
+                    db, actor.organization_id, values["academic_year_id"], values["academic_stage_id"]
+                )
             _validate_resource(db, kind, values, actor)
             row = model(organization_id=actor.organization_id, **values)
             db.add(row); db.flush()
@@ -250,6 +336,32 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
             row = db.scalar(select(model).where(model.id == resource_id, model.organization_id == actor.organization_id))
             if row is None or (model is AcademicGroup and row.branch_id != actor.branch_id):
                 raise HTTPException(404, "المورد غير موجود في النطاق الحالي.")
+            if kind in {"terms", "years"}:
+                year_ids = {row.id} if kind == "years" else {
+                    row.academic_year_id,
+                    values.get("academic_year_id", row.academic_year_id),
+                }
+                for year_id in sorted(year_ids):
+                    _lock_academic_year(db, actor.organization_id, year_id)
+            if kind == "terms":
+                new_year_id = values.get("academic_year_id", row.academic_year_id)
+                new_stage_id = values.get("academic_stage_id", row.academic_stage_id)
+                pairs = {
+                    (row.academic_year_id, row.academic_stage_id),
+                    (new_year_id, new_stage_id),
+                }
+                for year_id, stage_id in sorted(
+                    pair for pair in pairs if pair[0] is not None and pair[1] is not None
+                ):
+                    _lock_academic_calendar(db, actor.organization_id, year_id, stage_id)
+            if kind == "years":
+                stage_ids = db.scalars(select(AcademicTerm.academic_stage_id).where(
+                    AcademicTerm.organization_id == actor.organization_id,
+                    AcademicTerm.academic_year_id == row.id,
+                    AcademicTerm.academic_stage_id.is_not(None),
+                ).distinct()).all()
+                for stage_id in sorted(stage_ids):
+                    _lock_academic_calendar(db, actor.organization_id, row.id, stage_id)
             if kind == "terms" and row.status == "frozen":
                 raise HTTPException(409, "الفصل الدراسي مجمد؛ لا يمكن تعديل بياناته أو حالته.")
             if kind == "years" and row.status == "frozen":
@@ -462,8 +574,18 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
                 StudentCourseEnrollment.status == "enrolled",
             )).all():
                 course_enrollment.status = "withdrawn"
+                course_enrollment.withdrawal_reason = "group_transfer"
+                record_course_enrollment_event(
+                    db,
+                    course_enrollment,
+                    action="withdrawn_for_group_transfer",
+                    from_status="enrolled",
+                    to_status="withdrawn",
+                    reason=payload.reason.strip(),
+                    actor_id=str(actor.user_id),
+                )
             row.academic_group_id = target.id
-            sync_course_enrollments(db, row)
+            sync_course_enrollments(db, row, actor_id=str(actor.user_id))
             _record_enrollment_event(db, row, "transfer", old_status, old_group_id, payload.reason, actor)
             db.flush()
             return {"item": _data(row), "message": "تم تغيير المجموعة بقرار صريح مع حفظ المجموعة السابقة في سجل التاريخ."}

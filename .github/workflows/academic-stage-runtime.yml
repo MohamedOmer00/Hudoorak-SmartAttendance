@@ -11,6 +11,7 @@ on:
       - "backend/**"
       - "migrations/**"
       - "tests/**"
+      - "frontend/**"
       - ".github/workflows/academic-stage-runtime.yml"
       - "pyproject.toml"
       - "alembic.ini"
@@ -42,6 +43,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install backend test dependencies
         run: >-
           python -m pip install
@@ -76,9 +81,14 @@ jobs:
           DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic upgrade head
           DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic downgrade base
           DATABASE_URL=sqlite:////tmp/hudoorak_academic_stage_test.sqlite alembic upgrade head
+      - name: Test academic admin JavaScript and browser workflow
+        run: |
+          npm install --no-save --no-package-lock jsdom@26.1.0
+          node --test tests/frontend/academic_admin_ui.test.cjs
       - name: Run persistence, authorization, biometric and attendance tests
         run: >-
           python -m pytest -q
+          tests/test_academic_runtime_hardening.py
           tests/test_admin_permission_boundaries.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py

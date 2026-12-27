@@ -41,6 +41,11 @@ class CourseOffering(TimestampMixin, Base):
         ForeignKeyConstraint(["organization_id", "specialization_id", "academic_stage_id", "study_level_id"], ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.academic_stage_id", "study_levels.id"], ondelete="RESTRICT", name="fk_course_offerings_level_stage_scope"),
         ForeignKeyConstraint(["organization_id", "course_id"], ["courses.organization_id", "courses.id"], ondelete="RESTRICT", name="fk_course_offerings_course_scope"),
         CheckConstraint("status IN ('planned', 'active', 'closed', 'cancelled')", name="ck_course_offerings_status"),
+        CheckConstraint(
+            "((academic_year_id IS NULL AND academic_stage_id IS NULL) OR "
+            "(academic_year_id IS NOT NULL AND academic_stage_id IS NOT NULL))",
+            name="ck_course_offerings_year_stage_pair",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -64,6 +69,11 @@ class CourseOfferingGroup(Base):
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_year_id", "academic_stage_id", "academic_term_id", "course_offering_id"], ["course_offerings.organization_id", "course_offerings.branch_id", "course_offerings.academic_year_id", "course_offerings.academic_stage_id", "course_offerings.academic_term_id", "course_offerings.id"], ondelete="RESTRICT", name="fk_course_offering_groups_offering_stage_scope"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_course_offering_groups_group_scope"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_year_id", "academic_stage_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.academic_year_id", "academic_groups.academic_stage_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_course_offering_groups_group_year_stage_scope"),
+        CheckConstraint(
+            "((academic_year_id IS NULL AND academic_stage_id IS NULL) OR "
+            "(academic_year_id IS NOT NULL AND academic_stage_id IS NOT NULL))",
+            name="ck_course_offering_groups_year_stage_pair",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
@@ -86,6 +96,16 @@ class StudentCourseEnrollment(TimestampMixin, Base):
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "course_offering_id", "academic_group_id"], ["course_offering_groups.organization_id", "course_offering_groups.branch_id", "course_offering_groups.academic_term_id", "course_offering_groups.course_offering_id", "course_offering_groups.academic_group_id"], ondelete="RESTRICT", name="fk_student_course_enrollments_eligible_group"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_year_id", "academic_stage_id", "academic_term_id", "course_offering_id", "academic_group_id"], ["course_offering_groups.organization_id", "course_offering_groups.branch_id", "course_offering_groups.academic_year_id", "course_offering_groups.academic_stage_id", "course_offering_groups.academic_term_id", "course_offering_groups.course_offering_id", "course_offering_groups.academic_group_id"], ondelete="RESTRICT", name="fk_student_course_enrollments_eligible_stage_group"),
         CheckConstraint("status IN ('enrolled', 'withdrawn', 'completed')", name="ck_student_course_enrollments_status"),
+        CheckConstraint(
+            "((academic_year_id IS NULL AND academic_stage_id IS NULL) OR "
+            "(academic_year_id IS NOT NULL AND academic_stage_id IS NOT NULL))",
+            name="ck_student_course_enrollments_year_stage_pair",
+        ),
+        CheckConstraint(
+            "withdrawal_reason IS NULL OR (status = 'withdrawn' AND "
+            "withdrawal_reason IN ('group_transfer', 'manual', 'administrative'))",
+            name="ck_student_course_enrollments_withdrawal_reason",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
@@ -97,6 +117,39 @@ class StudentCourseEnrollment(TimestampMixin, Base):
     course_offering_id: Mapped[int] = mapped_column(nullable=False, index=True)
     academic_group_id: Mapped[int] = mapped_column(nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'enrolled'"))
+    withdrawal_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+
+class StudentCourseEnrollmentEvent(Base):
+    """Append-only audit trail for course-link withdrawal/reactivation."""
+    __tablename__ = "student_course_enrollment_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "student_course_enrollment_id"],
+            ["student_course_enrollments.organization_id", "student_course_enrollments.branch_id", "student_course_enrollments.id"],
+            ondelete="RESTRICT",
+            name="fk_student_course_enrollment_events_enrollment_scope",
+        ),
+        CheckConstraint(
+            "action IN ('withdrawn_for_group_transfer', 'reactivated_after_group_return')",
+            name="ck_student_course_enrollment_events_action",
+        ),
+        CheckConstraint("from_status IN ('enrolled', 'withdrawn')", name="ck_student_course_enrollment_events_from_status"),
+        CheckConstraint("to_status IN ('enrolled', 'withdrawn')", name="ck_student_course_enrollment_events_to_status"),
+        Index("ix_student_course_enrollment_events_enrollment", "student_course_enrollment_id"),
+        Index("ix_student_course_enrollment_events_org", "organization_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False)
+    branch_id: Mapped[int] = mapped_column(nullable=False)
+    student_course_enrollment_id: Mapped[int] = mapped_column(nullable=False)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    from_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    to_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    academic_group_id: Mapped[int] = mapped_column(nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    occurred_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 
 class LectureSession(TimestampMixin, Base):

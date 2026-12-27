@@ -84,6 +84,22 @@ class AcademicStage(TimestampMixin, Base):
     department: Mapped["Department"] = relationship(back_populates="academic_stages")
 
 
+class AcademicCalendarLock(Base):
+    """Transaction row used to serialize term allocation for one stage/year pair."""
+    __tablename__ = "academic_calendar_locks"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "academic_year_id", "academic_stage_id", name="uq_academic_calendar_locks_pair"),
+        ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_calendar_locks_year_scope"),
+        ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_academic_calendar_locks_stage_scope"),
+        CheckConstraint("lock_version >= 0", name="ck_academic_calendar_locks_version"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_year_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_stage_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    lock_version: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
+
+
 class AcademicYear(TimestampMixin, Base):
     __tablename__ = "academic_years"
     __table_args__ = (
@@ -152,6 +168,11 @@ class StudyLevel(TimestampMixin, Base):
         ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_study_levels_stage_scope"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_study_levels_status"),
         CheckConstraint("sequence_no > 0", name="ck_study_levels_sequence"),
+        CheckConstraint(
+            "((department_id IS NULL AND academic_stage_id IS NULL) OR "
+            "(department_id IS NOT NULL AND academic_stage_id IS NOT NULL))",
+            name="ck_study_levels_stage_scope_pair",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -205,6 +226,11 @@ class StudentTermEnrollment(TimestampMixin, Base):
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_scope"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_year_id", "academic_stage_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.academic_year_id", "academic_groups.academic_stage_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_year_stage_scope"),
         CheckConstraint("status IN ('enrolled', 'frozen', 'withdrawn', 'completed')", name="ck_student_term_enrollments_status"),
+        CheckConstraint(
+            "((academic_year_id IS NULL AND academic_stage_id IS NULL) OR "
+            "(academic_year_id IS NOT NULL AND academic_stage_id IS NOT NULL))",
+            name="ck_student_term_enrollments_year_stage_pair",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)

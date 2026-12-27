@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261227_hud05a_academic_stages"
+CURRENT_REVISION = "20261227_hud05b_academic_integrity"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -249,6 +249,8 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "role_permissions",
                     "alembic_version",
                     "academic_stages",
+                    "academic_calendar_locks",
+                    "student_course_enrollment_events",
                 }
                 self.assertTrue(
                     expected_tables.issubset(tables),
@@ -307,7 +309,7 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "student_term_enrollments": {"academic_year_id", "academic_stage_id"},
                     "course_offerings": {"academic_year_id", "academic_stage_id"},
                     "course_offering_groups": {"academic_year_id", "academic_stage_id"},
-                    "student_course_enrollments": {"academic_year_id", "academic_stage_id"},
+                    "student_course_enrollments": {"academic_year_id", "academic_stage_id", "withdrawal_reason"},
                 }
                 for table_name, expected_columns in expected_stage_columns.items():
                     actual_columns = {
@@ -317,6 +319,25 @@ class SqliteGateMigrationTests(unittest.TestCase):
                         expected_columns.issubset(actual_columns),
                         f"{table_name} missing stage-scope columns: {expected_columns - actual_columns}",
                     )
+
+                check_sql = {
+                    table: connection.execute(
+                        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                        (table,),
+                    ).fetchone()[0]
+                    for table in (
+                        "study_levels", "student_term_enrollments", "course_offerings",
+                        "course_offering_groups", "student_course_enrollments",
+                    )
+                }
+                for table, constraint in {
+                    "study_levels": "ck_study_levels_stage_scope_pair",
+                    "student_term_enrollments": "ck_student_term_enrollments_year_stage_pair",
+                    "course_offerings": "ck_course_offerings_year_stage_pair",
+                    "course_offering_groups": "ck_course_offering_groups_year_stage_pair",
+                    "student_course_enrollments": "ck_student_course_enrollments_year_stage_pair",
+                }.items():
+                    self.assertIn(constraint, check_sql[table])
 
                 self.assertEqual(
                     connection.execute("PRAGMA foreign_key_check").fetchall(),

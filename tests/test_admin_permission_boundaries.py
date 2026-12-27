@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.database import Base
 from backend.models.academic import (
+    AcademicCalendarLock,
     AcademicGroup,
     AcademicStage,
     AcademicTerm,
@@ -26,7 +27,7 @@ from backend.models.academic import (
 )
 from backend.models.branch import Branch
 from backend.models.biometric_consent import BiometricConsent
-from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, LectureSession, LectureSessionOffering, LectureAttendance
+from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, StudentCourseEnrollmentEvent, LectureSession, LectureSessionOffering, LectureAttendance
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -97,6 +98,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Department.__table__,
             Specialization.__table__,
             AcademicStage.__table__,
+            AcademicCalendarLock.__table__,
             AcademicYear.__table__,
             AcademicTerm.__table__,
             StudyLevel.__table__,
@@ -107,6 +109,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             CourseOffering.__table__,
             CourseOfferingGroup.__table__,
             StudentCourseEnrollment.__table__,
+            StudentCourseEnrollmentEvent.__table__,
             Employee.__table__,
             Room.__table__,
             LectureSession.__table__,
@@ -411,6 +414,20 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(term.status_code, 201, term.text)
 
+        touching_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "academic_stage_id": stage.json()["id"],
+                "code": "S2-TOUCHING",
+                "name": "Semester touching final day",
+                "starts_on": "2027-01-15",
+                "ends_on": "2027-06-30",
+            },
+        )
+        self.assertEqual(touching_term.status_code, 409, touching_term.text)
+
         levels = []
         groups = []
         for index, specialization in enumerate(specializations, start=1):
@@ -582,6 +599,56 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             db.flush()
             shared_session_id = shared_session.id
 
+        term_date_change = self.client.patch(
+            f"/api/v1/admin/academic/resources/terms/{term.json()['id']}",
+            headers=headers,
+            json={"ends_on": "2026-09-30"},
+        )
+        self.assertEqual(term_date_change.status_code, 409, term_date_change.text)
+        year_date_change = self.client.patch(
+            f"/api/v1/admin/academic/resources/years/{year.json()['id']}",
+            headers=headers,
+            json={"ends_on": "2026-09-30"},
+        )
+        self.assertEqual(year_date_change.status_code, 409, year_date_change.text)
+
+        with self.SessionFactory.begin() as db:
+            legacy_course = Course(
+                organization_id=self.org_a_id,
+                department_id=department.json()["id"],
+                code="COURSE-LEGACY-UNMAPPED",
+                name="Legacy Unmapped Course",
+            )
+            db.add(legacy_course)
+            db.flush()
+            legacy_offering = CourseOffering(
+                organization_id=self.org_a_id,
+                branch_id=self.branch_a1_id,
+                academic_term_id=term.json()["id"],
+                academic_year_id=None,
+                academic_stage_id=None,
+                course_id=legacy_course.id,
+                specialization_id=specializations[0]["id"],
+                study_level_id=levels[0]["id"],
+                status="active",
+            )
+            db.add(legacy_offering)
+            db.flush()
+            legacy_offering_id = legacy_offering.id
+
+        legacy_group_attach = self.client.post(
+            f"/api/v1/admin/courses/offerings/{legacy_offering_id}/groups",
+            headers=headers,
+            json={"academic_group_id": groups[0]["id"]},
+        )
+        self.assertEqual(legacy_group_attach.status_code, 409, legacy_group_attach.text)
+        legacy_session_attach = self.client.post(
+            f"/api/v1/admin/courses/sessions/{shared_session_id}/offerings",
+            headers=headers,
+            json={"course_offering_id": legacy_offering_id},
+        )
+        self.assertEqual(legacy_session_attach.status_code, 409, legacy_session_attach.text)
+
         for offering in (valid_offering, second_valid_offering):
             linked_session_offering = self.client.post(
                 f"/api/v1/admin/courses/sessions/{shared_session_id}/offerings",
@@ -677,24 +744,47 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(transferred.status_code, 200, transferred.text)
         self.assertEqual(transferred.json()["item"]["academic_group_id"], transfer_group.json()["id"])
+
+        returned_to_original_group = self.client.post(
+            f"/api/v1/admin/academic/enrollments/{valid_enrollment.json()['id']}:transfer",
+            headers=headers,
+            json={"academic_group_id": groups[0]["id"], "reason": "Approved return to original group"},
+        )
+        self.assertEqual(returned_to_original_group.status_code, 200, returned_to_original_group.text)
+        self.assertEqual(returned_to_original_group.json()["item"]["academic_group_id"], groups[0]["id"])
+
         transfer_history = self.client.get(
             f"/api/v1/admin/academic/enrollments/{valid_enrollment.json()['id']}/history",
             headers=headers,
         )
         self.assertEqual(transfer_history.status_code, 200, transfer_history.text)
+        self.assertEqual(len(transfer_history.json()["items"]), 2)
         self.assertEqual(transfer_history.json()["items"][-1]["action"], "transfer")
-        self.assertEqual(transfer_history.json()["items"][-1]["from_group_id"], groups[0]["id"])
-        self.assertEqual(transfer_history.json()["items"][-1]["to_group_id"], transfer_group.json()["id"])
+        self.assertEqual(transfer_history.json()["items"][-1]["from_group_id"], transfer_group.json()["id"])
+        self.assertEqual(transfer_history.json()["items"][-1]["to_group_id"], groups[0]["id"])
 
         with self.SessionFactory() as db:
             course_enrollments = db.scalars(select(StudentCourseEnrollment).order_by(StudentCourseEnrollment.id)).all()
             self.assertEqual(len(course_enrollments), 2)
             self.assertEqual(course_enrollments[0].academic_group_id, groups[0]["id"])
-            self.assertEqual(course_enrollments[0].status, "withdrawn")
+            self.assertEqual(course_enrollments[0].status, "enrolled")
+            self.assertIsNone(course_enrollments[0].withdrawal_reason)
             self.assertEqual(course_enrollments[1].academic_group_id, transfer_group.json()["id"])
-            self.assertEqual(course_enrollments[1].status, "enrolled")
-            self.assertEqual(course_enrollments[1].academic_stage_id, stage.json()["id"])
-            self.assertEqual(course_enrollments[1].academic_year_id, year.json()["id"])
+            self.assertEqual(course_enrollments[1].status, "withdrawn")
+            self.assertEqual(course_enrollments[1].withdrawal_reason, "group_transfer")
+            self.assertEqual(course_enrollments[0].academic_stage_id, stage.json()["id"])
+            self.assertEqual(course_enrollments[0].academic_year_id, year.json()["id"])
+            course_events = db.scalars(
+                select(StudentCourseEnrollmentEvent).order_by(StudentCourseEnrollmentEvent.id)
+            ).all()
+            self.assertEqual(
+                [event.action for event in course_events],
+                [
+                    "withdrawn_for_group_transfer",
+                    "withdrawn_for_group_transfer",
+                    "reactivated_after_group_return",
+                ],
+            )
 
         attendance_values = {
             "organization_id": self.org_a_id,
