@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from backend.database import Base
 from backend.models.academic import (
     AcademicGroup,
+    AcademicStage,
     AcademicTerm,
     AcademicYear,
     Department,
@@ -89,6 +90,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Faculty.__table__,
             Department.__table__,
             Specialization.__table__,
+            AcademicStage.__table__,
             AcademicYear.__table__,
             AcademicTerm.__table__,
             StudyLevel.__table__,
@@ -315,6 +317,110 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(students.status_code, 200, students.text)
         self.assertEqual(courses.status_code, 200, courses.text)
         self.assertEqual(employees.status_code, 200, employees.text)
+
+    def test_stage_calendar_is_shared_and_rejects_overlapping_terms(self) -> None:
+        headers = self.headers("academic_a1")
+
+        faculty = self.client.post(
+            "/api/v1/admin/academic/resources/faculties",
+            headers=headers,
+            json={"code": "F-ACA", "name": "Faculty"},
+        )
+        self.assertEqual(faculty.status_code, 201, faculty.text)
+        department = self.client.post(
+            "/api/v1/admin/academic/resources/departments",
+            headers=headers,
+            json={"faculty_id": faculty.json()["id"], "code": "D-ACA", "name": "Department"},
+        )
+        self.assertEqual(department.status_code, 201, department.text)
+
+        specializations = []
+        for code, name in (("IT", "Information Technology"), ("IS", "Information Systems")):
+            response = self.client.post(
+                "/api/v1/admin/academic/resources/specializations",
+                headers=headers,
+                json={"department_id": department.json()["id"], "code": code, "name": name},
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+            specializations.append(response.json())
+
+        stage = self.client.post(
+            "/api/v1/admin/academic/resources/stages",
+            headers=headers,
+            json={"department_id": department.json()["id"], "code": "YEAR-1", "name": "السنة الأولى", "sequence_no": 1},
+        )
+        self.assertEqual(stage.status_code, 201, stage.text)
+
+        year = self.client.post(
+            "/api/v1/admin/academic/resources/years",
+            headers=headers,
+            json={"code": "AY-TEST", "name": "Academic Test Year", "starts_on": "2026-09-01", "ends_on": "2027-06-30"},
+        )
+        self.assertEqual(year.status_code, 201, year.text)
+
+        term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "academic_stage_id": stage.json()["id"],
+                "code": "S1",
+                "name": "Semester One",
+                "starts_on": "2026-09-01",
+                "ends_on": "2027-01-15",
+            },
+        )
+        self.assertEqual(term.status_code, 201, term.text)
+
+        levels = []
+        groups = []
+        for index, specialization in enumerate(specializations, start=1):
+            level = self.client.post(
+                "/api/v1/admin/academic/resources/levels",
+                headers=headers,
+                json={
+                    "specialization_id": specialization["id"],
+                    "academic_stage_id": stage.json()["id"],
+                    "code": f"L{index}",
+                    "name": f"Level {index}",
+                    "sequence_no": 1,
+                },
+            )
+            self.assertEqual(level.status_code, 201, level.text)
+            levels.append(level.json())
+            group = self.client.post(
+                "/api/v1/admin/academic/resources/groups",
+                headers=headers,
+                json={
+                    "academic_year_id": year.json()["id"],
+                    "specialization_id": specialization["id"],
+                    "study_level_id": level.json()["id"],
+                    "code": f"G{index}",
+                    "name": f"Group {index}",
+                },
+            )
+            self.assertEqual(group.status_code, 201, group.text)
+            self.assertEqual(group.json()["academic_stage_id"], stage.json()["id"])
+            groups.append(group.json())
+
+        # Both specializations reuse the same stage and term; no duplicate
+        # semester rows are created for each specialization.
+        self.assertEqual(len({group["academic_stage_id"] for group in groups}), 1)
+        self.assertEqual(term.json()["academic_stage_id"], stage.json()["id"])
+
+        overlap = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                "academic_year_id": year.json()["id"],
+                "academic_stage_id": stage.json()["id"],
+                "code": "S1-OVERLAP",
+                "name": "Overlapping Semester",
+                "starts_on": "2026-12-01",
+                "ends_on": "2027-02-01",
+            },
+        )
+        self.assertEqual(overlap.status_code, 409, overlap.text)
 
     def test_academic_employee_is_denied_identity_and_role_administration(self) -> None:
         headers = self.headers("academic_a1")
