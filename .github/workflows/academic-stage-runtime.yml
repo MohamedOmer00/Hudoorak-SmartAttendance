@@ -61,6 +61,9 @@ jobs:
         run: python -m compileall -q backend tests
       - name: Upgrade disposable PostgreSQL schema
         run: alembic upgrade head
+      - name: Inspect academic ORM registration
+        run: |
+          python -c "import backend.models; from backend.database import Base; print({name: list(Base.metadata.tables[name].columns.keys()) for name in (\"academic_stages\", \"academic_terms\", \"study_levels\")})"
       - name: Verify ORM metadata
         run: alembic check
       - name: Verify reversible migration chain
