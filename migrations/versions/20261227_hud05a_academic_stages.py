@@ -48,6 +48,7 @@ def upgrade() -> None:
     with op.batch_alter_table("academic_terms") as batch:
         batch.drop_constraint("uq_academic_terms_year_code", type_="unique")
         batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
+        batch.create_unique_constraint("uq_academic_terms_org_year_stage_id", ["organization_id", "academic_year_id", "academic_stage_id", "id"])
         batch.create_foreign_key(
             "fk_academic_terms_stage_scope",
             "academic_stages",
@@ -79,21 +80,86 @@ def upgrade() -> None:
             ["organization_id", "id"],
             ondelete="RESTRICT",
         )
+        batch.create_unique_constraint("uq_study_levels_org_spec_stage_id", ["organization_id", "specialization_id", "academic_stage_id", "id"])
         batch.create_index("ix_study_levels_academic_stage_id", ["academic_stage_id"])
+
+    with op.batch_alter_table("academic_groups") as batch:
+        batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
+        batch.create_unique_constraint(
+            "uq_academic_groups_org_branch_stage_id",
+            ["organization_id", "branch_id", "academic_stage_id", "id"],
+        )
+        batch.create_foreign_key(
+            "fk_academic_groups_stage_scope",
+            "academic_stages",
+            ["organization_id", "academic_stage_id"],
+            ["organization_id", "id"],
+            ondelete="RESTRICT",
+        )
+        batch.create_foreign_key(
+            "fk_academic_groups_level_stage_scope",
+            "study_levels",
+            ["organization_id", "specialization_id", "academic_stage_id", "study_level_id"],
+            ["organization_id", "specialization_id", "academic_stage_id", "id"],
+            ondelete="RESTRICT",
+        )
+        batch.create_index("ix_academic_groups_academic_stage_id", ["academic_stage_id"])
+
+    with op.batch_alter_table("student_term_enrollments") as batch:
+        batch.add_column(sa.Column("academic_year_id", sa.Integer(), nullable=True))
+        batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
+        batch.create_unique_constraint(
+            "uq_student_term_enrollments_year_stage_scope",
+            ["organization_id", "branch_id", "academic_year_id", "academic_stage_id", "id"],
+        )
+        batch.create_foreign_key(
+            "fk_student_term_enrollments_term_stage_scope",
+            "academic_terms",
+            ["organization_id", "academic_year_id", "academic_stage_id", "academic_term_id"],
+            ["organization_id", "academic_year_id", "academic_stage_id", "id"],
+            ondelete="RESTRICT",
+        )
+        batch.create_foreign_key(
+            "fk_student_term_enrollments_group_stage_scope",
+            "academic_groups",
+            ["organization_id", "branch_id", "academic_stage_id", "academic_group_id"],
+            ["organization_id", "branch_id", "academic_stage_id", "id"],
+            ondelete="RESTRICT",
+        )
+        batch.create_index("ix_student_term_enrollments_academic_year_id", ["academic_year_id"])
+        batch.create_index("ix_student_term_enrollments_academic_stage_id", ["academic_stage_id"])
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("student_term_enrollments") as batch:
+        batch.drop_index("ix_student_term_enrollments_academic_stage_id")
+        batch.drop_index("ix_student_term_enrollments_academic_year_id")
+        batch.drop_constraint("fk_student_term_enrollments_group_stage_scope", type_="foreignkey")
+        batch.drop_constraint("fk_student_term_enrollments_term_stage_scope", type_="foreignkey")
+        batch.drop_constraint("uq_student_term_enrollments_year_stage_scope", type_="unique")
+        batch.drop_column("academic_stage_id")
+        batch.drop_column("academic_year_id")
+
+    with op.batch_alter_table("academic_groups") as batch:
+        batch.drop_index("ix_academic_groups_academic_stage_id")
+        batch.drop_constraint("fk_academic_groups_level_stage_scope", type_="foreignkey")
+        batch.drop_constraint("fk_academic_groups_stage_scope", type_="foreignkey")
+        batch.drop_constraint("uq_academic_groups_org_branch_stage_id", type_="unique")
+        batch.drop_column("academic_stage_id")
+
     op.drop_index("uq_academic_terms_legacy_year_code", table_name="academic_terms")
     op.drop_index("uq_academic_terms_year_stage_code", table_name="academic_terms")
 
     with op.batch_alter_table("study_levels") as batch:
         batch.drop_index("ix_study_levels_academic_stage_id")
         batch.drop_constraint("fk_study_levels_stage_scope", type_="foreignkey")
+        batch.drop_constraint("uq_study_levels_org_spec_stage_id", type_="unique")
         batch.drop_column("academic_stage_id")
 
     with op.batch_alter_table("academic_terms") as batch:
         batch.drop_index("ix_academic_terms_academic_stage_id")
         batch.drop_constraint("fk_academic_terms_stage_scope", type_="foreignkey")
+        batch.drop_constraint("uq_academic_terms_org_year_stage_id", type_="unique")
         batch.drop_column("academic_stage_id")
         batch.create_unique_constraint("uq_academic_terms_year_code", ["academic_year_id", "code"])
 
