@@ -79,6 +79,7 @@ def upgrade() -> None:
 
     with op.batch_alter_table("study_levels") as batch:
         batch.add_column(sa.Column("department_id", sa.Integer(), nullable=True))
+        batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(
             "fk_study_levels_department_specialization_scope",
             "specializations",
@@ -93,8 +94,6 @@ def upgrade() -> None:
             ["organization_id", "department_id", "id"],
             ondelete="RESTRICT",
         )
-        batch.create_index("ix_study_levels_department_id", ["department_id"])
-        batch.add_column(sa.Column("academic_stage_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(
             "fk_study_levels_stage_scope",
             "academic_stages",
@@ -102,7 +101,11 @@ def upgrade() -> None:
             ["organization_id", "id"],
             ondelete="RESTRICT",
         )
-        batch.create_unique_constraint("uq_study_levels_org_spec_stage_id", ["organization_id", "specialization_id", "academic_stage_id", "id"])
+        batch.create_unique_constraint(
+            "uq_study_levels_org_spec_stage_id",
+            ["organization_id", "specialization_id", "academic_stage_id", "id"],
+        )
+        batch.create_index("ix_study_levels_department_id", ["department_id"])
         batch.create_index("ix_study_levels_academic_stage_id", ["academic_stage_id"])
 
     with op.batch_alter_table("academic_groups") as batch:
