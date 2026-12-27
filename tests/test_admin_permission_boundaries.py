@@ -21,6 +21,7 @@ from backend.models.academic import (
     Faculty,
     Specialization,
     StudentTermEnrollment,
+    StudentEnrollmentStatusEvent,
     StudyLevel,
 )
 from backend.models.branch import Branch
@@ -101,6 +102,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             StudyLevel.__table__,
             AcademicGroup.__table__,
             StudentTermEnrollment.__table__,
+            StudentEnrollmentStatusEvent.__table__,
             Course.__table__,
             CourseOffering.__table__,
             CourseOfferingGroup.__table__,
