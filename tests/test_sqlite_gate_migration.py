@@ -143,6 +143,7 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "permissions",
                     "role_permissions",
                     "alembic_version",
+                    "academic_stages",
                 }
                 self.assertTrue(
                     expected_tables.issubset(tables),
@@ -193,6 +194,21 @@ class SqliteGateMigrationTests(unittest.TestCase):
                 self.assertTrue(
                     NEW_ADMIN_PERMISSIONS.isdisjoint(role_permissions(system_role_id))
                 )
+
+                expected_stage_columns = {
+                    "academic_terms": {"academic_stage_id"},
+                    "study_levels": {"academic_stage_id"},
+                    "academic_groups": {"academic_stage_id"},
+                    "student_term_enrollments": {"academic_year_id", "academic_stage_id"},
+                }
+                for table_name, expected_columns in expected_stage_columns.items():
+                    actual_columns = {
+                        row[1] for row in connection.execute(f"PRAGMA table_info({table_name})")
+                    }
+                    self.assertTrue(
+                        expected_columns.issubset(actual_columns),
+                        f"{table_name} missing stage-scope columns: {expected_columns - actual_columns}",
+                    )
 
                 self.assertEqual(
                     connection.execute("PRAGMA foreign_key_check").fetchall(),
