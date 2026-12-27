@@ -43,6 +43,8 @@ def sync_course_enrollments(db, term_enrollment: StudentTermEnrollment) -> int:
             organization_id=term_enrollment.organization_id,
             branch_id=term_enrollment.branch_id,
             academic_term_id=term_enrollment.academic_term_id,
+            academic_year_id=term_enrollment.academic_year_id,
+            academic_stage_id=term_enrollment.academic_stage_id,
             student_term_enrollment_id=term_enrollment.id,
             course_offering_id=offering_id,
             academic_group_id=term_enrollment.academic_group_id,
