@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -22,7 +24,8 @@ from backend.models.academic import (
     StudyLevel,
 )
 from backend.models.branch import Branch
-from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment
+from backend.models.biometric_consent import BiometricConsent
+from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment, LectureSession, LectureSessionOffering, LectureAttendance
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -33,6 +36,7 @@ from backend.models.role_permission import RolePermission
 from backend.models.student import Student
 from backend.models.user import User
 from backend.models.user_session import UserSession
+from backend.models.room import Room
 from backend.modules.accounts.application.session_service import create_session
 from backend.modules.attendance import attendance_auth
 from backend.modules.attendance.attendance_auth import resolve_attendance_admin_principal
@@ -87,6 +91,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             MembershipRole.__table__,
             UserSession.__table__,
             Student.__table__,
+            BiometricConsent.__table__,
             Faculty.__table__,
             Department.__table__,
             Specialization.__table__,
@@ -101,6 +106,10 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             CourseOfferingGroup.__table__,
             StudentCourseEnrollment.__table__,
             Employee.__table__,
+            Room.__table__,
+            LectureSession.__table__,
+            LectureSessionOffering.__table__,
+            LectureAttendance.__table__,
         ]
 
     def setUp(self) -> None:
@@ -474,6 +483,47 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(valid_offering.json()["academic_stage_id"], stage.json()["id"])
         self.assertEqual(valid_offering.json()["academic_year_id"], year.json()["id"])
 
+        second_valid_offering = self.client.post(
+            "/api/v1/admin/courses/offerings",
+            headers=headers,
+            json={
+                "course_id": course.json()["id"],
+                "academic_term_id": term.json()["id"],
+                "specialization_id": specializations[1]["id"],
+                "study_level_id": levels[1]["id"],
+            },
+        )
+        self.assertEqual(second_valid_offering.status_code, 201, second_valid_offering.text)
+
+        with self.SessionFactory.begin() as db:
+            shared_session = LectureSession(
+                organization_id=self.org_a_id,
+                branch_id=self.branch_a1_id,
+                academic_term_id=term.json()["id"],
+                title="Shared Stage Lecture",
+                starts_at=datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc),
+                ends_at=datetime(2026, 10, 1, 10, 0, tzinfo=timezone.utc),
+                status="scheduled",
+            )
+            db.add(shared_session)
+            db.flush()
+            shared_session_id = shared_session.id
+
+        for offering in (valid_offering, second_valid_offering):
+            linked_session_offering = self.client.post(
+                f"/api/v1/admin/courses/sessions/{shared_session_id}/offerings",
+                headers=headers,
+                json={"course_offering_id": offering.json()["id"]},
+            )
+            self.assertEqual(linked_session_offering.status_code, 201, linked_session_offering.text)
+
+        duplicate_session_offering = self.client.post(
+            f"/api/v1/admin/courses/sessions/{shared_session_id}/offerings",
+            headers=headers,
+            json={"course_offering_id": valid_offering.json()["id"]},
+        )
+        self.assertEqual(duplicate_session_offering.status_code, 409, duplicate_session_offering.text)
+
         linked_group = self.client.post(
             f"/api/v1/admin/courses/offerings/{valid_offering.json()['id']}/groups",
             headers=headers,
@@ -521,6 +571,21 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             self.assertEqual(len(course_enrollments), 1)
             self.assertEqual(course_enrollments[0].academic_stage_id, stage.json()["id"])
             self.assertEqual(course_enrollments[0].academic_year_id, year.json()["id"])
+
+        attendance_values = {
+            "organization_id": self.org_a_id,
+            "branch_id": self.branch_a1_id,
+            "academic_term_id": term.json()["id"],
+            "lecture_session_id": shared_session_id,
+            "student_term_enrollment_id": valid_enrollment.json()["id"],
+            "status": "present",
+            "source": "manual",
+        }
+        with self.SessionFactory.begin() as db:
+            db.add(LectureAttendance(**attendance_values))
+        with self.assertRaises(IntegrityError):
+            with self.SessionFactory.begin() as db:
+                db.add(LectureAttendance(**attendance_values))
 
         overlap = self.client.post(
             "/api/v1/admin/academic/resources/terms",
