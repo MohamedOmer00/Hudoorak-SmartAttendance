@@ -107,6 +107,22 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "INSERT INTO student_term_enrollments (organization_id, branch_id, student_id, academic_term_id, academic_group_id) VALUES (?, ?, ?, ?, ?)",
                     (organization_id, branch_id, student_id, term_id, group_id),
                 ).lastrowid
+                course_id = connection.execute(
+                    "INSERT INTO courses (organization_id, department_id, code, name) VALUES (?, ?, ?, ?)",
+                    (organization_id, department_id, "COURSE-LEGACY", "Legacy Course"),
+                ).lastrowid
+                offering_id = connection.execute(
+                    "INSERT INTO course_offerings (organization_id, branch_id, academic_term_id, course_id, specialization_id, study_level_id) VALUES (?, ?, ?, ?, ?, ?)",
+                    (organization_id, branch_id, term_id, course_id, specialization_id, level_id),
+                ).lastrowid
+                connection.execute(
+                    "INSERT INTO course_offering_groups (organization_id, branch_id, academic_term_id, course_offering_id, academic_group_id) VALUES (?, ?, ?, ?, ?)",
+                    (organization_id, branch_id, term_id, offering_id, group_id),
+                )
+                student_course_enrollment_id = connection.execute(
+                    "INSERT INTO student_course_enrollments (organization_id, branch_id, academic_term_id, student_term_enrollment_id, course_offering_id, academic_group_id) VALUES (?, ?, ?, ?, ?, ?)",
+                    (organization_id, branch_id, term_id, enrollment_id, offering_id, group_id),
+                ).lastrowid
                 connection.commit()
 
             self._run_alembic(project_root, env, "head")
@@ -127,6 +143,18 @@ class SqliteGateMigrationTests(unittest.TestCase):
                 self.assertEqual(
                     connection.execute("SELECT id, academic_year_id, academic_stage_id FROM student_term_enrollments").fetchone(),
                     (enrollment_id, None, None),
+                )
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_year_id, academic_stage_id FROM course_offerings").fetchone(),
+                    (offering_id, None, None),
+                )
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_year_id, academic_stage_id FROM course_offering_groups").fetchone(),
+                    (1, None, None),
+                )
+                self.assertEqual(
+                    connection.execute("SELECT id, academic_year_id, academic_stage_id FROM student_course_enrollments").fetchone(),
+                    (student_course_enrollment_id, None, None),
                 )
                 self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
