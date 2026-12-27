@@ -165,6 +165,7 @@ class AcademicGroup(TimestampMixin, Base):
         UniqueConstraint("organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", name="uq_academic_groups_context_code"),
         UniqueConstraint("organization_id", "branch_id", "id", name="uq_academic_groups_org_branch_id"),
         UniqueConstraint("organization_id", "branch_id", "academic_stage_id", "id", name="uq_academic_groups_org_branch_stage_id"),
+        UniqueConstraint("organization_id", "branch_id", "academic_year_id", "academic_stage_id", "id", name="uq_academic_groups_org_branch_year_stage_id"),
         ForeignKeyConstraint(["organization_id", "branch_id"], ["branches.organization_id", "branches.id"], ondelete="RESTRICT", name="fk_academic_groups_branch_scope"),
         ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_groups_year_scope"),
         ForeignKeyConstraint(["organization_id", "specialization_id"], ["specializations.organization_id", "specializations.id"], ondelete="RESTRICT", name="fk_academic_groups_specialization_scope"),
@@ -197,7 +198,7 @@ class StudentTermEnrollment(TimestampMixin, Base):
         ForeignKeyConstraint(["organization_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_term_scope"),
         ForeignKeyConstraint(["organization_id", "academic_year_id", "academic_stage_id", "academic_term_id"], ["academic_terms.organization_id", "academic_terms.academic_year_id", "academic_terms.academic_stage_id", "academic_terms.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_term_stage_scope"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_scope"),
-        ForeignKeyConstraint(["organization_id", "branch_id", "academic_stage_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.academic_stage_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_stage_scope"),
+        ForeignKeyConstraint(["organization_id", "branch_id", "academic_year_id", "academic_stage_id", "academic_group_id"], ["academic_groups.organization_id", "academic_groups.branch_id", "academic_groups.academic_year_id", "academic_groups.academic_stage_id", "academic_groups.id"], ondelete="RESTRICT", name="fk_student_term_enrollments_group_year_stage_scope"),
         CheckConstraint("status IN ('enrolled', 'frozen', 'withdrawn', 'completed')", name="ck_student_term_enrollments_status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
