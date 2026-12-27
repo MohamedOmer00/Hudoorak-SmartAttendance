@@ -144,6 +144,7 @@ class StudyLevel(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "specialization_id", "code", name="uq_study_levels_specialization_code"),
         UniqueConstraint("organization_id", "specialization_id", "id", name="uq_study_levels_org_specialization_id"),
+        UniqueConstraint("organization_id", "specialization_id", "academic_stage_id", name="uq_study_levels_specialization_stage"),
         ForeignKeyConstraint(["organization_id", "department_id", "specialization_id"], ["specializations.organization_id", "specializations.department_id", "specializations.id"], ondelete="RESTRICT", name="fk_study_levels_department_specialization_scope"),
         ForeignKeyConstraint(["organization_id", "department_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.department_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_study_levels_department_stage_scope"),
         UniqueConstraint("organization_id", "specialization_id", "academic_stage_id", "id", name="uq_study_levels_org_spec_stage_id"),
