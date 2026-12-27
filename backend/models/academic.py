@@ -135,7 +135,7 @@ class AcademicTerm(TimestampMixin, Base):
     ends_on: Mapped[object] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'planned'"))
     academic_year: Mapped["AcademicYear"] = relationship(back_populates="terms")
-    academic_stage: Mapped["AcademicStage | None"] = relationship()
+    academic_stage: Mapped["AcademicStage | None"] = relationship(overlaps="academic_year,terms")
 
 
 class StudyLevel(TimestampMixin, Base):
