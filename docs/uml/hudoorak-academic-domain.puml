@@ -1,0 +1,191 @@
+@startuml HudoorakAcademicDomain
+title Hudoorak — Academic Domain Class Diagram
+hide methods
+skinparam classAttributeIconSize 0
+left to right direction
+
+class Organization {
+  +id
+  +name
+  +code
+}
+class Branch {
+  +id
+  +organization_id
+  +name
+}
+class Faculty {
+  +id
+  +organization_id
+  +name
+}
+class Department {
+  +id
+  +faculty_id
+  +name
+}
+class Specialization {
+  +id
+  +department_id
+  +name
+}
+class AcademicStage {
+  +id
+  +department_id
+  +sequence_no
+  +name
+}
+class StudyLevel {
+  +id
+  +specialization_id
+  +academic_stage_id
+  +sequence_no
+}
+class AcademicYear {
+  +id
+  +organization_id
+  +starts_on
+  +ends_on
+}
+class AcademicTerm {
+  +id
+  +academic_year_id
+  +academic_stage_id
+  +starts_on
+  +ends_on
+}
+class AcademicGroup {
+  +id
+  +branch_id
+  +academic_year_id
+  +specialization_id
+  +study_level_id
+  +academic_stage_id
+}
+class Student {
+  +id
+  +organization_id
+  +branch_id
+  +student_code
+  +full_name
+  +status
+}
+class StudentTermEnrollment {
+  +id
+  +student_id
+  +academic_term_id
+  +academic_group_id
+  +academic_year_id
+  +academic_stage_id
+  +status
+}
+class Course {
+  +id
+  +department_id
+  +code
+  +name
+}
+class CourseOffering {
+  +id
+  +course_id
+  +academic_term_id
+  +specialization_id
+  +study_level_id
+  +academic_year_id
+  +academic_stage_id
+}
+class CourseOfferingGroup {
+  +id
+  +course_offering_id
+  +academic_group_id
+  +academic_term_id
+}
+class StudentCourseEnrollment {
+  +id
+  +student_term_enrollment_id
+  +course_offering_id
+  +academic_group_id
+  +status
+}
+class Employee {
+  +id
+  +branch_id
+  +employee_code
+  +full_name
+}
+class Room {
+  +id
+  +branch_id
+  +code
+  +capacity
+}
+class LectureSession {
+  +id
+  +academic_term_id
+  +instructor_employee_id
+  +room_id
+  +starts_at
+  +ends_at
+}
+class LectureSessionOffering {
+  +lecture_session_id
+  +course_offering_id
+}
+class LectureAttendance {
+  +id
+  +lecture_session_id
+  +student_term_enrollment_id
+  +status
+  +source
+  +recorded_by
+}
+
+Organization "1" -- "many" Branch
+Organization "1" -- "many" Faculty
+Faculty "1" -- "many" Department
+Department "1" -- "many" Specialization
+Department "1" -- "many" AcademicStage
+Specialization "1" -- "many" StudyLevel
+AcademicStage "1" -- "many" StudyLevel
+Organization "1" -- "many" AcademicYear
+AcademicYear "1" -- "many" AcademicTerm
+AcademicStage "1" -- "many" AcademicTerm
+Branch "1" -- "many" AcademicGroup
+AcademicYear "1" -- "many" AcademicGroup
+Specialization "1" -- "many" AcademicGroup
+StudyLevel "1" -- "many" AcademicGroup
+Student "1" -- "many" StudentTermEnrollment
+AcademicTerm "1" -- "many" StudentTermEnrollment
+AcademicGroup "1" -- "many" StudentTermEnrollment
+Department "1" -- "many" Course
+Course "1" -- "many" CourseOffering
+AcademicTerm "1" -- "many" CourseOffering
+Specialization "1" -- "many" CourseOffering
+StudyLevel "1" -- "many" CourseOffering
+CourseOffering "1" -- "many" CourseOfferingGroup
+AcademicGroup "1" -- "many" CourseOfferingGroup
+StudentTermEnrollment "1" -- "many" StudentCourseEnrollment
+CourseOffering "1" -- "many" StudentCourseEnrollment
+AcademicGroup "1" -- "many" StudentCourseEnrollment
+Employee "1" -- "many" LectureSession
+Room "1" -- "many" LectureSession
+AcademicTerm "1" -- "many" LectureSession
+LectureSession "1" -- "many" LectureSessionOffering
+CourseOffering "1" -- "many" LectureSessionOffering
+LectureSession "1" -- "many" LectureAttendance
+StudentTermEnrollment "1" -- "many" LectureAttendance
+
+note right of Student
+  Current manual Student record is minimal:
+  student_code + full_name + status.
+  Academic placement is recorded through
+  StudentTermEnrollment, not fixed on Student.
+end note
+
+note bottom of LectureAttendance
+  One actual lecture session plus one StudentTermEnrollment
+  must produce at most one attendance fact.
+  A shared lecture linked to multiple offerings does not
+  create duplicate attendance for the same student/session.
+end note
+@enduml

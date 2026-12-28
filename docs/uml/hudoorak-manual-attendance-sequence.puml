@@ -1,0 +1,40 @@
+@startuml HudoorakManualAttendance
+title Hudoorak — Manual Lecture Attendance Sequence
+autonumber
+
+actor "Doctor / Authorized Registrar" as Operator
+participant "Schedule UI" as UI
+participant "FastAPI Schedule API" as API
+database "Academic Database" as DB
+
+Operator -> UI: Open scheduled lecture
+UI -> API: Request lecture roster
+API -> DB: Load lecture, linked offerings and eligible enrollments
+DB --> API: Scoped lecture roster
+API --> UI: Eligible students only
+
+Operator -> UI: Mark student present / submit reason
+UI -> API: POST /api/v1/admin/schedule/sessions/{id}/attendance
+API -> API: Authenticate + check academic.lecture_attendance.manual
+API -> DB: Verify session is in operator org/branch
+API -> DB: Verify session status scheduled and current time <= ends_at
+API -> DB: Verify active StudentTermEnrollment for session term
+API -> DB: Verify active Student and enrolled eligible course link
+API -> DB: Check duplicate attendance for actual session + term enrollment
+
+alt Valid and no duplicate
+  API -> DB: Insert LectureAttendance(source=manual)
+  API -> API: present if <= 30 min after start; otherwise late
+  API --> UI: 201 + status + marked_at
+  UI --> Operator: Show saved attendance
+else Ineligible / duplicate / closed session / missing permission
+  API --> UI: Reject request (403 / 409 / 422)
+  UI --> Operator: Show reason; no attendance write
+end
+
+note over API,DB
+  Endpoint exists in the current feature branch.
+  The full end-to-end flow still requires integration tests
+  against populated synthetic academic/student data.
+end note
+@enduml

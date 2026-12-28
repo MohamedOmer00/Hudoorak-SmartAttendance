@@ -1,0 +1,84 @@
+@startuml HudoorakSystemContext
+title Hudoorak — System Context and Logical Components
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+actor "Institution Admin" as Admin
+actor "Academic Affairs" as Academic
+actor "Registrar" as Registrar
+actor "Doctor / Lecturer" as Doctor
+actor "Student" as Student
+actor "Attendance Device" as Device
+actor "Operations Admin" as Ops
+
+rectangle "Hudoorak Platform" {
+  package "Web Interfaces" {
+    [Identity and Session UI] as IdentityUI
+    [Admin / Academic UI] as AdminUI
+    [Student UI] as StudentUI
+    [Attendance UI] as AttendanceUI
+    note right of AdminUI
+      Current branch includes static HTML/JS admin pages.
+      React + TypeScript + Vite is the accepted target,
+      not yet proven as the deployed frontend.
+    end note
+  }
+
+  package "FastAPI Modular Monolith" {
+    [Authentication and Session] as Auth
+    [Membership and Authorization] as Authz
+    [Student Registry] as StudentRegistry
+    [Academic Structure and Calendar] as AcademicSvc
+    [Courses and Enrolments] as CourseSvc
+    [Timetable and Manual Attendance] as AttendanceSvc
+    [Biometric Orchestrator] as BioSvc
+    [Historical Mapping] as MappingSvc
+    [Device and Gate Attendance] as GateSvc
+  }
+
+  database "Institution Database
+Current prototype: SQLite
+Target: PostgreSQL" as DB
+  component "Face Inference Provider
+NOT READY / NOT ENABLED" as FaceAI
+  component "PAD Provider
+NOT CALIBRATED" as PAD
+  component "Sync Agent
+TARGET ONLY / ADR PENDING" as Sync
+}
+
+Admin --> IdentityUI
+Academic --> AdminUI
+Registrar --> AdminUI
+Doctor --> AttendanceUI
+Student --> StudentUI
+Device --> GateSvc
+
+IdentityUI --> Auth
+AdminUI --> Authz
+StudentUI --> Authz
+AttendanceUI --> Authz
+Auth --> DB
+Authz --> DB
+StudentRegistry --> DB
+AcademicSvc --> DB
+CourseSvc --> DB
+AttendanceSvc --> DB
+MappingSvc --> DB
+GateSvc --> DB
+BioSvc --> FaceAI : future provider contract
+BioSvc --> PAD : future calibrated provider
+BioSvc --> DB : only after all gates pass
+
+Sync ..> DB : local/central replication design
+not implemented
+Ops --> Sync
+
+note bottom of Hudoorak Platform
+  Security boundary:
+  Browser and device clients do not connect directly to the database.
+  FastAPI remains authoritative for authentication, authorization,
+  organization/branch scope and business validation.
+end note
+@enduml

@@ -1,0 +1,43 @@
+@startuml HudoorakManualStudentEntry
+title Hudoorak — Manual Student Entry and Academic Enrolment
+autonumber
+
+actor "Registrar" as Registrar
+participant "Student Admin UI" as UI
+participant "FastAPI Student API" as API
+database "Student Table" as DB
+participant "Academic Admin UI/API" as Academic
+database "Academic Tables" as ADB
+participant "Course Enrolment Sync" as Sync
+
+Registrar -> UI: Enter student_code and full_name
+UI -> API: POST /api/v1/admin/students
+API -> API: Authenticate session and resolve org/branch
+API -> API: Check academic.students.manage
+API -> API: Validate inputs and active branch
+API -> DB: Insert Student
+DB --> API: New student id
+API --> UI: 201 Created
+UI --> Registrar: Display new student record
+
+note over UI,API
+  Current page checks roles.assign before activating
+  student management, while the API requires
+  academic.students.manage. Align this permission check.
+end note
+
+Registrar -> Academic: Select term and academic group
+Academic -> ADB: Validate year/stage/term/group
+Academic -> DB: Verify student is active in same org/branch
+Academic -> ADB: Create StudentTermEnrollment
+Academic -> Sync: Synchronize eligible course enrolments
+Sync -> ADB: Create missing eligible StudentCourseEnrollment rows
+Academic --> Registrar: Show term enrolment result
+
+note over Registrar,Sync
+  User login is not created automatically.
+  Student record and User/Membership are separate.
+  Do not collect extra personal fields until their
+  purpose, authorization and retention are approved.
+end note
+@enduml
