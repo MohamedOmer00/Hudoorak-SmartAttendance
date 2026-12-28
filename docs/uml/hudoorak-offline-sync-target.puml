@@ -30,9 +30,10 @@ Sync -> SQLiteA: Mark acknowledged; apply remote events
 Sync -> SQLiteB: Mark acknowledged; apply remote events
 
 note over NodeA,PG
-  TARGET DESIGN ONLY — NOT IMPLEMENTED OR ACCEPTED AS A CURRENT ADR.
-  The project owner has expressed this product direction, but ADR-HUD-002-003
-  currently describes one active institutional host with PostgreSQL.
+  OWNER-SELECTED TARGET DIRECTION B — NOT IMPLEMENTED.
+  The owner selected local standalone nodes (SQLite per PC) with central
+  PostgreSQL synchronization. ADR-HUD-002-003 has not yet been superseded
+  and still describes one active institutional host.
   Before implementation, approve a superseding ADR for source of truth,
   event ordering, conflict resolution, idempotency, offline identity,
   clock handling, retention and device recovery.
