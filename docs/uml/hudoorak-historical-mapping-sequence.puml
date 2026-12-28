@@ -1,0 +1,43 @@
+@startuml HudoorakHistoricalMapping
+title Hudoorak — Historical Academic Mapping
+autonumber
+
+actor "Academic Admin A" as A
+actor "Independent Admin B" as B
+participant "Historical Mapping UI/API" as API
+database "Legacy Academic Rows" as DB
+database "Mapping Batch + Audit Events" as Audit
+
+A -> API: GET /unmapped
+API -> DB: Read unmapped levels/terms and dependent counts
+DB --> API: Rows and counts
+API --> A: Read-only inventory
+
+A -> API: POST /preview with explicit level/term choices + reason
+API -> DB: Validate full dependency graph; no source row updates
+API -> Audit: Insert metadata-only preview batch
+Audit --> API: Batch id, ready/blocked, fingerprint
+API --> A: Preview result
+
+B -> API: GET batch details
+API -> Audit: Read batch and preview
+Audit --> API: Exact mapping, blockers, fingerprint
+API --> B: Reviewable preview
+
+alt Different authorized administrator, batch ready, sources unchanged
+  B -> API: POST /{batch_id}/apply
+  API -> DB: Lock parents and source rows; recompute plan
+  API -> API: Compare fingerprint and validate again
+  API -> DB: Atomic parent-before-child scope updates
+  API -> Audit: Append before/after events
+  API --> B: Applied result
+else Same creator / stale / blocked / already applied
+  API --> B: Reject; no source rows updated
+end
+
+note over A,Audit
+  In the local test snapshot there were no academic rows.
+  Preview returned ready with zero mappings; creator self-apply
+  was rejected with HTTP 409. No real mapping apply was run.
+end note
+@enduml

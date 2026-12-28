@@ -1,0 +1,40 @@
+@startuml HudoorakOfflineSyncTarget
+title Hudoorak — Proposed Offline Node Synchronization (Target Only)
+autonumber
+
+actor "Registrar / Attendance Operator" as User
+participant "Local Hudoorak Node A" as NodeA
+database "Local SQLite A" as SQLiteA
+participant "Local Hudoorak Node B" as NodeB
+database "Local SQLite B" as SQLiteB
+participant "Sync Worker" as Sync
+database "Central PostgreSQL" as PG
+
+User -> NodeA: Create student / academic / attendance record
+NodeA -> SQLiteA: Commit local transaction + outbox event
+NodeA --> User: Local result available offline
+
+User -> NodeB: Record another permitted action
+NodeB -> SQLiteB: Commit local transaction + outbox event
+NodeB --> User: Local result available offline
+
+... Connectivity returns ...
+
+NodeA -> Sync: Send ordered outbox batch with idempotency keys
+NodeB -> Sync: Send ordered outbox batch with idempotency keys
+Sync -> PG: Validate tenant scope, event identity and version
+PG --> Sync: Accepted / duplicate / conflict
+Sync --> NodeA: Acknowledge accepted event or conflict
+Sync --> NodeB: Acknowledge accepted event or conflict
+Sync -> SQLiteA: Mark acknowledged; apply remote events
+Sync -> SQLiteB: Mark acknowledged; apply remote events
+
+note over NodeA,PG
+  TARGET DESIGN ONLY — NOT IMPLEMENTED OR ACCEPTED AS A CURRENT ADR.
+  The project owner has expressed this product direction, but ADR-HUD-002-003
+  currently describes one active institutional host with PostgreSQL.
+  Before implementation, approve a superseding ADR for source of truth,
+  event ordering, conflict resolution, idempotency, offline identity,
+  clock handling, retention and device recovery.
+end note
+@enduml
