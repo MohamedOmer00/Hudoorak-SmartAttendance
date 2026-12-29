@@ -38,7 +38,7 @@ RESOURCE_FIELDS = {
     "specializations": {"department_id", "code", "name", "status"},
     "years": {"code", "name", "starts_on", "ends_on", "status"},
     "stages": {"code", "name", "sequence_no", "status"},
-    "terms": {"academic_year_id", "code", "name", "starts_on", "ends_on", "status"},
+    "terms": {"academic_year_id", "academic_stage_id", "code", "name", "starts_on", "ends_on", "status"},
     "levels": {"specialization_id", "academic_stage_id", "code", "name", "status"},
     "groups": {"branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", "name", "status"},
 }
@@ -86,7 +86,7 @@ def _data(row: Any) -> dict:
         Specialization: ("id", "organization_id", "department_id", "code", "name", "status"),
         AcademicYear: ("id", "organization_id", "code", "name", "starts_on", "ends_on", "status"),
         AcademicStage: ("id", "organization_id", "code", "name", "sequence_no", "status"),
-        AcademicTerm: ("id", "organization_id", "academic_year_id", "code", "name", "starts_on", "ends_on", "status"),
+        AcademicTerm: ("id", "organization_id", "academic_year_id", "academic_stage_id", "code", "name", "starts_on", "ends_on", "status"),
         StudyLevel: ("id", "organization_id", "specialization_id", "academic_stage_id", "code", "name", "sequence_no", "status"),
         AcademicGroup: ("id", "organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", "name", "status"),
         StudentTermEnrollment: ("id", "organization_id", "branch_id", "student_id", "academic_term_id", "academic_group_id", "status"),
@@ -125,8 +125,18 @@ def _validate_resource(db, kind: str, values: dict, actor):
             raise HTTPException(422, "اسم المستوى المشترك يجب ألا يتجاوز 120 حرفًا.")
     elif kind == "terms":
         year = db.scalar(select(AcademicYear).where(AcademicYear.id == values.get("academic_year_id"), AcademicYear.organization_id == org))
+        stage = db.scalar(select(AcademicStage).where(
+            AcademicStage.id == values.get("academic_stage_id"),
+            AcademicStage.organization_id == org,
+            AcademicStage.status == "active",
+        ))
         if year is None: raise HTTPException(422, "السنة الأكاديمية غير موجودة.")
+        if stage is None: raise HTTPException(422, "المستوى المشترك غير موجود أو غير نشط في المؤسسة الحالية.")
         if year.status == "frozen": raise HTTPException(409, "السنة الأكاديمية مجمدة ولا تقبل تعديلات على فصولها.")
+        if values.get("code") is not None and len(values["code"]) > 30:
+            raise HTTPException(422, "رمز الفصل الدراسي يجب ألا يتجاوز 30 حرفًا.")
+        if values.get("name") is not None and len(values["name"]) > 120:
+            raise HTTPException(422, "اسم الفصل الدراسي يجب ألا يتجاوز 120 حرفًا.")
         starts_on = values.get("starts_on")
         ends_on = values.get("ends_on")
         if starts_on and ends_on and (starts_on < year.starts_on or ends_on > year.ends_on):
@@ -183,7 +193,7 @@ def create_resource(kind: str, payload: AcademicResourceInput, actor: Attendance
         "faculties": {"code", "name"}, "departments": {"faculty_id", "code", "name"},
         "specializations": {"department_id", "code", "name"}, "years": {"code", "name", "starts_on", "ends_on"},
         "stages": {"code", "name", "sequence_no"},
-        "terms": {"academic_year_id", "code", "name", "starts_on", "ends_on"},
+        "terms": {"academic_year_id", "academic_stage_id", "code", "name", "starts_on", "ends_on"},
         "levels": {"specialization_id", "academic_stage_id", "code", "name"},
         "groups": {"academic_year_id", "specialization_id", "study_level_id", "code", "name"},
     }[kind]
@@ -328,6 +338,13 @@ def enroll_student(payload: EnrollmentInput, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(409, "تواريخ الفصل الدراسي لا تقع داخل حدود السنة الأكاديمية.")
             if group.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة والفصل لا يتبعان السنة الأكاديمية نفسها.")
+            group_stage_id = db.scalar(select(StudyLevelStage.academic_stage_id).where(
+                StudyLevelStage.organization_id == actor.organization_id,
+                StudyLevelStage.specialization_id == group.specialization_id,
+                StudyLevelStage.study_level_id == group.study_level_id,
+            ))
+            if group_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "المجموعة لا تتبع المستوى المشترك المحدد للفصل الدراسي.")
             if group.status != "active" or student.status != "active":
                 raise HTTPException(409, "لا يمكن تسجيل طالب أو مجموعة غير نشطة.")
             row = StudentTermEnrollment(
@@ -413,6 +430,13 @@ def resume_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor:
                 raise HTTPException(409, "المجموعة السابقة غير موجودة؛ يلزم حل أكاديمي يدوي ولا يوجد نقل تلقائي.")
             if group.status != "active":
                 raise HTTPException(409, "المجموعة السابقة غير نشطة؛ يلزم قرار أكاديمي يدوي ولا يوجد نقل تلقائي.")
+            group_stage_id = db.scalar(select(StudyLevelStage.academic_stage_id).where(
+                StudyLevelStage.organization_id == actor.organization_id,
+                StudyLevelStage.specialization_id == group.specialization_id,
+                StudyLevelStage.study_level_id == group.study_level_id,
+            ))
+            if group_stage_id != term.academic_stage_id:
+                raise HTTPException(409, "المجموعة السابقة لم تعد متوافقة مع المستوى المشترك للفصل؛ يلزم حل أكاديمي يدوي.")
             old_status, old_group_id = row.status, row.academic_group_id
             row.status = "enrolled"
             sync_course_enrollments(db, row)
@@ -439,6 +463,13 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
                 raise HTTPException(409, "السنة أو الفصل مجمد ولا يسمح بتغيير المجموعة.")
             if target is None or target.status != "active" or target.academic_year_id != term.academic_year_id:
                 raise HTTPException(422, "المجموعة الجديدة غير نشطة أو لا تتبع سنة الفصل.")
+            target_stage_id = db.scalar(select(StudyLevelStage.academic_stage_id).where(
+                StudyLevelStage.organization_id == actor.organization_id,
+                StudyLevelStage.specialization_id == target.specialization_id,
+                StudyLevelStage.study_level_id == target.study_level_id,
+            ))
+            if target_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "المجموعة الجديدة لا تتبع المستوى المشترك المحدد للفصل.")
             if target.id == row.academic_group_id:
                 raise HTTPException(409, "الطالب مسجل بالفعل في هذه المجموعة.")
             old_status, old_group_id = row.status, row.academic_group_id
