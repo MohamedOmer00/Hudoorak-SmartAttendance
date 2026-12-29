@@ -104,15 +104,21 @@ class AcademicStage(TimestampMixin, Base):
 class AcademicTerm(TimestampMixin, Base):
     __tablename__ = "academic_terms"
     __table_args__ = (
-        UniqueConstraint("academic_year_id", "code", name="uq_academic_terms_year_code"),
+        UniqueConstraint("academic_year_id", "academic_stage_id", "code", name="uq_academic_terms_year_stage_code"),
         UniqueConstraint("organization_id", "id", name="uq_academic_terms_org_id"),
+        UniqueConstraint(
+            "organization_id", "academic_year_id", "academic_stage_id", "id",
+            name="uq_academic_terms_org_year_stage_id",
+        ),
         ForeignKeyConstraint(["organization_id", "academic_year_id"], ["academic_years.organization_id", "academic_years.id"], ondelete="RESTRICT", name="fk_academic_terms_year_scope"),
+        ForeignKeyConstraint(["organization_id", "academic_stage_id"], ["academic_stages.organization_id", "academic_stages.id"], ondelete="RESTRICT", name="fk_academic_terms_stage_scope"),
         CheckConstraint("status IN ('planned', 'active', 'frozen', 'completed')", name="ck_academic_terms_status"),
         CheckConstraint("ends_on > starts_on", name="ck_academic_terms_dates"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
     academic_year_id: Mapped[int] = mapped_column(nullable=False)
+    academic_stage_id: Mapped[int] = mapped_column(nullable=False, index=True)
     code: Mapped[str] = mapped_column(String(30), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     starts_on: Mapped[object] = mapped_column(Date, nullable=False)
