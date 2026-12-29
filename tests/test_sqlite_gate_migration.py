@@ -201,6 +201,18 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     ).fetchone()[0],
                     4,
                 )
+                unique_indexes = {
+                    row[1]
+                    for row in connection.execute("PRAGMA index_list('study_levels')")
+                    if row[2]
+                }
+                self.assertTrue(
+                    {
+                        "uq_study_levels_org_spec_sequence",
+                        "uq_study_levels_org_spec_id_sequence",
+                    }.issubset(unique_indexes),
+                    {"uq_study_levels_org_spec_sequence", "uq_study_levels_org_spec_id_sequence"} - unique_indexes,
+                )
 
                 actual_permissions = {
                     row[0]
