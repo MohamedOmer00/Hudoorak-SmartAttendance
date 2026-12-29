@@ -53,6 +53,77 @@ class SqliteGateMigrationTests(unittest.TestCase):
             ),
         )
 
+    def test_shared_stage_migration_refuses_duplicate_level_sequences_without_schema_changes(self):
+        project_root = Path(__file__).resolve().parents[1]
+
+        with tempfile.TemporaryDirectory(
+            prefix="hudoorak-duplicate-academic-levels-"
+        ) as tmp:
+            database_path = Path(tmp) / "duplicate-levels.db"
+            env = os.environ.copy()
+            env["DATABASE_URL"] = f"sqlite:///{database_path.as_posix()}"
+            self._run_alembic(project_root, env, PREVIOUS_REVISION)
+
+            with closing(sqlite3.connect(database_path)) as connection:
+                organization_id = connection.execute(
+                    "INSERT INTO organizations (name, code) VALUES (?, ?)",
+                    ("Duplicate Level Test Institution", "DUP-LEVEL-TEST"),
+                ).lastrowid
+                faculty_id = connection.execute(
+                    "INSERT INTO faculties (organization_id, code, name) VALUES (?, ?, ?)",
+                    (organization_id, "TECH", "Technology Faculty"),
+                ).lastrowid
+                department_id = connection.execute(
+                    "INSERT INTO departments (organization_id, faculty_id, code, name) VALUES (?, ?, ?, ?)",
+                    (organization_id, faculty_id, "IT", "Information Technology"),
+                ).lastrowid
+                specialization_id = connection.execute(
+                    "INSERT INTO specializations (organization_id, department_id, code, name) VALUES (?, ?, ?, ?)",
+                    (organization_id, department_id, "IT", "Information Technology"),
+                ).lastrowid
+                connection.executemany(
+                    """
+                    INSERT INTO study_levels
+                        (organization_id, specialization_id, code, name, sequence_no)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    [
+                        (organization_id, specialization_id, "L1-A", "Level One A", 1),
+                        (organization_id, specialization_id, "L1-B", "Level One B", 1),
+                    ],
+                )
+                connection.commit()
+
+            result = subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=project_root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "duplicate study-level sequence numbers",
+                result.stdout + result.stderr,
+            )
+
+            # Preflight occurs before creating any new table or advancing the
+            # revision marker, so the original SQLite schema remains intact.
+            with closing(sqlite3.connect(database_path)) as connection:
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                self.assertNotIn("academic_stages", tables)
+                self.assertNotIn("study_level_stages", tables)
+                version = connection.execute(
+                    "SELECT version_num FROM alembic_version"
+                ).fetchone()[0]
+                self.assertEqual(version, PREVIOUS_REVISION)
+
     def test_upgrade_creates_local_schema_and_upgrades_existing_bootstrap_admin(self):
         project_root = Path(__file__).resolve().parents[1]
 
