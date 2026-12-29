@@ -109,7 +109,7 @@ def _active_branch(db, actor):
         raise HTTPException(status_code=403, detail="الفرع الحالي غير نشط أو خارج نطاق المؤسسة.")
 
 
-def _validate_resource(db, kind: str, values: dict, actor):
+def _validate_resource(db, kind: str, values: dict, actor, exclude_id: int | None = None):
     org = actor.organization_id
     if kind == "departments":
         parent = db.scalar(select(Faculty).where(Faculty.id == values.get("faculty_id"), Faculty.organization_id == org))
@@ -171,6 +171,22 @@ def _validate_resource(db, kind: str, values: dict, actor):
             values[date_key] = date.fromisoformat(values[date_key])
     if kind in ("years", "terms") and values.get("starts_on") and values.get("ends_on") and values["ends_on"] <= values["starts_on"]:
         raise HTTPException(422, "تاريخ النهاية يجب أن يكون بعد تاريخ البداية.")
+
+    if kind == "terms" and values.get("starts_on") and values.get("ends_on"):
+        overlap_query = select(AcademicTerm.id).where(
+            AcademicTerm.organization_id == org,
+            AcademicTerm.academic_year_id == values["academic_year_id"],
+            AcademicTerm.academic_stage_id == values["academic_stage_id"],
+            AcademicTerm.starts_on <= values["ends_on"],
+            AcademicTerm.ends_on >= values["starts_on"],
+        )
+        if exclude_id is not None:
+            overlap_query = overlap_query.where(AcademicTerm.id != exclude_id)
+        if db.scalar(overlap_query.limit(1)) is not None:
+            raise HTTPException(
+                409,
+                "تتداخل تواريخ هذا السمستر مع سمستر آخر في السنة والمستوى نفسيهما.",
+            )
 
 
 @router.get("/resources/{kind}")
@@ -309,7 +325,7 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
                         raise HTTPException(409, "لا يمكن تعطيل مجموعة ما زالت تضم تسجيلات طلاب نشطة.")
 
             merged = {**{k: getattr(row, k) for k in RESOURCE_FIELDS[kind] if hasattr(row, k)}, **values}
-            _validate_resource(db, kind, merged, actor)
+            _validate_resource(db, kind, merged, actor, exclude_id=row.id)
             for key, value in values.items():
                 if kind == "levels" and key == "academic_stage_id":
                     continue
