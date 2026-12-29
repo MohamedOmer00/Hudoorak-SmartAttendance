@@ -188,10 +188,16 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             academic_a1 = new_user("academic-a1")
             academic_a2 = new_user("academic-a2")
             no_permissions = new_user("active-member-no-permissions")
+            structure_only = new_user("academic-structure-only")
+            enrollments_only = new_user("academic-enrollments-only")
+            students_only = new_user("academic-students-only")
 
             admin_membership = new_membership(admin, org_a)
             academic_a1_membership = new_membership(academic_a1, org_a)
             academic_a2_membership = new_membership(academic_a2, org_a)
+            structure_only_membership = new_membership(structure_only, org_a)
+            enrollments_only_membership = new_membership(enrollments_only, org_a)
+            students_only_membership = new_membership(students_only, org_a)
             new_membership(no_permissions, org_a)
             # An active membership in Institution B still grants no permissions by itself.
             new_membership(no_permissions, org_b)
@@ -250,11 +256,27 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
                 permission_codes=ACADEMIC_EMPLOYEE_PERMISSIONS,
                 granted_by=admin,
             )
+            for membership, role_code, permission_code in (
+                (structure_only_membership, "test_structure_only", "academic.structure.manage"),
+                (enrollments_only_membership, "test_enrollments_only", "academic.enrollments.manage"),
+                (students_only_membership, "test_students_only", "academic.students.manage"),
+            ):
+                grant_test_role(
+                    membership=membership,
+                    organization=org_a,
+                    branch=branch_a1,
+                    role_code=role_code,
+                    permission_codes=(permission_code,),
+                    granted_by=admin,
+                )
 
             for key, user in (
                 ("admin", admin),
                 ("academic_a1", academic_a1),
                 ("academic_a2", academic_a2),
+                ("structure_only", structure_only),
+                ("enrollments_only", enrollments_only),
+                ("students_only", students_only),
                 ("no_permissions", no_permissions),
             ):
                 self.tokens[key] = create_session(db, user.id).token
@@ -315,6 +337,36 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(students.status_code, 200, students.text)
         self.assertEqual(courses.status_code, 200, courses.text)
         self.assertEqual(employees.status_code, 200, employees.text)
+
+    def test_structure_permission_is_independent(self) -> None:
+        headers = self.headers("structure_only")
+        structure = self.client.get("/api/v1/admin/academic/resources/faculties", headers=headers)
+        enrollments = self.client.get("/api/v1/admin/academic/enrollments", headers=headers)
+        students = self.client.get("/api/v1/admin/students", headers=headers)
+
+        self.assertEqual(structure.status_code, 200, structure.text)
+        self.assertEqual(enrollments.status_code, 403, enrollments.text)
+        self.assertEqual(students.status_code, 403, students.text)
+
+    def test_enrollments_permission_is_independent(self) -> None:
+        headers = self.headers("enrollments_only")
+        structure = self.client.get("/api/v1/admin/academic/resources/faculties", headers=headers)
+        enrollments = self.client.get("/api/v1/admin/academic/enrollments", headers=headers)
+        students = self.client.get("/api/v1/admin/students", headers=headers)
+
+        self.assertEqual(structure.status_code, 403, structure.text)
+        self.assertEqual(enrollments.status_code, 200, enrollments.text)
+        self.assertEqual(students.status_code, 403, students.text)
+
+    def test_students_permission_is_independent(self) -> None:
+        headers = self.headers("students_only")
+        structure = self.client.get("/api/v1/admin/academic/resources/faculties", headers=headers)
+        enrollments = self.client.get("/api/v1/admin/academic/enrollments", headers=headers)
+        students = self.client.get("/api/v1/admin/students", headers=headers)
+
+        self.assertEqual(structure.status_code, 403, structure.text)
+        self.assertEqual(enrollments.status_code, 403, enrollments.text)
+        self.assertEqual(students.status_code, 200, students.text)
 
     def test_academic_employee_is_denied_identity_and_role_administration(self) -> None:
         headers = self.headers("academic_a1")
