@@ -119,6 +119,10 @@ def _validate_resource(db, kind: str, values: dict, actor):
     elif kind == "stages":
         if values.get("sequence_no", 0) < 1:
             raise HTTPException(422, "ترتيب المستوى المشترك يجب أن يكون رقمًا موجبًا.")
+        if values.get("code") is not None and len(values["code"]) > 30:
+            raise HTTPException(422, "رمز المستوى المشترك يجب ألا يتجاوز 30 حرفًا.")
+        if values.get("name") is not None and len(values["name"]) > 120:
+            raise HTTPException(422, "اسم المستوى المشترك يجب ألا يتجاوز 120 حرفًا.")
     elif kind == "terms":
         year = db.scalar(select(AcademicYear).where(AcademicYear.id == values.get("academic_year_id"), AcademicYear.organization_id == org))
         if year is None: raise HTTPException(422, "السنة الأكاديمية غير موجودة.")
