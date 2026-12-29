@@ -19,6 +19,7 @@ from backend.models.academic import (
     Faculty,
     Specialization,
     StudentTermEnrollment,
+    StudentEnrollmentStatusEvent,
     StudyLevel,
     StudyLevelStage,
 )
@@ -98,6 +99,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             StudyLevelStage.__table__,
             AcademicGroup.__table__,
             StudentTermEnrollment.__table__,
+            StudentEnrollmentStatusEvent.__table__,
             Course.__table__,
             CourseOffering.__table__,
             CourseOfferingGroup.__table__,
