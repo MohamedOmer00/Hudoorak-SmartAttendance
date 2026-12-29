@@ -78,6 +78,26 @@ class AcademicYear(TimestampMixin, Base):
     terms: Mapped[list["AcademicTerm"]] = relationship(back_populates="academic_year")
 
 
+class AcademicStage(TimestampMixin, Base):
+    """Institution-wide study stage shared by specializations and academic years."""
+    __tablename__ = "academic_stages"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "code", name="uq_academic_stages_org_code"),
+        UniqueConstraint("organization_id", "id", name="uq_academic_stages_org_id"),
+        UniqueConstraint("organization_id", "id", "sequence_no", name="uq_academic_stages_org_id_sequence"),
+        UniqueConstraint("organization_id", "sequence_no", name="uq_academic_stages_org_sequence"),
+        CheckConstraint("status IN ('active', 'inactive')", name="ck_academic_stages_status"),
+        CheckConstraint("sequence_no > 0", name="ck_academic_stages_sequence"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(30), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    sequence_no: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
+    study_level_assignments: Mapped[list["StudyLevelStage"]] = relationship(back_populates="academic_stage")
+
+
 class AcademicTerm(TimestampMixin, Base):
     __tablename__ = "academic_terms"
     __table_args__ = (
@@ -114,6 +134,42 @@ class StudyLevel(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     sequence_no: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
+    stage_assignment: Mapped["StudyLevelStage | None"] = relationship(
+        back_populates="study_level", uselist=False, cascade="all, delete-orphan"
+    )
+
+    @property
+    def academic_stage_id(self) -> int | None:
+        return self.stage_assignment.academic_stage_id if self.stage_assignment else None
+
+
+class StudyLevelStage(TimestampMixin, Base):
+    """Binds one specialization-specific StudyLevel to its institution-wide stage."""
+    __tablename__ = "study_level_stages"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "specialization_id", "study_level_id", name="uq_study_level_stages_level"),
+        ForeignKeyConstraint(
+            ["organization_id", "specialization_id", "study_level_id"],
+            ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id"],
+            ondelete="CASCADE",
+            name="fk_study_level_stages_level_scope",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "academic_stage_id", "sequence_no"],
+            ["academic_stages.organization_id", "academic_stages.id", "academic_stages.sequence_no"],
+            ondelete="RESTRICT",
+            name="fk_study_level_stages_stage_scope",
+        ),
+        CheckConstraint("sequence_no > 0", name="ck_study_level_stages_sequence"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    specialization_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    study_level_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    academic_stage_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    sequence_no: Mapped[int] = mapped_column(nullable=False)
+    study_level: Mapped["StudyLevel"] = relationship(back_populates="stage_assignment")
+    academic_stage: Mapped["AcademicStage"] = relationship(back_populates="study_level_assignments")
 
 
 class AcademicGroup(TimestampMixin, Base):
