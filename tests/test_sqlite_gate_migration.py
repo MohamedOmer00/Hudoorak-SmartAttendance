@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261224_hud04_permissions"
+CURRENT_REVISION = "20261229_academic_stages"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -113,6 +113,32 @@ class SqliteGateMigrationTests(unittest.TestCase):
                         for permission_id in legacy_permission_ids.values()
                     ],
                 )
+
+                # Seed pre-existing specialization levels: the new migration
+                # must preserve these rows and map equal sequence numbers to
+                # one shared institution-wide stage.
+                faculty_id = connection.execute(
+                    "INSERT INTO faculties (organization_id, code, name) VALUES (?, ?, ?)",
+                    (organization_id, "TECH", "Technology Faculty"),
+                ).lastrowid
+                for code, name in (("IT", "Information Technology"), ("IS", "Information Systems"), ("ECOM", "E-Commerce")):
+                    department_id = connection.execute(
+                        "INSERT INTO departments (organization_id, faculty_id, code, name) VALUES (?, ?, ?, ?)",
+                        (organization_id, faculty_id, f"D-{code}", f"Department {name}"),
+                    ).lastrowid
+                    specialization_id = connection.execute(
+                        "INSERT INTO specializations (organization_id, department_id, code, name) VALUES (?, ?, ?, ?)",
+                        (organization_id, department_id, code, name),
+                    ).lastrowid
+                    connection.execute(
+                        "INSERT INTO study_levels (organization_id, specialization_id, code, name, sequence_no) VALUES (?, ?, ?, ?, ?)",
+                        (organization_id, specialization_id, "L1", "Level One", 1),
+                    )
+                    if code == "IT":
+                        connection.execute(
+                            "INSERT INTO study_levels (organization_id, specialization_id, code, name, sequence_no) VALUES (?, ?, ?, ?, ?)",
+                            (organization_id, specialization_id, "L2", "Level Two", 2),
+                        )
                 connection.commit()
 
             # Upgrade an existing database that already contains the manager.
@@ -142,6 +168,8 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "roles",
                     "permissions",
                     "role_permissions",
+                    "academic_stages",
+                    "study_level_stages",
                     "alembic_version",
                 }
                 self.assertTrue(
@@ -153,6 +181,26 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "SELECT version_num FROM alembic_version"
                 ).fetchone()[0]
                 self.assertEqual(version, CURRENT_REVISION)
+
+                stage_rows = connection.execute(
+                    "SELECT id, sequence_no FROM academic_stages WHERE organization_id = ? ORDER BY sequence_no",
+                    (organization_id,),
+                ).fetchall()
+                self.assertEqual([row[1] for row in stage_rows], [1, 2])
+                stage_one_id = stage_rows[0][0]
+                sequence_one_assignments = connection.execute(
+                    "SELECT academic_stage_id FROM study_level_stages WHERE organization_id = ? AND sequence_no = 1",
+                    (organization_id,),
+                ).fetchall()
+                self.assertEqual(len(sequence_one_assignments), 3)
+                self.assertEqual({row[0] for row in sequence_one_assignments}, {stage_one_id})
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM study_level_stages WHERE organization_id = ?",
+                        (organization_id,),
+                    ).fetchone()[0],
+                    4,
+                )
 
                 actual_permissions = {
                     row[0]
