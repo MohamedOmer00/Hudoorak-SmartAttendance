@@ -95,7 +95,10 @@ class AcademicStage(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     sequence_no: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
-    study_level_assignments: Mapped[list["StudyLevelStage"]] = relationship(back_populates="academic_stage")
+    study_level_assignments: Mapped[list["StudyLevelStage"]] = relationship(
+        back_populates="academic_stage",
+        overlaps="stage_assignment,study_level",
+    )
 
 
 class AcademicTerm(TimestampMixin, Base):
@@ -137,7 +140,10 @@ class StudyLevel(TimestampMixin, Base):
     sequence_no: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
     stage_assignment: Mapped["StudyLevelStage | None"] = relationship(
-        back_populates="study_level", uselist=False, cascade="all, delete-orphan"
+        back_populates="study_level",
+        uselist=False,
+        cascade="all, delete-orphan",
+        overlaps="study_level_assignments,academic_stage",
     )
 
     @property
@@ -170,8 +176,14 @@ class StudyLevelStage(TimestampMixin, Base):
     study_level_id: Mapped[int] = mapped_column(nullable=False, index=True)
     academic_stage_id: Mapped[int] = mapped_column(nullable=False, index=True)
     sequence_no: Mapped[int] = mapped_column(nullable=False)
-    study_level: Mapped["StudyLevel"] = relationship(back_populates="stage_assignment")
-    academic_stage: Mapped["AcademicStage"] = relationship(back_populates="study_level_assignments")
+    study_level: Mapped["StudyLevel"] = relationship(
+        back_populates="stage_assignment",
+        overlaps="study_level_assignments,academic_stage",
+    )
+    academic_stage: Mapped["AcademicStage"] = relationship(
+        back_populates="study_level_assignments",
+        overlaps="stage_assignment,study_level",
+    )
 
 
 class AcademicGroup(TimestampMixin, Base):
