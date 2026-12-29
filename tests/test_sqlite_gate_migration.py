@@ -13,6 +13,7 @@ from pathlib import Path
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
 STAGE_REVISION = "20261229_academic_stages"
 CURRENT_REVISION = "20261230_academic_term_stage"
+COURSE_FREEZE_REVISION = "20261231_course_enrollment_freeze"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -184,6 +185,27 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     "SELECT version_num FROM alembic_version"
                 ).fetchone()[0]
                 self.assertEqual(version, STAGE_REVISION)
+
+
+    def test_course_enrollment_freeze_migration_updates_sqlite_status_check(self):
+        project_root = Path(__file__).resolve().parents[1]
+
+        with tempfile.TemporaryDirectory(prefix="hudoorak-course-enrollment-freeze-") as tmp:
+            database_path = Path(tmp) / "course-freeze.db"
+            env = os.environ.copy()
+            env["DATABASE_URL"] = f"sqlite:///{database_path.as_posix()}"
+
+            self._run_alembic(project_root, env, COURSE_FREEZE_REVISION)
+
+            with closing(sqlite3.connect(database_path)) as connection:
+                create_sql = connection.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name='student_course_enrollments'"
+                ).fetchone()[0]
+                self.assertIn("'frozen'", create_sql)
+                version = connection.execute(
+                    "SELECT version_num FROM alembic_version"
+                ).fetchone()[0]
+                self.assertEqual(version, COURSE_FREEZE_REVISION)
 
     def test_upgrade_creates_local_schema_and_upgrades_existing_bootstrap_admin(self):
         project_root = Path(__file__).resolve().parents[1]

@@ -14,6 +14,7 @@ from backend.models.academic import (
     Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel, StudyLevelStage,
 )
 from backend.models.branch import Branch
+from backend.models.courses import CourseOffering, CourseOfferingGroup, StudentCourseEnrollment
 from backend.models.student import Student
 from backend.modules.courses.enrollment_sync import sync_course_enrollments
 from backend.modules.attendance.api import AttendanceAdminPrincipal, _require_admin_permission
@@ -261,6 +262,52 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
                 year = db.scalar(select(AcademicYear).where(AcademicYear.id == year_id, AcademicYear.organization_id == actor.organization_id))
                 if year and year.status == "frozen":
                     raise HTTPException(409, "السنة الأكاديمية مجمدة؛ التعديلات غير مسموحة.")
+            if kind == "levels" and "academic_stage_id" in values:
+                if values["academic_stage_id"] != row.academic_stage_id:
+                    has_groups = db.scalar(select(AcademicGroup.id).where(
+                        AcademicGroup.organization_id == actor.organization_id,
+                        AcademicGroup.specialization_id == row.specialization_id,
+                        AcademicGroup.study_level_id == row.id,
+                    ).limit(1))
+                    has_offerings = db.scalar(select(CourseOffering.id).where(
+                        CourseOffering.organization_id == actor.organization_id,
+                        CourseOffering.specialization_id == row.specialization_id,
+                        CourseOffering.study_level_id == row.id,
+                    ).limit(1))
+                    if has_groups is not None or has_offerings is not None:
+                        raise HTTPException(409, "لا يمكن تغيير ربط المستوى المشترك بعد استخدام المستوى في مجموعات أو عروض مقررات.")
+
+            if kind == "groups":
+                context_fields = {"academic_year_id", "specialization_id", "study_level_id"}
+                context_changed = any(
+                    key in values and values[key] != getattr(row, key)
+                    for key in context_fields
+                )
+                if context_changed:
+                    has_enrollments = db.scalar(select(StudentTermEnrollment.id).where(
+                        StudentTermEnrollment.organization_id == actor.organization_id,
+                        StudentTermEnrollment.branch_id == actor.branch_id,
+                        StudentTermEnrollment.academic_group_id == row.id,
+                    ).limit(1))
+                    has_offering_links = db.scalar(select(CourseOfferingGroup.id).where(
+                        CourseOfferingGroup.organization_id == actor.organization_id,
+                        CourseOfferingGroup.branch_id == actor.branch_id,
+                        CourseOfferingGroup.academic_group_id == row.id,
+                    ).limit(1))
+                    if has_enrollments is not None or has_offering_links is not None:
+                        raise HTTPException(409, "لا يمكن تغيير السنة أو التخصص أو المستوى لمجموعة مرتبطة بتسجيلات أو عروض مقررات.")
+
+                next_status = values.get("status", row.status)
+                if row.status == "active" and next_status in {"inactive", "archived"}:
+                    has_active_enrollments = db.scalar(select(StudentTermEnrollment.id).where(
+                        StudentTermEnrollment.organization_id == actor.organization_id,
+                        StudentTermEnrollment.branch_id == actor.branch_id,
+                        StudentTermEnrollment.academic_group_id == row.id,
+                        StudentTermEnrollment.status == "enrolled",
+                    ).limit(1))
+                    if has_active_enrollments is not None:
+                        raise HTTPException(409, "لا يمكن تعطيل مجموعة ما زالت تضم تسجيلات طلاب نشطة.")
+
             merged = {**{k: getattr(row, k) for k in RESOURCE_FIELDS[kind] if hasattr(row, k)}, **values}
             _validate_resource(db, kind, merged, actor)
             for key, value in values.items():
@@ -405,6 +452,15 @@ def suspend_enrollment(enrollment_id: int, payload: EnrollmentReasonInput, actor
                 raise HTTPException(409, "الفصل الدراسي مجمد أو غير متاح لتغيير حالة التسجيل.")
             old_status, old_group_id = row.status, row.academic_group_id
             row.status = "frozen"
+            course_rows = db.scalars(select(StudentCourseEnrollment).where(
+                StudentCourseEnrollment.organization_id == row.organization_id,
+                StudentCourseEnrollment.branch_id == row.branch_id,
+                StudentCourseEnrollment.academic_term_id == row.academic_term_id,
+                StudentCourseEnrollment.student_term_enrollment_id == row.id,
+                StudentCourseEnrollment.status == "enrolled",
+            )).all()
+            for course_row in course_rows:
+                course_row.status = "frozen"
             _record_enrollment_event(db, row, "suspend", old_status, old_group_id, payload.reason, actor)
             db.flush()
             return {"item": _data(row), "message": "تم إيقاف التسجيل مؤقتًا مع الاحتفاظ بالمجموعة والسجل التاريخي."}
@@ -454,8 +510,8 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
     try:
         with SessionLocal.begin() as db:
             row = _enrollment_in_scope(db, enrollment_id, actor)
-            if row.status != "enrolled":
-                raise HTTPException(409, "لا يمكن تغيير المجموعة إلا لتسجيل نشط.")
+            if row.status not in {"enrolled", "frozen"}:
+                raise HTTPException(409, "لا يمكن تغيير المجموعة إلا لتسجيل نشط أو موقوف مؤقتًا.")
             term = db.scalar(select(AcademicTerm).where(AcademicTerm.id == row.academic_term_id, AcademicTerm.organization_id == actor.organization_id))
             year = db.scalar(select(AcademicYear).where(AcademicYear.id == term.academic_year_id, AcademicYear.organization_id == actor.organization_id)) if term else None
             target = db.scalar(select(AcademicGroup).where(AcademicGroup.id == payload.academic_group_id, AcademicGroup.organization_id == actor.organization_id, AcademicGroup.branch_id == actor.branch_id))
@@ -474,7 +530,8 @@ def transfer_enrollment(enrollment_id: int, payload: EnrollmentTransferInput, ac
                 raise HTTPException(409, "الطالب مسجل بالفعل في هذه المجموعة.")
             old_status, old_group_id = row.status, row.academic_group_id
             row.academic_group_id = target.id
-            sync_course_enrollments(db, row)
+            if row.status == "enrolled":
+                sync_course_enrollments(db, row)
             _record_enrollment_event(db, row, "transfer", old_status, old_group_id, payload.reason, actor)
             db.flush()
             return {"item": _data(row), "message": "تم تغيير المجموعة بقرار صريح مع حفظ المجموعة السابقة في سجل التاريخ."}

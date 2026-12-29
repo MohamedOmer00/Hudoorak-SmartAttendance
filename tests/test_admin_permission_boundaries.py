@@ -23,7 +23,7 @@ from backend.models.academic import (
     StudyLevelStage,
 )
 from backend.models.branch import Branch
-from backend.models.courses import Course, CourseOffering
+from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, StudentCourseEnrollment
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -100,6 +100,8 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             StudentTermEnrollment.__table__,
             Course.__table__,
             CourseOffering.__table__,
+            CourseOfferingGroup.__table__,
+            StudentCourseEnrollment.__table__,
             Employee.__table__,
         ]
 
@@ -577,6 +579,159 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         )
         self.assertEqual(wrong_level_offering.status_code, 422, wrong_level_offering.text)
         self.assertEqual(matching_offering.status_code, 201, matching_offering.text)
+
+
+    def test_frozen_enrollment_can_transfer_and_resume_with_course_history(self) -> None:
+        headers = self.headers("admin")
+
+        faculty = self.client.post("/api/v1/admin/academic/resources/faculties", headers=headers,
+                                   json={"code": "FAC", "name": "Faculty"})
+        department = self.client.post("/api/v1/admin/academic/resources/departments", headers=headers,
+                                      json={"faculty_id": faculty.json()["id"], "code": "DEP", "name": "Department"})
+        spec_source = self.client.post("/api/v1/admin/academic/resources/specializations", headers=headers,
+                                       json={"department_id": department.json()["id"], "code": "SRC", "name": "Source"})
+        spec_target = self.client.post("/api/v1/admin/academic/resources/specializations", headers=headers,
+                                       json={"department_id": department.json()["id"], "code": "DST", "name": "Target"})
+        self.assertEqual((faculty.status_code, department.status_code, spec_source.status_code, spec_target.status_code),
+                         (201, 201, 201, 201))
+
+        stage_one = self.client.post("/api/v1/admin/academic/resources/stages", headers=headers,
+                                     json={"code": "STAGE-1", "name": "Stage One", "sequence_no": 1})
+        stage_two = self.client.post("/api/v1/admin/academic/resources/stages", headers=headers,
+                                     json={"code": "STAGE-2", "name": "Stage Two", "sequence_no": 2})
+        year = self.client.post("/api/v1/admin/academic/resources/years", headers=headers, json={
+            "code": "2026-2027", "name": "2026-2027", "starts_on": "2026-12-27", "ends_on": "2027-08-29",
+        })
+        self.assertEqual((stage_one.status_code, stage_two.status_code, year.status_code), (201, 201, 201))
+        term = self.client.post("/api/v1/admin/academic/resources/terms", headers=headers, json={
+            "academic_year_id": year.json()["id"], "academic_stage_id": stage_one.json()["id"],
+            "code": "TERM-1", "name": "First Term", "starts_on": "2026-12-27", "ends_on": "2027-04-30",
+        })
+        level_source = self.client.post("/api/v1/admin/academic/resources/levels", headers=headers, json={
+            "specialization_id": spec_source.json()["id"], "academic_stage_id": stage_one.json()["id"],
+            "code": "L1", "name": "Level One",
+        })
+        level_target = self.client.post("/api/v1/admin/academic/resources/levels", headers=headers, json={
+            "specialization_id": spec_target.json()["id"], "academic_stage_id": stage_one.json()["id"],
+            "code": "L1", "name": "Level One",
+        })
+        source_level_two = self.client.post("/api/v1/admin/academic/resources/levels", headers=headers, json={
+            "specialization_id": spec_source.json()["id"], "academic_stage_id": stage_two.json()["id"],
+            "code": "L2", "name": "Level Two",
+        })
+        self.assertEqual((term.status_code, level_source.status_code, level_target.status_code, source_level_two.status_code),
+                         (201, 201, 201, 201))
+
+        source_group = self.client.post("/api/v1/admin/academic/resources/groups", headers=headers, json={
+            "academic_year_id": year.json()["id"], "specialization_id": spec_source.json()["id"],
+            "study_level_id": level_source.json()["id"], "code": "SRC-A", "name": "Source Group",
+        })
+        target_group = self.client.post("/api/v1/admin/academic/resources/groups", headers=headers, json={
+            "academic_year_id": year.json()["id"], "specialization_id": spec_target.json()["id"],
+            "study_level_id": level_target.json()["id"], "code": "DST-A", "name": "Target Group",
+        })
+        self.assertEqual((source_group.status_code, target_group.status_code), (201, 201))
+
+        source_course = self.client.post("/api/v1/admin/courses/catalog", headers=headers, json={
+            "department_id": department.json()["id"], "code": "SRC-101", "name": "Source Course",
+        })
+        target_course = self.client.post("/api/v1/admin/courses/catalog", headers=headers, json={
+            "department_id": department.json()["id"], "code": "DST-101", "name": "Target Course",
+        })
+        source_offering = self.client.post("/api/v1/admin/courses/offerings", headers=headers, json={
+            "course_id": source_course.json()["id"], "academic_term_id": term.json()["id"],
+            "specialization_id": spec_source.json()["id"], "study_level_id": level_source.json()["id"],
+        })
+        target_offering = self.client.post("/api/v1/admin/courses/offerings", headers=headers, json={
+            "course_id": target_course.json()["id"], "academic_term_id": term.json()["id"],
+            "specialization_id": spec_target.json()["id"], "study_level_id": level_target.json()["id"],
+        })
+        self.assertEqual((source_offering.status_code, target_offering.status_code), (201, 201))
+        source_link = self.client.post(f"/api/v1/admin/courses/offerings/{source_offering.json()['id']}/groups",
+                                       headers=headers, json={"academic_group_id": source_group.json()["id"]})
+        target_link = self.client.post(f"/api/v1/admin/courses/offerings/{target_offering.json()['id']}/groups",
+                                       headers=headers, json={"academic_group_id": target_group.json()["id"]})
+        self.assertEqual((source_link.status_code, target_link.status_code), (201, 201))
+
+        with self.SessionFactory.begin() as db:
+            student = Student(
+                organization_id=self.org_a_id, branch_id=self.branch_a1_id,
+                student_code="FREEZE-TRANSFER-01", full_name="Freeze Transfer Test",
+                status="active",
+            )
+            db.add(student)
+            db.flush()
+            student_id = student.id
+
+        enrollment = self.client.post("/api/v1/admin/academic/enrollments", headers=headers, json={
+            "student_id": student_id, "academic_term_id": term.json()["id"],
+            "academic_group_id": source_group.json()["id"],
+        })
+        self.assertEqual(enrollment.status_code, 201, enrollment.text)
+        enrollment_id = enrollment.json()["id"]
+
+        active_group_deactivation = self.client.patch(
+            f"/api/v1/admin/academic/resources/groups/{source_group.json()['id']}",
+            headers=headers, json={"status": "inactive"},
+        )
+        self.assertEqual(active_group_deactivation.status_code, 409, active_group_deactivation.text)
+
+        suspended = self.client.post(f"/api/v1/admin/academic/enrollments/{enrollment_id}:suspend",
+                                     headers=headers, json={"reason": "Temporary suspension"})
+        self.assertEqual(suspended.status_code, 200, suspended.text)
+        with self.SessionFactory() as db:
+            course_rows = db.query(StudentCourseEnrollment).filter_by(
+                student_term_enrollment_id=enrollment_id
+            ).all()
+            self.assertEqual(len(course_rows), 1)
+            self.assertEqual(course_rows[0].status, "frozen")
+
+        deactivated = self.client.patch(
+            f"/api/v1/admin/academic/resources/groups/{source_group.json()['id']}",
+            headers=headers, json={"status": "inactive"},
+        )
+        self.assertEqual(deactivated.status_code, 200, deactivated.text)
+
+        remapped_level = self.client.patch(
+            f"/api/v1/admin/academic/resources/levels/{level_source.json()['id']}",
+            headers=headers, json={"academic_stage_id": stage_two.json()["id"]},
+        )
+        changed_group_context = self.client.patch(
+            f"/api/v1/admin/academic/resources/groups/{source_group.json()['id']}",
+            headers=headers, json={"study_level_id": source_level_two.json()["id"]},
+        )
+        self.assertEqual(remapped_level.status_code, 409, remapped_level.text)
+        self.assertEqual(changed_group_context.status_code, 409, changed_group_context.text)
+
+        transferred = self.client.post(
+            f"/api/v1/admin/academic/enrollments/{enrollment_id}:transfer",
+            headers=headers,
+            json={"academic_group_id": target_group.json()["id"], "reason": "Move from inactive group"},
+        )
+        self.assertEqual(transferred.status_code, 200, transferred.text)
+        self.assertEqual(transferred.json()["item"]["status"], "frozen")
+        self.assertEqual(transferred.json()["item"]["academic_group_id"], target_group.json()["id"])
+
+        resumed = self.client.post(
+            f"/api/v1/admin/academic/enrollments/{enrollment_id}:resume",
+            headers=headers, json={"reason": "Resume in replacement group"},
+        )
+        self.assertEqual(resumed.status_code, 200, resumed.text)
+        self.assertEqual(resumed.json()["item"]["status"], "enrolled")
+
+        with self.SessionFactory() as db:
+            rows = {
+                row.course_offering_id: row.status
+                for row in db.query(StudentCourseEnrollment).filter_by(
+                    student_term_enrollment_id=enrollment_id
+                ).all()
+            }
+            self.assertEqual(rows[source_offering.json()["id"]], "withdrawn")
+            self.assertEqual(rows[target_offering.json()["id"]], "enrolled")
+
+        history = self.client.get(f"/api/v1/admin/academic/enrollments/{enrollment_id}/history", headers=headers)
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertEqual([event["action"] for event in history.json()["items"]], ["suspend", "transfer", "resume"])
 
     def test_academic_employee_can_manage_academic_domains(self) -> None:
         headers = self.headers("academic_a1")

@@ -73,7 +73,7 @@ class StudentCourseEnrollment(TimestampMixin, Base):
         UniqueConstraint("organization_id", "branch_id", "student_term_enrollment_id", "course_offering_id", name="uq_student_course_enrollments_term_offering"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "student_term_enrollment_id"], ["student_term_enrollments.organization_id", "student_term_enrollments.branch_id", "student_term_enrollments.academic_term_id", "student_term_enrollments.id"], ondelete="RESTRICT", name="fk_student_course_enrollments_term_scope"),
         ForeignKeyConstraint(["organization_id", "branch_id", "academic_term_id", "course_offering_id", "academic_group_id"], ["course_offering_groups.organization_id", "course_offering_groups.branch_id", "course_offering_groups.academic_term_id", "course_offering_groups.course_offering_id", "course_offering_groups.academic_group_id"], ondelete="RESTRICT", name="fk_student_course_enrollments_eligible_group"),
-        CheckConstraint("status IN ('enrolled', 'withdrawn', 'completed')", name="ck_student_course_enrollments_status"),
+        CheckConstraint("status IN ('enrolled', 'frozen', 'withdrawn', 'completed')", name="ck_student_course_enrollments_status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(nullable=False, index=True)

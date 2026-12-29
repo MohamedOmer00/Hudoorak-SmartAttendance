@@ -5,10 +5,11 @@ from backend.models.courses import CourseOffering, CourseOfferingGroup, StudentC
 
 
 def sync_course_enrollments(db, term_enrollment: StudentTermEnrollment) -> int:
-    """Create missing course links for the current group without rewriting history."""
+    """Reconcile current course eligibility while preserving one historical row per offering."""
     if term_enrollment.status != "enrolled":
         return 0
-    offering_ids = db.scalars(
+
+    offering_ids = set(db.scalars(
         select(CourseOfferingGroup.course_offering_id)
         .join(
             CourseOffering,
@@ -24,21 +25,31 @@ def sync_course_enrollments(db, term_enrollment: StudentTermEnrollment) -> int:
             CourseOfferingGroup.academic_group_id == term_enrollment.academic_group_id,
             CourseOffering.status.in_({"planned", "active"}),
         )
-    ).all()
-    if not offering_ids:
-        return 0
-    existing = set(db.scalars(
-        select(StudentCourseEnrollment.course_offering_id).where(
+    ).all())
+
+    existing_rows = db.scalars(
+        select(StudentCourseEnrollment).where(
             StudentCourseEnrollment.organization_id == term_enrollment.organization_id,
             StudentCourseEnrollment.branch_id == term_enrollment.branch_id,
             StudentCourseEnrollment.student_term_enrollment_id == term_enrollment.id,
-            StudentCourseEnrollment.course_offering_id.in_(offering_ids),
         )
-    ).all())
+    ).all()
+    existing_by_offering = {row.course_offering_id: row for row in existing_rows}
+
+    # Keep old course rows, but mark them withdrawn when the current group is no
+    # longer eligible. Shared offerings move to the target group only when that
+    # group's CourseOfferingGroup link exists (as guaranteed by offering_ids).
+    for offering_id, row in existing_by_offering.items():
+        if offering_id in offering_ids:
+            if row.academic_group_id != term_enrollment.academic_group_id:
+                row.academic_group_id = term_enrollment.academic_group_id
+            if row.status != "completed":
+                row.status = "enrolled"
+        elif row.status in {"enrolled", "frozen"}:
+            row.status = "withdrawn"
+
     created = 0
-    for offering_id in offering_ids:
-        if offering_id in existing:
-            continue
+    for offering_id in offering_ids - existing_by_offering.keys():
         db.add(StudentCourseEnrollment(
             organization_id=term_enrollment.organization_id,
             branch_id=term_enrollment.branch_id,
@@ -49,6 +60,7 @@ def sync_course_enrollments(db, term_enrollment: StudentTermEnrollment) -> int:
             status="enrolled",
         ))
         created += 1
-    if created:
+
+    if created or existing_rows:
         db.flush()
     return created
