@@ -378,6 +378,46 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
 
         self.assertEqual([item["academic_stage_id"] for item in levels], [stage_id, stage_id])
         self.assertEqual([item["sequence_no"] for item in levels], [1, 1])
+
+        # One specialization cannot define two different levels for the same
+        # institution-wide sequence.
+        duplicate_sequence = self.client.post(
+            "/api/v1/admin/academic/resources/levels",
+            headers=headers,
+            json={
+                "specialization_id": specialization_ids[0],
+                "academic_stage_id": stage_id,
+                "code": "L1-SECOND",
+                "name": "مستوى مكرر",
+            },
+        )
+        self.assertEqual(duplicate_sequence.status_code, 409, duplicate_sequence.text)
+
+        # A shared stage belonging to another institution cannot be assigned
+        # to a specialization in the current institution.
+        with self.SessionFactory.begin() as db:
+            foreign_stage = AcademicStage(
+                organization_id=self.org_b_id,
+                code="LEVEL-1",
+                name="Foreign Level One",
+                sequence_no=1,
+                status="active",
+            )
+            db.add(foreign_stage)
+            db.flush()
+            foreign_stage_id = foreign_stage.id
+        cross_tenant_assignment = self.client.post(
+            "/api/v1/admin/academic/resources/levels",
+            headers=headers,
+            json={
+                "specialization_id": specialization_ids[0],
+                "academic_stage_id": foreign_stage_id,
+                "code": "L1-FOREIGN",
+                "name": "مستوى من مؤسسة أخرى",
+            },
+        )
+        self.assertEqual(cross_tenant_assignment.status_code, 422, cross_tenant_assignment.text)
+
         stages = self.client.get("/api/v1/admin/academic/resources/stages", headers=headers)
         self.assertEqual(stages.status_code, 200, stages.text)
         self.assertEqual(len(stages.json()["items"]), 1)
