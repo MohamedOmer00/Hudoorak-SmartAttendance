@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
 from backend.models.academic import (
-    AcademicGroup, AcademicTerm, AcademicYear, Department, Faculty,
-    Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel,
+    AcademicGroup, AcademicStage, AcademicTerm, AcademicYear, Department, Faculty,
+    Specialization, StudentTermEnrollment, StudentEnrollmentStatusEvent, StudyLevel, StudyLevelStage,
 )
 from backend.models.branch import Branch
 from backend.models.student import Student
@@ -27,6 +27,7 @@ RESOURCES = {
     "departments": Department,
     "specializations": Specialization,
     "years": AcademicYear,
+    "stages": AcademicStage,
     "terms": AcademicTerm,
     "levels": StudyLevel,
     "groups": AcademicGroup,
@@ -36,8 +37,9 @@ RESOURCE_FIELDS = {
     "departments": {"faculty_id", "code", "name", "status"},
     "specializations": {"department_id", "code", "name", "status"},
     "years": {"code", "name", "starts_on", "ends_on", "status"},
+    "stages": {"code", "name", "sequence_no", "status"},
     "terms": {"academic_year_id", "code", "name", "starts_on", "ends_on", "status"},
-    "levels": {"specialization_id", "code", "name", "sequence_no", "status"},
+    "levels": {"specialization_id", "academic_stage_id", "code", "name", "status"},
     "groups": {"branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", "name", "status"},
 }
 
@@ -50,6 +52,7 @@ class AcademicResourceInput(BaseModel):
     branch_id: int | None = None
     academic_year_id: int | None = None
     study_level_id: int | None = None
+    academic_stage_id: int | None = Field(default=None, gt=0)
     code: str | None = Field(default=None, min_length=1, max_length=50)
     name: str | None = Field(default=None, min_length=1, max_length=200)
     starts_on: date | None = None
@@ -82,8 +85,9 @@ def _data(row: Any) -> dict:
         Department: ("id", "organization_id", "faculty_id", "code", "name", "status"),
         Specialization: ("id", "organization_id", "department_id", "code", "name", "status"),
         AcademicYear: ("id", "organization_id", "code", "name", "starts_on", "ends_on", "status"),
+        AcademicStage: ("id", "organization_id", "code", "name", "sequence_no", "status"),
         AcademicTerm: ("id", "organization_id", "academic_year_id", "code", "name", "starts_on", "ends_on", "status"),
-        StudyLevel: ("id", "organization_id", "specialization_id", "code", "name", "sequence_no", "status"),
+        StudyLevel: ("id", "organization_id", "specialization_id", "academic_stage_id", "code", "name", "sequence_no", "status"),
         AcademicGroup: ("id", "organization_id", "branch_id", "academic_year_id", "specialization_id", "study_level_id", "code", "name", "status"),
         StudentTermEnrollment: ("id", "organization_id", "branch_id", "student_id", "academic_term_id", "academic_group_id", "status"),
     }[type(row)]
@@ -112,6 +116,9 @@ def _validate_resource(db, kind: str, values: dict, actor):
     elif kind == "specializations":
         parent = db.scalar(select(Department).where(Department.id == values.get("department_id"), Department.organization_id == org))
         if parent is None: raise HTTPException(422, "القسم غير موجود في المؤسسة الحالية.")
+    elif kind == "stages":
+        if values.get("sequence_no", 0) < 1:
+            raise HTTPException(422, "ترتيب المستوى المشترك يجب أن يكون رقمًا موجبًا.")
     elif kind == "terms":
         year = db.scalar(select(AcademicYear).where(AcademicYear.id == values.get("academic_year_id"), AcademicYear.organization_id == org))
         if year is None: raise HTTPException(422, "السنة الأكاديمية غير موجودة.")
@@ -126,7 +133,14 @@ def _validate_resource(db, kind: str, values: dict, actor):
             raise HTTPException(422, "نهاية الفصل تتجاوز نهاية السنة الأكاديمية.")
     elif kind == "levels":
         parent = db.scalar(select(Specialization).where(Specialization.id == values.get("specialization_id"), Specialization.organization_id == org))
+        stage = db.scalar(select(AcademicStage).where(
+            AcademicStage.id == values.get("academic_stage_id"),
+            AcademicStage.organization_id == org,
+            AcademicStage.status == "active",
+        ))
         if parent is None: raise HTTPException(422, "التخصص غير موجود في المؤسسة الحالية.")
+        if stage is None: raise HTTPException(422, "المستوى المشترك غير موجود أو غير نشط في المؤسسة الحالية.")
+        values["sequence_no"] = stage.sequence_no
     elif kind == "groups":
         _active_branch(db, actor)
         branch_id = values.get("branch_id", actor.branch_id)
@@ -164,8 +178,9 @@ def create_resource(kind: str, payload: AcademicResourceInput, actor: Attendance
     required = {
         "faculties": {"code", "name"}, "departments": {"faculty_id", "code", "name"},
         "specializations": {"department_id", "code", "name"}, "years": {"code", "name", "starts_on", "ends_on"},
+        "stages": {"code", "name", "sequence_no"},
         "terms": {"academic_year_id", "code", "name", "starts_on", "ends_on"},
-        "levels": {"specialization_id", "code", "name", "sequence_no"},
+        "levels": {"specialization_id", "academic_stage_id", "code", "name"},
         "groups": {"academic_year_id", "specialization_id", "study_level_id", "code", "name"},
     }[kind]
     if not required.issubset(values): raise HTTPException(422, {"missing_fields": sorted(required - set(values))})
@@ -173,7 +188,8 @@ def create_resource(kind: str, payload: AcademicResourceInput, actor: Attendance
     allowed_status = {
         "faculties": {"active", "inactive"}, "departments": {"active", "inactive"},
         "specializations": {"active", "inactive"}, "years": {"planned", "active", "frozen", "completed"},
-        "terms": {"planned", "active", "frozen", "completed"}, "levels": {"active", "inactive"},
+        "stages": {"active", "inactive"}, "terms": {"planned", "active", "frozen", "completed"},
+        "levels": {"active", "inactive"},
         "groups": {"active", "inactive", "archived"},
     }[kind]
     if status not in allowed_status: raise HTTPException(422, "حالة المورد غير صالحة.")
@@ -181,8 +197,20 @@ def create_resource(kind: str, payload: AcademicResourceInput, actor: Attendance
     try:
         with SessionLocal.begin() as db:
             _validate_resource(db, kind, values, actor)
+            stage_id = values.get("academic_stage_id") if kind == "levels" else None
+            if kind == "levels":
+                values.pop("academic_stage_id", None)
             row = model(organization_id=actor.organization_id, **values)
             db.add(row); db.flush()
+            if kind == "levels":
+                row.stage_assignment = StudyLevelStage(
+                    organization_id=actor.organization_id,
+                    specialization_id=row.specialization_id,
+                    study_level_id=row.id,
+                    academic_stage_id=stage_id,
+                    sequence_no=row.sequence_no,
+                )
+                db.flush()
             return _data(row)
     except IntegrityError as exc:
         raise HTTPException(409, "تعارض في رمز المورد أو في العلاقات الأكاديمية المحددة.") from exc
@@ -200,7 +228,8 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
         allowed = {
             "faculties": {"active", "inactive"}, "departments": {"active", "inactive"},
             "specializations": {"active", "inactive"}, "years": {"planned", "active", "frozen", "completed"},
-            "terms": {"planned", "active", "frozen", "completed"}, "levels": {"active", "inactive"},
+            "stages": {"active", "inactive"}, "terms": {"planned", "active", "frozen", "completed"},
+            "levels": {"active", "inactive"},
             "groups": {"active", "inactive", "archived"},
         }[kind]
         if values["status"] not in allowed: raise HTTPException(422, "حالة المورد غير صالحة.")
@@ -220,7 +249,29 @@ def update_resource(kind: str, resource_id: int, payload: AcademicResourceInput,
                     raise HTTPException(409, "السنة الأكاديمية مجمدة؛ التعديلات غير مسموحة.")
             merged = {**{k: getattr(row, k) for k in RESOURCE_FIELDS[kind] if hasattr(row, k)}, **values}
             _validate_resource(db, kind, merged, actor)
-            for key, value in values.items(): setattr(row, key, value)
+            for key, value in values.items():
+                if kind == "levels" and key == "academic_stage_id":
+                    continue
+                setattr(row, key, value)
+            if kind == "levels":
+                stage = db.scalar(select(AcademicStage).where(
+                    AcademicStage.id == merged["academic_stage_id"],
+                    AcademicStage.organization_id == actor.organization_id,
+                    AcademicStage.status == "active",
+                ))
+                if stage is None:
+                    raise HTTPException(422, "المستوى المشترك غير موجود أو غير نشط في المؤسسة الحالية.")
+                row.sequence_no = stage.sequence_no
+                if row.stage_assignment is None:
+                    row.stage_assignment = StudyLevelStage(
+                        organization_id=actor.organization_id,
+                        specialization_id=row.specialization_id,
+                        academic_stage_id=stage.id,
+                        sequence_no=stage.sequence_no,
+                    )
+                else:
+                    row.stage_assignment.academic_stage_id = stage.id
+                    row.stage_assignment.sequence_no = stage.sequence_no
             db.flush()
             return _data(row)
     except IntegrityError as exc:
