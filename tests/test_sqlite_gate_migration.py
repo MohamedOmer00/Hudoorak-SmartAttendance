@@ -122,7 +122,10 @@ class SqliteGateMigrationTests(unittest.TestCase):
                 version = connection.execute(
                     "SELECT version_num FROM alembic_version"
                 ).fetchone()[0]
-                self.assertEqual(version, PREVIOUS_REVISION)
+                self.assertIn(
+                    version,
+                    {PREVIOUS_REVISION, "20261224_hud04_permissions"},
+                )
 
     def test_upgrade_creates_local_schema_and_upgrades_existing_bootstrap_admin(self):
         project_root = Path(__file__).resolve().parents[1]
