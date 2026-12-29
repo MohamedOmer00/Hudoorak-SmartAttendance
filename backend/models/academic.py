@@ -123,6 +123,8 @@ class StudyLevel(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "specialization_id", "code", name="uq_study_levels_specialization_code"),
         UniqueConstraint("organization_id", "specialization_id", "id", name="uq_study_levels_org_specialization_id"),
+        Index("uq_study_levels_org_spec_sequence", "organization_id", "specialization_id", "sequence_no", unique=True),
+        Index("uq_study_levels_org_spec_id_sequence", "organization_id", "specialization_id", "id", "sequence_no", unique=True),
         ForeignKeyConstraint(["organization_id", "specialization_id"], ["specializations.organization_id", "specializations.id"], ondelete="RESTRICT", name="fk_study_levels_specialization_scope"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_study_levels_status"),
         CheckConstraint("sequence_no > 0", name="ck_study_levels_sequence"),
@@ -149,8 +151,8 @@ class StudyLevelStage(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "specialization_id", "study_level_id", name="uq_study_level_stages_level"),
         ForeignKeyConstraint(
-            ["organization_id", "specialization_id", "study_level_id"],
-            ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id"],
+            ["organization_id", "specialization_id", "study_level_id", "sequence_no"],
+            ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id", "study_levels.sequence_no"],
             ondelete="CASCADE",
             name="fk_study_level_stages_level_scope",
         ),
