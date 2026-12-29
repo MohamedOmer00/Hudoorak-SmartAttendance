@@ -483,6 +483,49 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(second_stage_same_code.json()["academic_stage_id"], stage_ids[1])
         self.assertEqual(duplicate_same_stage.status_code, 409, duplicate_same_stage.text)
 
+        # The end date is inclusive: the next semester may start only the following day.
+        adjacent_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                **term_payload,
+                "code": "TERM-2",
+                "name": "السمستر الثاني",
+                "academic_stage_id": stage_ids[0],
+                "starts_on": "2027-05-01",
+                "ends_on": "2027-08-29",
+            },
+        )
+        self.assertEqual(adjacent_term.status_code, 201, adjacent_term.text)
+
+        overlapping_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                **term_payload,
+                "code": "TERM-OVERLAP",
+                "name": "Overlapping semester",
+                "academic_stage_id": stage_ids[0],
+                "starts_on": "2027-04-30",
+                "ends_on": "2027-05-10",
+            },
+        )
+        self.assertEqual(overlapping_term.status_code, 409, overlapping_term.text)
+
+        # Updating a term excludes itself from the overlap query, but not other terms.
+        self_update = self.client.patch(
+            f"/api/v1/admin/academic/resources/terms/{adjacent_term.json()['id']}",
+            headers=headers,
+            json={"name": "السمستر الثاني المعدل"},
+        )
+        overlapping_update = self.client.patch(
+            f"/api/v1/admin/academic/resources/terms/{adjacent_term.json()['id']}",
+            headers=headers,
+            json={"starts_on": "2027-04-30"},
+        )
+        self.assertEqual(self_update.status_code, 200, self_update.text)
+        self.assertEqual(overlapping_update.status_code, 409, overlapping_update.text)
+
         outside_year = self.client.post(
             "/api/v1/admin/academic/resources/terms",
             headers=headers,
