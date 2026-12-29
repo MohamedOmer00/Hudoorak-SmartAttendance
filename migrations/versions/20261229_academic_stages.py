@@ -25,6 +25,34 @@ def _stage_name(sequence_no: int) -> str:
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    existing_levels = sa.table(
+        "study_levels",
+        sa.column("id", sa.Integer()),
+        sa.column("organization_id", sa.Integer()),
+        sa.column("specialization_id", sa.Integer()),
+        sa.column("sequence_no", sa.Integer()),
+    )
+    duplicates = bind.execute(
+        sa.select(
+            existing_levels.c.organization_id,
+            existing_levels.c.specialization_id,
+            existing_levels.c.sequence_no,
+            sa.func.count().label("level_count"),
+        )
+        .group_by(
+            existing_levels.c.organization_id,
+            existing_levels.c.specialization_id,
+            existing_levels.c.sequence_no,
+        )
+        .having(sa.func.count() > 1)
+    ).all()
+    if duplicates:
+        raise RuntimeError(
+            "Cannot create shared academic stages: duplicate study-level sequence numbers "
+            f"exist within a specialization: {duplicates!r}. Resolve these records before retrying."
+        )
+
     op.create_table(
         "academic_stages",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -44,6 +72,18 @@ def upgrade() -> None:
         sa.CheckConstraint("sequence_no > 0", name="ck_academic_stages_sequence"),
     )
     op.create_index("ix_academic_stages_organization_id", "academic_stages", ["organization_id"])
+    op.create_index(
+        "uq_study_levels_org_spec_sequence",
+        "study_levels",
+        ["organization_id", "specialization_id", "sequence_no"],
+        unique=True,
+    )
+    op.create_index(
+        "uq_study_levels_org_spec_id_sequence",
+        "study_levels",
+        ["organization_id", "specialization_id", "id", "sequence_no"],
+        unique=True,
+    )
 
     op.create_table(
         "study_level_stages",
@@ -56,8 +96,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
-            ["organization_id", "specialization_id", "study_level_id"],
-            ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id"],
+            ["organization_id", "specialization_id", "study_level_id", "sequence_no"],
+            ["study_levels.organization_id", "study_levels.specialization_id", "study_levels.id", "study_levels.sequence_no"],
             ondelete="CASCADE",
             name="fk_study_level_stages_level_scope",
         ),
@@ -153,5 +193,7 @@ def downgrade() -> None:
     op.drop_index("ix_study_level_stages_specialization_id", table_name="study_level_stages")
     op.drop_index("ix_study_level_stages_organization_id", table_name="study_level_stages")
     op.drop_table("study_level_stages")
+    op.drop_index("uq_study_levels_org_spec_id_sequence", table_name="study_levels")
+    op.drop_index("uq_study_levels_org_spec_sequence", table_name="study_levels")
     op.drop_index("ix_academic_stages_organization_id", table_name="academic_stages")
     op.drop_table("academic_stages")
