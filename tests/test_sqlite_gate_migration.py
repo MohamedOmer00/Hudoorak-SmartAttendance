@@ -12,7 +12,7 @@ from pathlib import Path
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
 STAGE_REVISION = "20261229_academic_stages"
-CURRENT_REVISION = "20261230_academic_term_stage"
+CURRENT_REVISION = "20261231_course_enrollment_freeze"
 COURSE_FREEZE_REVISION = "20261231_course_enrollment_freeze"
 
 LEGACY_PERMISSIONS = {
