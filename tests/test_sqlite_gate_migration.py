@@ -11,7 +11,8 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261229_academic_stages"
+STAGE_REVISION = "20261229_academic_stages"
+CURRENT_REVISION = "20261230_academic_term_stage"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -126,6 +127,63 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     version,
                     {PREVIOUS_REVISION, "20261224_hud04_permissions"},
                 )
+
+    def test_academic_term_stage_migration_refuses_unmapped_existing_terms(self):
+        project_root = Path(__file__).resolve().parents[1]
+
+        with tempfile.TemporaryDirectory(prefix="hudoorak-existing-academic-terms-") as tmp:
+            database_path = Path(tmp) / "existing-terms.db"
+            env = os.environ.copy()
+            env["DATABASE_URL"] = f"sqlite:///{database_path.as_posix()}"
+            self._run_alembic(project_root, env, STAGE_REVISION)
+
+            with closing(sqlite3.connect(database_path)) as connection:
+                organization_id = connection.execute(
+                    "INSERT INTO organizations (name, code) VALUES (?, ?)",
+                    ("Existing Terms Institution", "EXISTING-TERMS"),
+                ).lastrowid
+                academic_year_id = connection.execute(
+                    """
+                    INSERT INTO academic_years
+                        (organization_id, code, name, starts_on, ends_on, status)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (organization_id, "2026-2027", "2026-2027", "2026-12-27", "2027-08-29", "planned"),
+                ).lastrowid
+                connection.execute(
+                    """
+                    INSERT INTO academic_stages
+                        (organization_id, code, name, sequence_no, status)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (organization_id, "LEVEL-1", "المستوى الأول", 1, "active"),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO academic_terms
+                        (organization_id, academic_year_id, code, name, starts_on, ends_on, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        organization_id, academic_year_id, "TERM-1",
+                        "الفصل الأول", "2026-12-27", "2027-04-30", "planned",
+                    ),
+                )
+                connection.commit()
+
+            with self.assertRaises(AssertionError) as raised:
+                self._run_alembic(project_root, env, CURRENT_REVISION)
+            self.assertIn("Cannot assign existing academic_terms", str(raised.exception))
+
+            with closing(sqlite3.connect(database_path)) as connection:
+                columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info('academic_terms')")
+                }
+                self.assertNotIn("academic_stage_id", columns)
+                version = connection.execute(
+                    "SELECT version_num FROM alembic_version"
+                ).fetchone()[0]
+                self.assertEqual(version, STAGE_REVISION)
 
     def test_upgrade_creates_local_schema_and_upgrades_existing_bootstrap_admin(self):
         project_root = Path(__file__).resolve().parents[1]
