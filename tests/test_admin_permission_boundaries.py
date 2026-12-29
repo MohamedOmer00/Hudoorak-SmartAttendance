@@ -23,7 +23,7 @@ from backend.models.academic import (
     StudyLevelStage,
 )
 from backend.models.branch import Branch
-from backend.models.courses import Course
+from backend.models.courses import Course, CourseOffering
 from backend.models.employee import Employee
 from backend.models.membership import Membership
 from backend.models.membership_role import MembershipRole
@@ -99,6 +99,7 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             AcademicGroup.__table__,
             StudentTermEnrollment.__table__,
             Course.__table__,
+            CourseOffering.__table__,
             Employee.__table__,
         ]
 
@@ -421,6 +422,161 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         stages = self.client.get("/api/v1/admin/academic/resources/stages", headers=headers)
         self.assertEqual(stages.status_code, 200, stages.text)
         self.assertEqual(len(stages.json()["items"]), 1)
+
+    def test_terms_are_scoped_to_year_and_shared_stage(self) -> None:
+        headers = self.headers("admin")
+        stage_ids = []
+        for code, name, sequence_no in (
+            ("LEVEL-1", "المستوى الأول", 1),
+            ("LEVEL-2", "المستوى الثاني", 2),
+        ):
+            response = self.client.post(
+                "/api/v1/admin/academic/resources/stages",
+                headers=headers,
+                json={"code": code, "name": name, "sequence_no": sequence_no},
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+            stage_ids.append(response.json()["id"])
+
+        year = self.client.post(
+            "/api/v1/admin/academic/resources/years",
+            headers=headers,
+            json={
+                "code": "2026-2027",
+                "name": "2026-2027",
+                "starts_on": "2026-12-27",
+                "ends_on": "2027-08-29",
+            },
+        )
+        self.assertEqual(year.status_code, 201, year.text)
+        year_id = year.json()["id"]
+
+        term_payload = {
+            "academic_year_id": year_id,
+            "code": "TERM-1",
+            "name": "الفصل الدراسي الأول",
+            "starts_on": "2026-12-27",
+            "ends_on": "2027-04-30",
+        }
+        first_stage_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={**term_payload, "academic_stage_id": stage_ids[0]},
+        )
+        second_stage_same_code = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={**term_payload, "academic_stage_id": stage_ids[1]},
+        )
+        duplicate_same_stage = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={**term_payload, "academic_stage_id": stage_ids[0]},
+        )
+        self.assertEqual(first_stage_term.status_code, 201, first_stage_term.text)
+        self.assertEqual(second_stage_same_code.status_code, 201, second_stage_same_code.text)
+        self.assertEqual(first_stage_term.json()["academic_stage_id"], stage_ids[0])
+        self.assertEqual(second_stage_same_code.json()["academic_stage_id"], stage_ids[1])
+        self.assertEqual(duplicate_same_stage.status_code, 409, duplicate_same_stage.text)
+
+        outside_year = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={
+                **term_payload,
+                "code": "TERM-2",
+                "academic_stage_id": stage_ids[0],
+                "starts_on": "2027-08-30",
+                "ends_on": "2027-09-30",
+            },
+        )
+        self.assertEqual(outside_year.status_code, 422, outside_year.text)
+
+        with self.SessionFactory.begin() as db:
+            foreign_stage = AcademicStage(
+                organization_id=self.org_b_id,
+                code="LEVEL-1",
+                name="Foreign Level One",
+                sequence_no=1,
+                status="active",
+            )
+            db.add(foreign_stage)
+            db.flush()
+            foreign_stage_id = foreign_stage.id
+        cross_tenant_term = self.client.post(
+            "/api/v1/admin/academic/resources/terms",
+            headers=headers,
+            json={**term_payload, "code": "TERM-FOREIGN", "academic_stage_id": foreign_stage_id},
+        )
+        self.assertEqual(cross_tenant_term.status_code, 422, cross_tenant_term.text)
+
+        faculty = self.client.post(
+            "/api/v1/admin/academic/resources/faculties",
+            headers=headers,
+            json={"code": "TECH", "name": "كلية التقنية"},
+        )
+        department = self.client.post(
+            "/api/v1/admin/academic/resources/departments",
+            headers=headers,
+            json={"faculty_id": faculty.json()["id"], "code": "IT", "name": "تقنية المعلومات"},
+        )
+        specialization = self.client.post(
+            "/api/v1/admin/academic/resources/specializations",
+            headers=headers,
+            json={"department_id": department.json()["id"], "code": "IT", "name": "تقنية المعلومات"},
+        )
+        self.assertEqual(faculty.status_code, 201, faculty.text)
+        self.assertEqual(department.status_code, 201, department.text)
+        self.assertEqual(specialization.status_code, 201, specialization.text)
+
+        level_ids = []
+        for stage_id, code in ((stage_ids[0], "L1"), (stage_ids[1], "L2")):
+            level = self.client.post(
+                "/api/v1/admin/academic/resources/levels",
+                headers=headers,
+                json={
+                    "specialization_id": specialization.json()["id"],
+                    "academic_stage_id": stage_id,
+                    "code": code,
+                    "name": code,
+                },
+            )
+            self.assertEqual(level.status_code, 201, level.text)
+            level_ids.append(level.json()["id"])
+
+        course = self.client.post(
+            "/api/v1/admin/courses/catalog",
+            headers=headers,
+            json={
+                "department_id": department.json()["id"],
+                "code": "IT-101",
+                "name": "مدخل إلى تقنية المعلومات",
+            },
+        )
+        self.assertEqual(course.status_code, 201, course.text)
+
+        wrong_level_offering = self.client.post(
+            "/api/v1/admin/courses/offerings",
+            headers=headers,
+            json={
+                "course_id": course.json()["id"],
+                "academic_term_id": first_stage_term.json()["id"],
+                "specialization_id": specialization.json()["id"],
+                "study_level_id": level_ids[1],
+            },
+        )
+        matching_offering = self.client.post(
+            "/api/v1/admin/courses/offerings",
+            headers=headers,
+            json={
+                "course_id": course.json()["id"],
+                "academic_term_id": first_stage_term.json()["id"],
+                "specialization_id": specialization.json()["id"],
+                "study_level_id": level_ids[0],
+            },
+        )
+        self.assertEqual(wrong_level_offering.status_code, 422, wrong_level_offering.text)
+        self.assertEqual(matching_offering.status_code, 201, matching_offering.text)
 
     def test_academic_employee_can_manage_academic_domains(self) -> None:
         headers = self.headers("academic_a1")
