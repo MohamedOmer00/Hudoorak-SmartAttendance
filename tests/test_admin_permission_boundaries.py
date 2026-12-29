@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from backend.database import Base
 from backend.models.academic import (
     AcademicGroup,
+    AcademicStage,
     AcademicTerm,
     AcademicYear,
     Department,
@@ -19,6 +20,7 @@ from backend.models.academic import (
     Specialization,
     StudentTermEnrollment,
     StudyLevel,
+    StudyLevelStage,
 )
 from backend.models.branch import Branch
 from backend.models.courses import Course
@@ -90,8 +92,10 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
             Department.__table__,
             Specialization.__table__,
             AcademicYear.__table__,
+            AcademicStage.__table__,
             AcademicTerm.__table__,
             StudyLevel.__table__,
+            StudyLevelStage.__table__,
             AcademicGroup.__table__,
             StudentTermEnrollment.__table__,
             Course.__table__,
@@ -323,6 +327,60 @@ class AdminPermissionBoundaryHttpTests(unittest.TestCase):
         self.assertEqual(memberships.status_code, 200, memberships.text)
         self.assertEqual(faculty.status_code, 201, faculty.text)
         self.assertEqual(faculty.json()["code"], "SCI")
+
+    def test_shared_stage_can_be_reused_by_multiple_specialization_levels(self) -> None:
+        headers = self.headers("admin")
+        stage = self.client.post(
+            "/api/v1/admin/academic/resources/stages",
+            headers=headers,
+            json={"code": "LEVEL-1", "name": "المستوى الأول", "sequence_no": 1},
+        )
+        self.assertEqual(stage.status_code, 201, stage.text)
+        stage_id = stage.json()["id"]
+
+        faculty = self.client.post(
+            "/api/v1/admin/academic/resources/faculties",
+            headers=headers,
+            json={"code": "TECH", "name": "كلية التقنية"},
+        )
+        self.assertEqual(faculty.status_code, 201, faculty.text)
+        department = self.client.post(
+            "/api/v1/admin/academic/resources/departments",
+            headers=headers,
+            json={"faculty_id": faculty.json()["id"], "code": "IT", "name": "تقنية المعلومات"},
+        )
+        self.assertEqual(department.status_code, 201, department.text)
+
+        specialization_ids = []
+        for code, name in (("IT", "تقنية المعلومات"), ("IS", "نظم المعلومات")):
+            specialization = self.client.post(
+                "/api/v1/admin/academic/resources/specializations",
+                headers=headers,
+                json={"department_id": department.json()["id"], "code": code, "name": name},
+            )
+            self.assertEqual(specialization.status_code, 201, specialization.text)
+            specialization_ids.append(specialization.json()["id"])
+
+        levels = []
+        for specialization_id in specialization_ids:
+            level = self.client.post(
+                "/api/v1/admin/academic/resources/levels",
+                headers=headers,
+                json={
+                    "specialization_id": specialization_id,
+                    "academic_stage_id": stage_id,
+                    "code": "L1",
+                    "name": "المستوى الأول",
+                },
+            )
+            self.assertEqual(level.status_code, 201, level.text)
+            levels.append(level.json())
+
+        self.assertEqual([item["academic_stage_id"] for item in levels], [stage_id, stage_id])
+        self.assertEqual([item["sequence_no"] for item in levels], [1, 1])
+        stages = self.client.get("/api/v1/admin/academic/resources/stages", headers=headers)
+        self.assertEqual(stages.status_code, 200, stages.text)
+        self.assertEqual(len(stages.json()["items"]), 1)
 
     def test_academic_employee_can_manage_academic_domains(self) -> None:
         headers = self.headers("academic_a1")
