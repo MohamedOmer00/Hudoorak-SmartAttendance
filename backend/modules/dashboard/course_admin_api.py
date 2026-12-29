@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
-from backend.models.academic import AcademicGroup, AcademicTerm, AcademicYear, Department, Specialization, StudentTermEnrollment, StudyLevel
+from backend.models.academic import AcademicGroup, AcademicTerm, AcademicYear, Department, Specialization, StudentTermEnrollment, StudyLevel, StudyLevelStage
 from backend.models.branch import Branch
 from backend.models.courses import Course, CourseOffering, CourseOfferingGroup, LectureSession, LectureSessionOffering, StudentCourseEnrollment
 from backend.models.employee import Employee
@@ -212,6 +212,13 @@ def create_offering(payload: OfferingCreate, actor: AttendanceAdminPrincipal = D
                 raise HTTPException(422, "الفصل الدراسي غير موجود أو غير متاح.")
             if specialization is None or level is None:
                 raise HTTPException(422, "التخصص أو المستوى غير موجود أو غير نشط.")
+            level_stage_id = db.scalar(select(StudyLevelStage.academic_stage_id).where(
+                StudyLevelStage.organization_id == actor.organization_id,
+                StudyLevelStage.specialization_id == level.specialization_id,
+                StudyLevelStage.study_level_id == level.id,
+            ))
+            if level_stage_id is None or level_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "المستوى المحدد لطرح المقرر لا يطابق المستوى المشترك للفصل.")
             if course.department_id != specialization.department_id:
                 raise HTTPException(422, "القسم الأكاديمي للمقرر لا يتبع القسم الذي ينتمي إليه التخصص.")
             year = db.scalar(select(AcademicYear).where(
@@ -286,6 +293,13 @@ def attach_group_to_offering(offering_id: int, payload: OfferingGroupInput, acto
                 raise HTTPException(422, "المجموعة وطرح المقرر لا يتبعان السنة الأكاديمية نفسها.")
             if group.specialization_id != offering.specialization_id or group.study_level_id != offering.study_level_id:
                 raise HTTPException(422, "المجموعة لا تتبع التخصص والمستوى المحددين في طرح المقرر.")
+            group_stage_id = db.scalar(select(StudyLevelStage.academic_stage_id).where(
+                StudyLevelStage.organization_id == actor.organization_id,
+                StudyLevelStage.specialization_id == group.specialization_id,
+                StudyLevelStage.study_level_id == group.study_level_id,
+            ))
+            if group_stage_id != term.academic_stage_id:
+                raise HTTPException(422, "المجموعة لا تتبع المستوى المشترك المحدد للفصل الدراسي.")
             db.add(CourseOfferingGroup(
                 organization_id=actor.organization_id, branch_id=actor.branch_id,
                 academic_term_id=offering.academic_term_id, course_offering_id=offering.id,
