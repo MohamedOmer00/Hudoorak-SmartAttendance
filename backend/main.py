@@ -152,7 +152,7 @@ app.mount("/admin/users", StaticFiles(directory=IDENTITY_ADMIN_UI, html=True), n
 app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True), name="student-admin-ui")
 app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
 app.mount("/admin/courses", StaticFiles(directory=COURSES_ADMIN_UI, html=True), name="courses-admin-ui")
-app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_UI := PROJECT_FRONTEND / "schedule_admin", html=True), name="schedule-admin-ui")
+app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_ADMIN_UI, html=True), name="schedule-admin-ui")
 
 
 @app.get("/")
