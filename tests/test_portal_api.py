@@ -15,6 +15,7 @@ from backend.models.academic import (
     AcademicGroup, AcademicTerm, AcademicYear, Department, Faculty,
     Specialization, StudyLevel, StudentTermEnrollment,
 )
+from backend.models.biometric_consent import BiometricConsent
 from backend.models.branch import Branch
 from backend.models.courses import (
     Course, CourseOffering, CourseOfferingGroup, LectureAttendance,
@@ -29,6 +30,7 @@ from backend.models.role import Role
 from backend.models.role_permission import RolePermission
 from backend.models.room import Room
 from backend.models.student import Student
+from backend.models.user_session import UserSession
 from backend.models.user import User
 from backend.modules.accounts.application.session_service import create_session
 from backend.modules.attendance import attendance_auth
@@ -62,7 +64,37 @@ class PortalApiIsolationTests(unittest.TestCase):
         def enable_foreign_keys(connection, _record):
             connection.execute("PRAGMA foreign_keys=ON")
 
-        Base.metadata.create_all(self.engine)
+        tables = [
+            Organization.__table__,
+            Branch.__table__,
+            User.__table__,
+            Membership.__table__,
+            Role.__table__,
+            Permission.__table__,
+            RolePermission.__table__,
+            MembershipRole.__table__,
+            UserSession.__table__,
+            Student.__table__,
+            Employee.__table__,
+            Faculty.__table__,
+            Department.__table__,
+            Specialization.__table__,
+            AcademicYear.__table__,
+            AcademicTerm.__table__,
+            StudyLevel.__table__,
+            AcademicGroup.__table__,
+            StudentTermEnrollment.__table__,
+            Course.__table__,
+            CourseOffering.__table__,
+            CourseOfferingGroup.__table__,
+            StudentCourseEnrollment.__table__,
+            Room.__table__,
+            LectureSession.__table__,
+            LectureSessionOffering.__table__,
+            BiometricConsent.__table__,
+            LectureAttendance.__table__,
+        ]
+        Base.metadata.create_all(self.engine, tables=tables)
         self.factory = sessionmaker(
             bind=self.engine,
             autoflush=False,
