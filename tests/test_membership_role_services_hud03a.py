@@ -300,8 +300,10 @@ class MembershipRoleServicesTests(unittest.TestCase):
         self.assertEqual(assignment.role_id, self.global_role.id)
 
     def test_cross_organization_branch_rejected(self):
-        with self.assertRaises(RoleAssignmentValidationError):
-            self._grant_role(self.membership1.id,
+        # Cross-branch grants are rejected at the actor-scope boundary.
+        with self.assertRaises(PermissionDeniedError):
+            self._grant_role(
+                self.membership1.id,
                 self.org_role1.id,
                 branch_id=self.branch2.id,
             )
