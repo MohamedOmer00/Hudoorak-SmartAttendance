@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import and_, select, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database import SessionLocal
 from backend.models.academic import AcademicTerm, StudentTermEnrollment
@@ -24,6 +27,20 @@ _lectures_permission = _require_admin_permission("faculty.lectures.read")
 _open_permission = _require_admin_permission("faculty.lecture_sessions.open")
 _close_permission = _require_admin_permission("faculty.lecture_sessions.close")
 _attendance_permission = _require_admin_permission("faculty.attendance.read")
+_manual_attendance_permission = _require_admin_permission("faculty.attendance.manual")
+
+
+class FacultyAttendanceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["auto", "excused"] = "auto"
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_reason(self):
+        if self.status == "excused" and len((self.reason or "").strip()) < 3:
+            raise ValueError("سبب العذر مطلوب ويجب ألا يقل عن ثلاثة أحرف.")
+        return self
 
 
 def _now_utc() -> datetime:
@@ -302,3 +319,155 @@ def read_my_lecture_attendance(
                 "pending": sum(x["attendance_status"] == "pending" for x in items),
             },
         }
+
+
+@router.post("/lectures/{session_id}/attendance/{student_term_enrollment_id}", status_code=201)
+def mark_my_manual_lecture_attendance(
+    session_id: int,
+    student_term_enrollment_id: int,
+    payload: FacultyAttendanceInput,
+    actor: AttendanceAdminPrincipal = Depends(_manual_attendance_permission),
+):
+    now = _now_utc()
+    try:
+        with SessionLocal.begin() as db:
+            employee = _employee_in_scope(db, actor)
+            lecture = _assigned_session(db, session_id, actor, employee)
+            if (
+                lecture.status != "scheduled"
+                or lecture.opened_at is None
+                or lecture.closed_at is not None
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="يجب أن تكون الجلسة مفتوحة وغير مغلقة لتسجيل الحضور.",
+                )
+            if now >= _as_utc(lecture.ends_at):
+                raise HTTPException(
+                    status_code=409,
+                    detail="انتهى الوقت المحدد للجلسة؛ لا يمكن تسجيل حضور جديد.",
+                )
+
+            enrollment = db.scalar(
+                select(StudentTermEnrollment)
+                .join(
+                    StudentCourseEnrollment,
+                    and_(
+                        StudentCourseEnrollment.student_term_enrollment_id == StudentTermEnrollment.id,
+                        StudentCourseEnrollment.organization_id == StudentTermEnrollment.organization_id,
+                        StudentCourseEnrollment.branch_id == StudentTermEnrollment.branch_id,
+                        StudentCourseEnrollment.academic_term_id == StudentTermEnrollment.academic_term_id,
+                        StudentCourseEnrollment.academic_group_id == StudentTermEnrollment.academic_group_id,
+                    ),
+                )
+                .join(
+                    LectureSessionOffering,
+                    and_(
+                        LectureSessionOffering.course_offering_id == StudentCourseEnrollment.course_offering_id,
+                        LectureSessionOffering.organization_id == StudentCourseEnrollment.organization_id,
+                        LectureSessionOffering.branch_id == StudentCourseEnrollment.branch_id,
+                        LectureSessionOffering.academic_term_id == StudentCourseEnrollment.academic_term_id,
+                    ),
+                )
+                .where(
+                    StudentTermEnrollment.id == student_term_enrollment_id,
+                    StudentTermEnrollment.organization_id == actor.organization_id,
+                    StudentTermEnrollment.branch_id == actor.branch_id,
+                    StudentTermEnrollment.academic_term_id == lecture.academic_term_id,
+                    StudentTermEnrollment.status == "enrolled",
+                    StudentCourseEnrollment.status == "enrolled",
+                    LectureSessionOffering.lecture_session_id == lecture.id,
+                    LectureSessionOffering.organization_id == actor.organization_id,
+                    LectureSessionOffering.branch_id == actor.branch_id,
+                    LectureSessionOffering.academic_term_id == lecture.academic_term_id,
+                )
+                .distinct()
+                .limit(1)
+            )
+            if enrollment is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="الطالب غير موجود ضمن قائمة هذه المحاضرة أو أن تسجيله غير نشط.",
+                )
+
+            student = db.scalar(
+                select(Student).where(
+                    Student.id == enrollment.student_id,
+                    Student.organization_id == actor.organization_id,
+                    Student.branch_id == actor.branch_id,
+                    Student.status == "active",
+                )
+            )
+            if student is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="ملف الطالب غير نشط أو غير متاح في الفرع الحالي.",
+                )
+
+            existing = db.scalar(
+                select(LectureAttendance.id).where(
+                    LectureAttendance.organization_id == actor.organization_id,
+                    LectureAttendance.branch_id == actor.branch_id,
+                    LectureAttendance.lecture_session_id == lecture.id,
+                    LectureAttendance.student_term_enrollment_id == enrollment.id,
+                )
+            )
+            if existing is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="سبق تسجيل حالة الحضور لهذا الطالب في الجلسة نفسها.",
+                )
+
+            reason = payload.reason.strip() if payload.reason else None
+            status = (
+                "excused"
+                if payload.status == "excused"
+                else (
+                    "present"
+                    if now <= _as_utc(lecture.starts_at) + timedelta(minutes=30)
+                    else "late"
+                )
+            )
+            attendance = LectureAttendance(
+                organization_id=actor.organization_id,
+                branch_id=actor.branch_id,
+                academic_term_id=lecture.academic_term_id,
+                lecture_session_id=lecture.id,
+                student_term_enrollment_id=enrollment.id,
+                status=status,
+                source="manual",
+                marked_at=now,
+                recorded_by=str(actor.user_id),
+                reason=reason,
+            )
+            db.add(attendance)
+            db.flush()
+            return {
+                "id": attendance.id,
+                "lecture_session_id": lecture.id,
+                "student_term_enrollment_id": enrollment.id,
+                "student_code": student.student_code,
+                "student_name": student.full_name,
+                "status": status,
+                "source": "manual",
+                "marked_at": now.isoformat(),
+                "recorded_by": str(actor.user_id),
+                "reason": reason,
+                "message": (
+                    "تم تسجيل حضور الطالب."
+                    if status == "present"
+                    else "تم تسجيل تأخر الطالب."
+                    if status == "late"
+                    else "تم تسجيل عذر الطالب."
+                ),
+            }
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="سبق تسجيل حالة الحضور لهذا الطالب في الجلسة نفسها؛ يمنع النظام التكرار.",
+        ) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="تعذر حفظ سجل الحضور اليدوي.",
+        ) from exc
