@@ -38,8 +38,14 @@ footer{text-align:center;color:#8492a6;font-size:11px;margin:28px 0}
 <main class="wrap">
   <section id="signinPanel" class="panel hidden">
     <h2>تسجيل الدخول مطلوب</h2>
-    <p class="muted">سجّل الدخول أولاً، ثم ارجع إلى بوابة الطالب لعرض بياناتك الأكاديمية وسجل الحضور.</p>
+    <p id="signinMessage" class="muted">سجّل الدخول أولاً، ثم ارجع إلى بوابة الطالب لعرض بياناتك الأكاديمية وسجل الحضور.</p>
     <a class="primary" href="/identity/" style="display:inline-block;text-decoration:none;padding:10px 15px;border-radius:9px">الانتقال إلى تسجيل الدخول</a>
+  </section>
+  <section id="restoreErrorPanel" class="panel hidden" role="alert">
+    <h2>تعذر استعادة الجلسة</h2>
+    <p id="restoreErrorMessage" class="muted"></p>
+    <button id="retryRestore" class="primary" type="button">إعادة المحاولة</button>
+    <a href="/identity/" style="margin-right:10px">الانتقال إلى تسجيل الدخول</a>
   </section>
 
   <section id="portal" class="hidden">
@@ -111,7 +117,10 @@ async function request(path, options = {}) {
   try { data = await response.json(); } catch {}
   if (!response.ok) {
     const detail = typeof data.detail === "string" ? data.detail : "تعذر إكمال الطلب (" + response.status + ").";
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = response.status;
+    error.response = data;
+    throw error;
   }
   return data;
 }
@@ -207,43 +216,127 @@ async function loadStudentData() {
   ).join("") : '<tr><td colspan="5" class="empty">لا توجد محاضرات مرتبطة بتسجيلك الأكاديمي.</td></tr>';
   $("studentContent").classList.remove("hidden");
 }
-$("organization").addEventListener("change", () => loadBranches().catch(e => message(e.message)));
+function showSignIn(reason = "") {
+  activeContext = null;
+  contexts = [];
+  csrfToken = "";
+  $("portal").classList.add("hidden");
+  $("restoreErrorPanel").classList.add("hidden");
+  $("signinPanel").classList.remove("hidden");
+  $("logout").classList.add("hidden");
+  $("studentContent").classList.add("hidden");
+  $("signinMessage").textContent = reason || "سجّل الدخول أولاً، ثم ارجع إلى بوابة الطالب لعرض بياناتك الأكاديمية وسجل الحضور.";
+}
+function showRestoreError(text) {
+  $("portal").classList.add("hidden");
+  $("signinPanel").classList.add("hidden");
+  $("restoreErrorPanel").classList.remove("hidden");
+  $("restoreErrorMessage").textContent = text;
+}
+function handlePortalError(error) {
+  if (error && error.status === 401) {
+    showSignIn("انتهت جلسة الدخول أو لم تعد صالحة. سجّل الدخول مجدداً للمتابعة.");
+    return;
+  }
+  message(error && error.message ? error.message : "حدث خطأ غير متوقع.");
+}
+$("organization").addEventListener("change", () => {
+  activeContext = null;
+  $("studentContent").classList.add("hidden");
+  loadBranches().catch(handlePortalError);
+});
+$("branch").addEventListener("change", () => {
+  activeContext = null;
+  $("studentContent").classList.add("hidden");
+});
 $("activate").addEventListener("click", async () => {
   try { $("activate").disabled = true; await activateContext(); }
-  catch (e) { message(e.message); }
+  catch (e) { handlePortalError(e); }
   finally { $("activate").disabled = false; }
 });
 $("refresh").addEventListener("click", async () => {
-  try { await loadStudentData(); message("تم تحديث بياناتك.", true); }
-  catch (e) { message(e.message); }
+  try {
+    if (!activeContext) {
+      await restoreSession();
+      return;
+    }
+    await loadStudentData();
+    message("تم تحديث بياناتك.", true);
+  } catch (e) { handlePortalError(e); }
 });
 $("logout").addEventListener("click", async () => {
   try { await request("/api/v1/auth/logout", {method:"POST",csrf:true}); } catch {}
   window.location.href = "/identity/";
 });
 async function restoreSession() {
+  $("retryRestore").disabled = true;
+  $("signinPanel").classList.add("hidden");
+  $("restoreErrorPanel").classList.add("hidden");
+  $("portal").classList.add("hidden");
+  activeContext = null;
+  contexts = [];
+  csrfToken = "";
   try {
-    const csrf = await request("/api/v1/auth/csrf");
-    csrfToken = csrf.csrf_token || "";
-    const me = await request("/api/v1/auth/me");
+    let csrf;
+    try {
+      csrf = await request("/api/v1/auth/csrf");
+      if (!csrf.csrf_token) throw new Error("لم يُرجع الخادم رمز الحماية CSRF.");
+      csrfToken = csrf.csrf_token;
+    } catch (error) {
+      showRestoreError("تعذر الاتصال بخدمة الجلسات للحصول على رمز الحماية. تحقق من اتصال الخادم ثم أعد المحاولة. " + error.message);
+      return;
+    }
+
+    let me;
+    try {
+      me = await request("/api/v1/auth/me");
+    } catch (error) {
+      if (error.status === 401) {
+        showSignIn("لا توجد جلسة دخول صالحة. سجّل الدخول للمتابعة.");
+      } else {
+        showRestoreError("تعذر التحقق من جلسة الدخول بسبب خطأ في الاتصال أو الخادم. لم نفترض أن الحساب خرج من النظام. " + error.message);
+      }
+      return;
+    }
+
     $("userLabel").textContent = me.user.email || me.user.phone || ("حساب رقم " + me.user.id);
     $("signinPanel").classList.add("hidden");
+    $("restoreErrorPanel").classList.add("hidden");
     $("portal").classList.remove("hidden");
     $("logout").classList.remove("hidden");
-    await loadContexts();
-    if (contexts.length && contexts[0].branches && contexts[0].branches.length) {
-      $("organization").value = String(contexts[0].organization_id);
-      await loadBranches();
-      $("branch").value = String(contexts[0].branches[0].id);
-      await activateContext();
-    } else {
-      message("لا توجد عضويات نشطة مرتبطة بهذا الحساب.");
+
+    try {
+      await loadContexts();
+    } catch (error) {
+      if (error.status === 401) {
+        showSignIn("انتهت جلسة الدخول أثناء تحميل سياق المؤسسة. سجّل الدخول مجدداً.");
+      } else {
+        message("تم التحقق من جلسة الدخول، لكن تعذر تحميل المؤسسات والفروع. يمكنك إعادة المحاولة من زر تحديث البيانات. " + error.message);
+      }
+      return;
     }
-  } catch {
-    $("portal").classList.add("hidden");
-    $("signinPanel").classList.remove("hidden");
+
+    const firstAvailable = contexts.find(item => Array.isArray(item.branches) && item.branches.length);
+    if (!firstAvailable) {
+      message(contexts.length
+        ? "حسابك مسجل الدخول، لكن لا توجد فروع نشطة متاحة ضمن عضوياتك."
+        : "حسابك مسجل الدخول، لكن لا توجد عضويات نشطة مرتبطة به.");
+      return;
+    }
+
+    $("organization").value = String(firstAvailable.organization_id);
+    await loadBranches();
+    $("branch").value = String(firstAvailable.branches[0].id);
+    try {
+      await activateContext();
+    } catch (error) {
+      handlePortalError(error);
+    }
+  } finally {
+    $("retryRestore").disabled = false;
   }
 }
+$("retryRestore").addEventListener("click", restoreSession);
 restoreSession();
 </script>
 </body>
