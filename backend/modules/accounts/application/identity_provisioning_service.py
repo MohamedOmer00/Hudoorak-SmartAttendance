@@ -58,6 +58,22 @@ ROLE_PERMISSION_CODES: dict[str, frozenset[str]] = {
 }
 
 
+def _ensure_sqlite_outer_transaction(db: Session) -> None:
+    """
+    Ensure SQLite has a physical outer transaction before account_service
+    creates a SAVEPOINT. With sqlite3 legacy transaction control, a SAVEPOINT
+    issued before the first DML can become the outermost transaction; releasing
+    it would commit identity rows before the caller's transaction can roll back.
+    """
+    connection = db.connection()
+    if connection.dialect.name != "sqlite":
+        return
+
+    raw_connection = connection.connection.driver_connection
+    if not raw_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN")
+
+
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
@@ -262,6 +278,7 @@ def provision_student_identity(
 ) -> dict:
     """Atomically create/link a login account, membership, student profile and student role."""
 
+    _ensure_sqlite_outer_transaction(db)
     _authorize_provisioning(
         db,
         actor_user_id=actor_user_id,
@@ -396,6 +413,7 @@ def provision_faculty_identity(
 ) -> dict:
     """Atomically create/link a login account, membership, employee profile and faculty role."""
 
+    _ensure_sqlite_outer_transaction(db)
     _authorize_provisioning(
         db,
         actor_user_id=actor_user_id,
