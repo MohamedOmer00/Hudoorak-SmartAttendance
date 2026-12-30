@@ -105,6 +105,8 @@ class LectureSession(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     starts_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    opened_at: Mapped[object | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[object | None] = mapped_column(DateTime(timezone=True), nullable=True)
     instructor_employee_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     room_id: Mapped[int | None] = mapped_column(nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'scheduled'"))

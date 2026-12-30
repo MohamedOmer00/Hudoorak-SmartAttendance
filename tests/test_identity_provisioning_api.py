@@ -43,6 +43,7 @@ STUDENT_PERMISSIONS = {
 FACULTY_PERMISSIONS = {
     "faculty.lectures.read",
     "faculty.lecture_sessions.open",
+    "faculty.lecture_sessions.close",
     "faculty.attendance.read",
 }
 

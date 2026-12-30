@@ -42,6 +42,7 @@ STUDENT_PERMISSION_CODES = {
 FACULTY_PERMISSION_CODES = {
     "faculty.lectures.read",
     "faculty.lecture_sessions.open",
+    "faculty.lecture_sessions.close",
     "faculty.attendance.read",
 }
 

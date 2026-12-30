@@ -103,7 +103,12 @@ class BiometricLectureAttendanceService:
                 "جلسة المحاضرة غير موجودة في نطاق المؤسسة والفرع.",
                 404,
             )
-        if lecture.status != "scheduled" or lecture.room_id is None:
+        if (
+            lecture.status != "scheduled"
+            or lecture.room_id is None
+            or lecture.opened_at is None
+            or lecture.closed_at is not None
+        ):
             raise BiometricAttendanceError(
                 "LECTURE_CAMERA_CONTEXT_INVALID",
                 "المحاضرة غير مجدولة أو غير مرتبطة بقاعة معتمدة.",
