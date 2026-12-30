@@ -153,9 +153,9 @@ async function activateContext() {
   const organizationId = Number($("organization").value);
   const branchId = Number($("branch").value);
   if (!organizationId || !branchId) throw new Error("اختر المؤسسة والفرع أولاً.");
+  activeContext = null;
   const data = await request("/api/v1/auth/context?organization_id=" + organizationId + "&branch_id=" + branchId);
   const selectedContext = {organizationId,branchId,permissions:data.permissions || []};
-  const required = ["faculty.lectures.read","faculty.lecture_sessions.open","faculty.lecture_sessions.close","faculty.attendance.read"];
   if (!selectedContext.permissions.includes("faculty.lectures.read")) {
     activeContext = null;
     $("facultyContent").classList.add("hidden");
@@ -198,7 +198,7 @@ function renderLectureList() {
     '</article>'
   ).join("") : '<div class="empty">لا توجد محاضرات مسندة إلى ملفك الوظيفي في هذا الفرع.</div>';
   document.querySelectorAll(".select-lecture").forEach(button => {
-    button.addEventListener("click", () => selectLecture(Number(button.dataset.id)).catch(e => message(e.message)));
+    button.addEventListener("click", () => selectLecture(Number(button.dataset.id)).catch(handlePortalError));
   });
 }
 async function loadLectures() {
