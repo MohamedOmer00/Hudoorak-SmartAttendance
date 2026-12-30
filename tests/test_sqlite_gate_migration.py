@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261230_faculty_manual_attendance"
+CURRENT_REVISION = "20261230_attendance_correction_workflow"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -30,6 +30,7 @@ NEW_ADMIN_PERMISSIONS = {
     "academic.courses.manage",
     "academic.schedule.manage",
     "academic.lecture_attendance.manual",
+    "academic.attendance.corrections.review",
 }
 NEW_IDENTITY_PERMISSIONS = {
     "student.profile.read",
@@ -39,10 +40,12 @@ NEW_IDENTITY_PERMISSIONS = {
     "faculty.lecture_sessions.close",
     "faculty.attendance.read",
     "faculty.attendance.manual",
+    "student.attendance.corrections.request",
 }
 STUDENT_ROLE_PERMISSIONS = {
     "student.profile.read",
     "student.attendance.read",
+    "student.attendance.corrections.request",
 }
 FACULTY_ROLE_PERMISSIONS = {
     "faculty.lectures.read",

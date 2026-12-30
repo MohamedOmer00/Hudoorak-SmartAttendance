@@ -39,6 +39,7 @@ ADMIN_PERMISSIONS = {
 STUDENT_PERMISSIONS = {
     "student.profile.read",
     "student.attendance.read",
+    "student.attendance.corrections.request",
 }
 FACULTY_PERMISSIONS = {
     "faculty.lectures.read",

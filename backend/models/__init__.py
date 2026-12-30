@@ -12,6 +12,10 @@ from .attendance_device import AttendanceDevice
 from .biometric_capture_device import BiometricCaptureDevice
 from .gate_attendance_manual_event import GateAttendanceManualEvent
 from .gate_attendance_correction import GateAttendanceCorrection
+from .lecture_attendance_correction import (
+    LectureAttendanceCorrectionEvent,
+    LectureAttendanceCorrectionRequest,
+)
 from .retention_hold import RetentionHold
 
 from .membership import Membership
@@ -37,6 +41,8 @@ __all__ = [
     "BiometricCaptureDevice",
     "GateAttendanceManualEvent",
     "GateAttendanceCorrection",
+    "LectureAttendanceCorrectionRequest",
+    "LectureAttendanceCorrectionEvent",
     "RetentionHold",
     "Membership",
     "Role",

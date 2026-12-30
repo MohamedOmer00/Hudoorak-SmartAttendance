@@ -237,11 +237,78 @@ def main() -> None:
         expect(student_page.locator("#attendanceRows")).to_contain_text(
             "مكتملة", timeout=15000
         )
-        student_page.screenshot(
-            path=str(ARTIFACTS / "student-portal-after-faculty-close.png"),
+        expect(student_page.locator("#attendanceRows")).to_contain_text(
+            "حاضر", timeout=15000
+        )
+
+        # Student submits a correction; the underlying attendance remains unchanged pending review.
+        student_page.locator("#correctionLecture").select_option(
+            str(seed["lecture_session_id"])
+        )
+        student_page.locator("#correctionStatus").select_option("late")
+        student_page.locator("#correctionReason").fill(
+            "تم تسجيل وقت الحضور بصورة غير دقيقة."
+        )
+        student_page.locator("#submitCorrection").click()
+        expect(student_page.locator("#correctionMessage")).to_contain_text(
+            "تم تقديم طلب التصحيح", timeout=15000
+        )
+        expect(student_page.locator("#correctionRequestsRows")).to_contain_text(
+            "قيد المراجعة", timeout=15000
+        )
+        expect(student_page.locator("#attendanceRows")).to_contain_text(
+            "حاضر", timeout=15000
+        )
+
+        reviewer_context = browser.new_context(
+            viewport={"width": 1600, "height": 1100},
+            locale="ar",
+        )
+        reviewer_page = reviewer_context.new_page()
+        reviewer_page.on("pageerror", lambda error: browser_errors.append(f"reviewer: {error}"))
+        login_and_activate_context(
+            reviewer_page,
+            email=seed["reviewer_email"],
+            password=seed["reviewer_password"],
+        )
+        reviewer_page.goto(
+            f"{BASE_URL}/admin/attendance-corrections/",
+            wait_until="domcontentloaded",
+        )
+        expect(reviewer_page.locator("#correctionRows")).to_contain_text(
+            seed["lecture_title"], timeout=15000
+        )
+        expect(reviewer_page.locator("#correctionRows")).to_contain_text(
+            seed["student_name"]
+        )
+        reviewer_page.locator(
+            '#correctionRows button[data-action="approve"]'
+        ).first.click()
+        expect(reviewer_page.locator("#globalMessage")).to_contain_text(
+            "تم اعتماد طلب التصحيح", timeout=15000
+        )
+        reviewer_page.locator("#statusFilter").select_option("approved")
+        expect(reviewer_page.locator("#correctionRows")).to_contain_text(
+            "معتمد", timeout=15000
+        )
+        reviewer_page.screenshot(
+            path=str(ARTIFACTS / "attendance-correction-review-approved.png"),
             full_page=True,
         )
-        ensure_no_page_errors(browser_errors, "Student and Faculty")
+
+        student_page.locator("#refresh").click()
+        expect(student_page.locator("#attendanceRows")).to_contain_text(
+            "متأخر", timeout=15000
+        )
+        expect(student_page.locator("#correctionRequestsRows")).to_contain_text(
+            "معتمد", timeout=15000
+        )
+        student_page.screenshot(
+            path=str(ARTIFACTS / "student-portal-after-correction-approval.png"),
+            full_page=True,
+        )
+        ensure_no_page_errors(browser_errors, "Student, Faculty and Correction Reviewer")
+        reviewer_context.close()
 
         faculty_context.close()
         student_context.close()
@@ -266,6 +333,11 @@ def main() -> None:
             "faculty can open and close only the assigned test session",
             "faculty can mark an enrolled student manually in its own open session",
             "manually recorded attendance appears in the student portal after refresh",
+            "student can request correction after the lecture is completed",
+            "attendance remains unchanged while the request is pending",
+            "authorized branch administrator approves the request",
+            "approved correction updates the student's attendance after refresh",
+            "correction request and review decision appear in the audit timeline",
             "no uncaught browser page errors",
         ],
         "screenshots": sorted(path.name for path in ARTIFACTS.glob("*.png")),

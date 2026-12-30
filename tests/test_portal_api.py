@@ -32,18 +32,26 @@ from backend.models.room import Room
 from backend.models.student import Student
 from backend.models.user_session import UserSession
 from backend.models.user import User
+from backend.models.lecture_attendance_correction import (
+    LectureAttendanceCorrectionEvent,
+    LectureAttendanceCorrectionRequest,
+)
 from backend.modules.accounts.application.session_service import create_session
 from backend.modules.attendance import attendance_auth
 from backend.modules.attendance.attendance_auth import resolve_attendance_admin_principal
 from backend.modules.portals import faculty_api, student_api
 from backend.modules.portals.faculty_api import router as faculty_router
 from backend.modules.portals.student_api import router as student_router
+from backend.modules.dashboard import attendance_corrections_api
+from backend.modules.dashboard.attendance_corrections_api import router as attendance_corrections_router
 
 
 STUDENT_PERMISSIONS = {
     "student.profile.read",
     "student.attendance.read",
+    "student.attendance.corrections.request",
 }
+CORRECTION_REVIEW_PERMISSIONS = {"academic.attendance.corrections.review"}
 FACULTY_PERMISSIONS = {
     "faculty.lectures.read",
     "faculty.lecture_sessions.open",
@@ -94,6 +102,8 @@ class PortalApiIsolationTests(unittest.TestCase):
             LectureSessionOffering.__table__,
             BiometricConsent.__table__,
             LectureAttendance.__table__,
+            LectureAttendanceCorrectionRequest.__table__,
+            LectureAttendanceCorrectionEvent.__table__,
         ]
         Base.metadata.create_all(self.engine, tables=tables)
         self.factory = sessionmaker(
@@ -152,9 +162,14 @@ class PortalApiIsolationTests(unittest.TestCase):
                 password_hash="test-only-hash",
                 is_active=True,
             )
+            reviewer_user = User(
+                email="portal.corrections.reviewer@example.invalid",
+                password_hash="test-only-hash",
+                is_active=True,
+            )
             db.add_all([
                 admin_user, student_one_user, student_two_user,
-                faculty_one_user, faculty_two_user,
+                faculty_one_user, faculty_two_user, reviewer_user,
             ])
             db.flush()
 
@@ -164,7 +179,7 @@ class PortalApiIsolationTests(unittest.TestCase):
                     name=code,
                     description="Synthetic portal API integration permission.",
                 )
-                for code in STUDENT_PERMISSIONS | FACULTY_PERMISSIONS
+                for code in STUDENT_PERMISSIONS | FACULTY_PERMISSIONS | CORRECTION_REVIEW_PERMISSIONS
             }
             db.add_all(permissions.values())
             db.flush()
@@ -185,7 +200,15 @@ class PortalApiIsolationTests(unittest.TestCase):
                 is_system=True,
                 is_active=True,
             )
-            db.add_all([student_role, faculty_role])
+            correction_reviewer_role = Role(
+                organization_id=organization.id,
+                code="correction_reviewer_test",
+                name="Correction Reviewer Test",
+                description="Isolated test-only attendance correction reviewer.",
+                is_system=False,
+                is_active=True,
+            )
+            db.add_all([student_role, faculty_role, correction_reviewer_role])
             db.flush()
 
             db.add_all([
@@ -203,6 +226,10 @@ class PortalApiIsolationTests(unittest.TestCase):
                     )
                     for code in FACULTY_PERMISSIONS
                 ],
+                RolePermission(
+                    role_id=correction_reviewer_role.id,
+                    permission_id=permissions["academic.attendance.corrections.review"].id,
+                ),
             ])
             db.flush()
 
@@ -226,6 +253,7 @@ class PortalApiIsolationTests(unittest.TestCase):
             attach_role(student_two_user, student_role)
             attach_role(faculty_one_user, faculty_role)
             attach_role(faculty_two_user, faculty_role)
+            attach_role(reviewer_user, correction_reviewer_role)
             db.flush()
 
             student_one = Student(
@@ -489,7 +517,9 @@ class PortalApiIsolationTests(unittest.TestCase):
                 "student_two": create_session(db, student_two_user.id).token,
                 "faculty_one": create_session(db, faculty_one_user.id).token,
                 "faculty_two": create_session(db, faculty_two_user.id).token,
+                "reviewer": create_session(db, reviewer_user.id).token,
             }
+            self.reviewer_user_id = reviewer_user.id
 
             self.organization_id = organization.id
             self.branch_id = branch.id
@@ -505,6 +535,7 @@ class PortalApiIsolationTests(unittest.TestCase):
             patch.object(attendance_auth, "SessionLocal", self.factory),
             patch.object(student_api, "SessionLocal", self.factory),
             patch.object(faculty_api, "SessionLocal", self.factory),
+            patch.object(attendance_corrections_api, "SessionLocal", self.factory),
         ]
         for item in self.patches:
             item.start()
@@ -513,6 +544,7 @@ class PortalApiIsolationTests(unittest.TestCase):
         app.state.attendance_admin_authorizer = resolve_attendance_admin_principal
         app.include_router(student_router)
         app.include_router(faculty_router)
+        app.include_router(attendance_corrections_router)
         self.client = TestClient(app)
 
     def tearDown(self) -> None:
@@ -771,6 +803,171 @@ class PortalApiIsolationTests(unittest.TestCase):
         )
         self.assertEqual(marked.status_code, 201, marked.text)
         self.assertEqual(marked.json()["status"], "late")
+
+    def test_student_correction_request_is_self_scoped_and_approval_updates_attendance_with_audit(self) -> None:
+        student_headers = self.headers("student_one")
+        created = self.client.post(
+            f"/api/v1/student-portal/attendance/{self.completed_lecture_id}/correction-requests",
+            headers=student_headers,
+            json={
+                "requested_status": "present",
+                "reason": "كنت حاضراً ولم يظهر التسجيل في القائمة.",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        request_id = created.json()["request_id"]
+        self.assertEqual(created.json()["previous_status"], "absent")
+        self.assertEqual(created.json()["status"], "pending")
+
+        duplicate = self.client.post(
+            f"/api/v1/student-portal/attendance/{self.completed_lecture_id}/correction-requests",
+            headers=student_headers,
+            json={
+                "requested_status": "late",
+                "reason": "طلب ثانٍ غير مسموح أثناء المراجعة.",
+            },
+        )
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+
+        student_history = self.client.get(
+            "/api/v1/student-portal/attendance/correction-requests",
+            headers=student_headers,
+        )
+        self.assertEqual(student_history.status_code, 200, student_history.text)
+        self.assertEqual(len(student_history.json()["items"]), 1)
+        self.assertEqual(student_history.json()["items"][0]["request_id"], request_id)
+        self.assertEqual(student_history.json()["items"][0]["events"][0]["action"], "requested")
+
+        other_student_history = self.client.get(
+            "/api/v1/student-portal/attendance/correction-requests",
+            headers=self.headers("student_two"),
+        )
+        self.assertEqual(other_student_history.status_code, 200, other_student_history.text)
+        self.assertEqual(other_student_history.json()["items"], [])
+
+        denied_student_review = self.client.get(
+            "/api/v1/admin/attendance-corrections",
+            headers=student_headers,
+        )
+        self.assertEqual(denied_student_review.status_code, 403, denied_student_review.text)
+
+        reviewer_headers = self.headers("reviewer")
+        pending = self.client.get(
+            "/api/v1/admin/attendance-corrections?status=pending",
+            headers=reviewer_headers,
+        )
+        self.assertEqual(pending.status_code, 200, pending.text)
+        self.assertEqual(pending.json()["items"][0]["request_id"], request_id)
+        self.assertEqual(pending.json()["items"][0]["student_id"], self.student_one_id)
+
+        approved = self.client.post(
+            f"/api/v1/admin/attendance-corrections/{request_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "approve", "review_reason": "تمت مراجعة الإثباتات."},
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertEqual(approved.json()["status"], "approved")
+        self.assertEqual(approved.json()["attendance_status"], "present")
+
+        attendance = self.client.get(
+            "/api/v1/student-portal/attendance",
+            headers=student_headers,
+        )
+        self.assertEqual(attendance.status_code, 200, attendance.text)
+        corrected = next(
+            row for row in attendance.json()["items"]
+            if row["lecture_session_id"] == self.completed_lecture_id
+        )
+        self.assertEqual(corrected["attendance_status"], "present")
+        self.assertEqual(corrected["source"], "manual")
+
+        final_history = self.client.get(
+            "/api/v1/student-portal/attendance/correction-requests",
+            headers=student_headers,
+        )
+        item = final_history.json()["items"][0]
+        self.assertEqual(item["status"], "approved")
+        self.assertEqual([event["action"] for event in item["events"]], ["requested", "approved"])
+        self.assertEqual(item["events"][1]["actor_type"], "admin")
+        self.assertEqual(item["events"][1]["actor_id"], str(self.reviewer_user_id))
+        self.assertEqual(item["events"][1]["attendance_status_before"], "absent")
+        self.assertEqual(item["events"][1]["attendance_status_after"], "present")
+
+        with self.factory() as db:
+            audit_events = db.scalars(
+                select(LectureAttendanceCorrectionEvent)
+                .where(LectureAttendanceCorrectionEvent.request_id == request_id)
+                .order_by(LectureAttendanceCorrectionEvent.event_id)
+            ).all()
+            self.assertEqual(len(audit_events), 2)
+            self.assertEqual(
+                db.get(LectureAttendanceCorrectionRequest, request_id).reviewed_by,
+                str(self.reviewer_user_id),
+            )
+
+        repeated_decision = self.client.post(
+            f"/api/v1/admin/attendance-corrections/{request_id}/decision",
+            headers=reviewer_headers,
+            json={"decision": "reject", "review_reason": "لا يمكن تغيير قرار معتمد."},
+        )
+        self.assertEqual(repeated_decision.status_code, 409, repeated_decision.text)
+
+    def test_rejected_correction_keeps_existing_attendance_unchanged(self) -> None:
+        student_headers = self.headers("student_two")
+        created = self.client.post(
+            f"/api/v1/student-portal/attendance/{self.completed_lecture_id}/correction-requests",
+            headers=student_headers,
+            json={
+                "requested_status": "excused",
+                "reason": "لدي عذر موثق عن حضور هذه المحاضرة.",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        request_id = created.json()["request_id"]
+        rejected = self.client.post(
+            f"/api/v1/admin/attendance-corrections/{request_id}/decision",
+            headers=self.headers("reviewer"),
+            json={
+                "decision": "reject",
+                "review_reason": "المستند المرفق لا يثبت العذر المطلوب.",
+            },
+        )
+        self.assertEqual(rejected.status_code, 200, rejected.text)
+        self.assertEqual(rejected.json()["status"], "rejected")
+        self.assertEqual(rejected.json()["attendance_status"], "late")
+
+        attendance = self.client.get(
+            "/api/v1/student-portal/attendance",
+            headers=student_headers,
+        )
+        row = next(
+            item for item in attendance.json()["items"]
+            if item["lecture_session_id"] == self.completed_lecture_id
+        )
+        self.assertEqual(row["attendance_status"], "late")
+
+        bad_rejection = self.client.post(
+            f"/api/v1/admin/attendance-corrections/{request_id}/decision",
+            headers=self.headers("reviewer"),
+            json={"decision": "reject", "review_reason": "لا"},
+        )
+        self.assertEqual(bad_rejection.status_code, 422, bad_rejection.text)
+
+    def test_student_cannot_request_correction_for_an_uncompleted_lecture_or_same_status(self) -> None:
+        headers = self.headers("student_one")
+        not_completed = self.client.post(
+            f"/api/v1/student-portal/attendance/{self.open_lecture_id}/correction-requests",
+            headers=headers,
+            json={"requested_status": "late", "reason": "أريد تغيير سجل هذه المحاضرة."},
+        )
+        self.assertEqual(not_completed.status_code, 409, not_completed.text)
+
+        same_status = self.client.post(
+            f"/api/v1/student-portal/attendance/{self.completed_lecture_id}/correction-requests",
+            headers=headers,
+            json={"requested_status": "absent", "reason": "الحالة لا تحتاج إلى تغيير."},
+        )
+        self.assertEqual(same_status.status_code, 422, same_status.text)
 
     def test_portal_permissions_and_branch_scope_fail_closed(self) -> None:
         student_on_faculty_api = self.client.get(

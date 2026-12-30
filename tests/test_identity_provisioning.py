@@ -38,6 +38,7 @@ ADMIN_PERMISSION_CODES = {
 STUDENT_PERMISSION_CODES = {
     "student.profile.read",
     "student.attendance.read",
+    "student.attendance.corrections.request",
 }
 FACULTY_PERMISSION_CODES = {
     "faculty.lectures.read",

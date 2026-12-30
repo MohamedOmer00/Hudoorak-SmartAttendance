@@ -49,6 +49,7 @@ ROLE_PERMISSION_CODES: dict[str, frozenset[str]] = {
     "student": frozenset({
         "student.profile.read",
         "student.attendance.read",
+        "student.attendance.corrections.request",
     }),
     "faculty": frozenset({
         "faculty.lectures.read",

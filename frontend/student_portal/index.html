@@ -91,6 +91,34 @@ footer{text-align:center;color:#8492a6;font-size:11px;margin:28px 0}
       </section>
 
       <section class="panel">
+        <h2>طلب تصحيح سجل الحضور</h2>
+        <p class="muted">يمكنك طلب مراجعة حالة محاضرة مكتملة تخصك فقط. لن يتغير السجل إلا بعد اعتماد الطلب من المسؤول المختص.</p>
+        <form id="correctionForm" class="grid">
+          <div class="field"><label for="correctionLecture">المحاضرة المكتملة</label><select id="correctionLecture" required></select></div>
+          <div class="field"><label for="correctionStatus">الحالة الصحيحة المطلوبة</label>
+            <select id="correctionStatus" required>
+              <option value="present">حاضر</option>
+              <option value="late">متأخر</option>
+              <option value="excused">بعذر</option>
+            </select>
+          </div>
+          <div class="field"><label for="correctionReason">سبب طلب التصحيح</label><input id="correctionReason" maxlength="500" minlength="3" required placeholder="اكتب سبب الاعتراض أو التصحيح"></div>
+          <div class="field"><button id="submitCorrection" class="primary" type="submit">إرسال طلب التصحيح</button></div>
+        </form>
+        <div id="correctionMessage" class="message"></div>
+      </section>
+
+      <section class="panel">
+        <div class="row"><h2>متابعة طلبات التصحيح</h2><span id="correctionRequestCount" class="muted"></span></div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>المحاضرة</th><th>الحالة السابقة</th><th>الحالة المطلوبة</th><th>السبب</th><th>حالة الطلب</th><th>ملاحظة المراجع</th><th>السجل الزمني</th></tr></thead>
+            <tbody id="correctionRequestsRows"><tr><td colspan="7" class="empty">لا توجد طلبات تصحيح حتى الآن.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
         <h2>الموافقة البيومترية</h2>
         <div class="notice">إدارة الموافقة البيومترية ستُضاف في مرحلة مستقلة بعد استكمال واجهة الهوية ومتطلبات الأمان. لا يتم هنا طلب صورة للوجه أو تسجيل بيانات حيوية، ولا يُفعّل الحضور الآلي من هذه البوابة.</div>
       </section>
@@ -140,6 +168,7 @@ const statusLabels = {
   active:"نشط", inactive:"غير نشط", archived:"مؤرشف",
   present:"حاضر", late:"متأخر", excused:"بعذر", absent:"غائب", pending:"بانتظار إغلاق الجلسة",
   scheduled:"مجدولة", completed:"مكتملة", cancelled:"ملغاة",
+  approved:"معتمد", rejected:"مرفوض",
   enrolled:"مسجل", completed_enrollment:"مكتمل"
 };
 function statusBadge(status) {
@@ -182,10 +211,11 @@ async function activateContext() {
 }
 async function loadStudentData() {
   if (!activeContext) throw new Error("فعّل المؤسسة والفرع أولاً.");
-  const [profile, enrollments, attendance] = await Promise.all([
+  const [profile, enrollments, attendance, correctionRequests] = await Promise.all([
     request("/api/v1/student-portal/profile"),
     request("/api/v1/student-portal/enrollments"),
-    request("/api/v1/student-portal/attendance")
+    request("/api/v1/student-portal/attendance"),
+    request("/api/v1/student-portal/attendance/correction-requests")
   ]);
   $("studentName").textContent = profile.student.full_name;
   $("studentCode").textContent = profile.student.student_code;
@@ -216,7 +246,53 @@ async function loadStudentData() {
     '<td>' + statusBadge(item.session_status) + '</td><td>' + statusBadge(item.attendance_status) + '</td>' +
     '<td>' + formatDate(item.marked_at) + '</td></tr>'
   ).join("") : '<tr><td colspan="5" class="empty">لا توجد محاضرات مرتبطة بتسجيلك الأكاديمي.</td></tr>';
+
+  renderCorrectionRequestForm(items, correctionRequests.items || []);
+  renderCorrectionRequests(correctionRequests.items || []);
   $("studentContent").classList.remove("hidden");
+}
+function renderCorrectionRequestForm(attendanceItems, requests) {
+  const canRequest = activeContext &&
+    activeContext.permissions.includes("student.attendance.corrections.request");
+  $("correctionForm").classList.toggle("hidden", !canRequest);
+  if (!canRequest) return;
+
+  const pendingSessions = new Set(
+    requests.filter(item => item.status === "pending").map(item => item.lecture_session_id)
+  );
+  const eligible = attendanceItems.filter(item =>
+    item.session_status === "completed" &&
+    ["absent", "present", "late", "excused"].includes(item.attendance_status) &&
+    !pendingSessions.has(item.lecture_session_id)
+  );
+  $("correctionLecture").innerHTML = eligible.length
+    ? eligible.map(item =>
+        '<option value="' + Number(item.lecture_session_id) + '">' +
+        escapeHtml(item.title) + ' — ' + escapeHtml(statusLabels[item.attendance_status] || item.attendance_status) +
+        '</option>'
+      ).join("")
+    : '<option value="">لا توجد محاضرات مكتملة متاحة لطلب تصحيح جديد</option>';
+  $("correctionLecture").disabled = !eligible.length;
+  $("submitCorrection").disabled = !eligible.length;
+}
+function renderCorrectionRequests(items) {
+  const labels = {pending:"قيد المراجعة",approved:"معتمد",rejected:"مرفوض"};
+  $("correctionRequestCount").textContent = items.length + " طلب";
+  $("correctionRequestsRows").innerHTML = items.length ? items.map(item => {
+    const timeline = (item.events || []).map(event =>
+      '<div><strong>' + escapeHtml(event.action === "requested" ? "تقديم الطلب" :
+        event.action === "approved" ? "اعتماد الطلب" : "رفض الطلب") + '</strong>' +
+      ' · ' + formatDate(event.occurred_at) + '<br><span class="muted">' +
+      escapeHtml(event.reason) + '</span></div>'
+    ).join("");
+    return '<tr><td>' + escapeHtml(item.lecture_title) + '</td>' +
+      '<td>' + statusBadge(item.previous_status) + '</td>' +
+      '<td>' + statusBadge(item.requested_status) + '</td>' +
+      '<td>' + escapeHtml(item.reason) + '</td>' +
+      '<td>' + statusBadge(item.status) + '</td>' +
+      '<td>' + escapeHtml(item.review_reason || "—") + '</td>' +
+      '<td><details><summary>عرض السجل</summary>' + timeline + '</details></td></tr>';
+  }).join("") : '<tr><td colspan="7" class="empty">لا توجد طلبات تصحيح حتى الآن.</td></tr>';
 }
 function showSignIn(reason = "") {
   activeContext = null;
@@ -283,6 +359,36 @@ $("refresh").addEventListener("click", async () => {
     await loadStudentData();
     message("تم تحديث بياناتك.", true);
   } catch (e) { handlePortalError(e); }
+});
+$("correctionForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const sessionId = Number($("correctionLecture").value);
+  if (!sessionId) return;
+  const submit = $("submitCorrection");
+  submit.disabled = true;
+  $("correctionMessage").textContent = "";
+  try {
+    const result = await request(
+      "/api/v1/student-portal/attendance/" + sessionId + "/correction-requests",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          requested_status: $("correctionStatus").value,
+          reason: $("correctionReason").value.trim()
+        }),
+        csrf: true
+      }
+    );
+    $("correctionReason").value = "";
+    await loadStudentData();
+    $("correctionMessage").className = "message success";
+    $("correctionMessage").textContent = result.message || "تم تقديم طلب التصحيح.";
+  } catch (error) {
+    $("correctionMessage").className = "message error";
+    $("correctionMessage").textContent = portalErrorMessage(error);
+  } finally {
+    submit.disabled = false;
+  }
 });
 $("logout").addEventListener("click", async () => {
   try { await request("/api/v1/auth/logout", {method:"POST",csrf:true}); } catch {}

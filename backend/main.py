@@ -27,6 +27,7 @@ from backend.modules.dashboard.student_admin_api import router as student_admin_
 from backend.modules.dashboard.academic_admin_api import router as academic_admin_router
 from backend.modules.dashboard.course_admin_api import router as course_admin_router
 from backend.modules.dashboard.schedule_admin_api import router as schedule_admin_router
+from backend.modules.dashboard.attendance_corrections_api import router as attendance_corrections_router
 from backend.modules.portals.student_api import router as student_portal_router
 from backend.modules.portals.faculty_api import router as faculty_portal_router
 from backend.modules.biometric_attendance.api import router as biometric_lecture_attendance_router
@@ -137,6 +138,7 @@ app.include_router(student_admin_router)
 app.include_router(academic_admin_router)
 app.include_router(course_admin_router)
 app.include_router(schedule_admin_router)
+app.include_router(attendance_corrections_router)
 app.include_router(student_portal_router)
 app.include_router(faculty_portal_router)
 app.include_router(biometric_lecture_attendance_router)
@@ -152,6 +154,7 @@ STUDENT_ADMIN_UI = PROJECT_FRONTEND / "student_admin"
 ACADEMIC_ADMIN_UI = PROJECT_FRONTEND / "academic_admin"
 COURSES_ADMIN_UI = PROJECT_FRONTEND / "courses_admin"
 SCHEDULE_ADMIN_UI = PROJECT_FRONTEND / "schedule_admin"
+ATTENDANCE_CORRECTIONS_UI = PROJECT_FRONTEND / "attendance_corrections"
 STUDENT_PORTAL_UI = PROJECT_FRONTEND / "student_portal"
 FACULTY_PORTAL_UI = PROJECT_FRONTEND / "faculty_portal"
 
@@ -163,6 +166,7 @@ app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True),
 app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
 app.mount("/admin/courses", StaticFiles(directory=COURSES_ADMIN_UI, html=True), name="courses-admin-ui")
 app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_ADMIN_UI, html=True), name="schedule-admin-ui")
+app.mount("/admin/attendance-corrections", StaticFiles(directory=ATTENDANCE_CORRECTIONS_UI, html=True), name="attendance-corrections-ui")
 app.mount("/student", StaticFiles(directory=STUDENT_PORTAL_UI, html=True), name="student-portal-ui")
 app.mount("/faculty", StaticFiles(directory=FACULTY_PORTAL_UI, html=True), name="faculty-portal-ui")
 

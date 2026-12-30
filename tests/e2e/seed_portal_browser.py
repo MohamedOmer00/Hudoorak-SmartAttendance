@@ -51,6 +51,8 @@ STUDENT_EMAIL = "portal.student.browser@example.invalid"
 STUDENT_PASSWORD = "Student-E2E-Password-2026!"
 FACULTY_EMAIL = "portal.faculty.browser@example.invalid"
 FACULTY_PASSWORD = "Faculty-E2E-Password-2026!"
+REVIEWER_EMAIL = "portal.correction.reviewer@example.invalid"
+REVIEWER_PASSWORD = "Correction-Reviewer-E2E-2026!"
 
 OUTPUT_PATH = Path(
     os.environ.get(
@@ -124,6 +126,7 @@ def main() -> None:
     student_role_permissions = {
         "student.profile.read",
         "student.attendance.read",
+        "student.attendance.corrections.request",
     }
     faculty_role_permissions = {
         "faculty.lectures.read",
@@ -166,6 +169,34 @@ def main() -> None:
             email=FACULTY_EMAIL,
             password=FACULTY_PASSWORD,
         )
+        reviewer_user = create_account(
+            db,
+            email=REVIEWER_EMAIL,
+            password=REVIEWER_PASSWORD,
+        )
+
+        correction_review_permission = db.scalar(
+            select(Permission).where(
+                Permission.code == "academic.attendance.corrections.review"
+            )
+        )
+        if correction_review_permission is None:
+            raise RuntimeError("Correction reviewer permission was not seeded by migrations.")
+        reviewer_role = Role(
+            organization_id=organization.id,
+            code="portal_correction_reviewer",
+            name="Portal Correction Reviewer",
+            description="Synthetic browser-test reviewer role only.",
+            is_system=False,
+            is_active=True,
+        )
+        db.add(reviewer_role)
+        db.flush()
+        db.add(RolePermission(
+            role_id=reviewer_role.id,
+            permission_id=correction_review_permission.id,
+        ))
+        db.flush()
 
         attach_role(
             db,
@@ -180,6 +211,13 @@ def main() -> None:
             organization=organization,
             branch=branch,
             role=faculty_role,
+        )
+        attach_role(
+            db,
+            user=reviewer_user,
+            organization=organization,
+            branch=branch,
+            role=reviewer_role,
         )
 
         student = Student(
@@ -387,6 +425,9 @@ def main() -> None:
             "student_password": STUDENT_PASSWORD,
             "faculty_email": FACULTY_EMAIL,
             "faculty_password": FACULTY_PASSWORD,
+            "reviewer_email": REVIEWER_EMAIL,
+            "reviewer_password": REVIEWER_PASSWORD,
+            "lecture_session_id": assigned_lecture.id,
             "student_name": student.full_name,
             "student_code": student.student_code,
             "specialization_name": specialization.name,
