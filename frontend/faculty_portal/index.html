@@ -77,8 +77,8 @@ footer{text-align:center;color:#8492a6;font-size:11px;margin:28px 0}
             <div class="row"><h2>حضور الطلاب</h2><span id="rosterCount" class="muted"></span></div>
             <div id="attendanceSummary" class="grid"></div>
             <div class="tablewrap">
-              <table><thead><tr><th>الرقم الطلابي</th><th>اسم الطالب</th><th>حالة الحضور</th><th>وقت التسجيل</th></tr></thead>
-              <tbody id="attendanceRows"><tr><td colspan="4" class="empty">اختاري جلسة لعرض قائمة الطلاب.</td></tr></tbody></table>
+              <table><thead><tr><th>الرقم الطلابي</th><th>اسم الطالب</th><th>حالة الحضور</th><th>وقت التسجيل</th><th>الإجراء</th></tr></thead>
+              <tbody id="attendanceRows"><tr><td colspan="5" class="empty">اختاري جلسة لعرض قائمة الطلاب.</td></tr></tbody></table>
             </div>
           </section>
         </section>
@@ -187,6 +187,11 @@ function canClose(lecture) {
   if (lecture.status !== "scheduled" || !lecture.opened_at || lecture.closed_at) return false;
   return Date.now() >= new Date(lecture.starts_at).getTime();
 }
+function canRecordManualAttendance(lecture) {
+  if (!activeContext || !activeContext.permissions.includes("faculty.attendance.manual")) return false;
+  if (lecture.status !== "scheduled" || !lecture.opened_at || lecture.closed_at) return false;
+  return Date.now() < new Date(lecture.ends_at).getTime();
+}
 function renderLectureList() {
   $("lectureCount").textContent = lectures.length + " جلسة";
   $("sessionList").innerHTML = lectures.length ? lectures.map(lecture =>
@@ -212,7 +217,7 @@ function clearSelectedLecture() {
   $("sessionDetails").className = "empty";
   $("sessionDetails").textContent = "لا توجد محاضرات مسندة إليك.";
   $("sessionActions").classList.add("hidden");
-  $("attendanceRows").innerHTML = '<tr><td colspan="4" class="empty">لا توجد بيانات لعرضها.</td></tr>';
+  $("attendanceRows").innerHTML = '<tr><td colspan="5" class="empty">لا توجد بيانات لعرضها.</td></tr>';
   $("attendanceSummary").innerHTML = "";
   $("rosterCount").textContent = "";
 }
@@ -246,9 +251,9 @@ async function selectLecture(id) {
   $("sessionActions").classList.remove("hidden");
   $("openSession").classList.toggle("hidden", !canOpen(lecture));
   $("closeSession").classList.toggle("hidden", !canClose(lecture));
-  renderAttendance(attendance);
+  renderAttendance(attendance, lecture);
 }
-function renderAttendance(data) {
+function renderAttendance(data, lecture) {
   const summary = data.summary || {};
   const summaryItems = [
     ["الإجمالي",summary.total || 0],["حاضر",summary.present || 0],
@@ -259,11 +264,58 @@ function renderAttendance(data) {
     '<div class="info"><span>' + pair[0] + '</span><strong>' + pair[1] + '</strong></div>'
   ).join("");
   const items = data.items || [];
+  const canRecord = canRecordManualAttendance(lecture);
   $("rosterCount").textContent = items.length + " طالب";
-  $("attendanceRows").innerHTML = items.length ? items.map(item =>
-    '<tr><td>' + escapeHtml(item.student_code) + '</td><td>' + escapeHtml(item.student_name) + '</td>' +
-    '<td>' + badge(item.attendance_status) + '</td><td>' + formatDate(item.marked_at) + '</td></tr>'
-  ).join("") : '<tr><td colspan="4" class="empty">لا يوجد طلاب مسجلون في المقررات المرتبطة بهذه الجلسة.</td></tr>';
+  $("attendanceRows").innerHTML = items.length ? items.map(item => {
+    const actions = canRecord && item.attendance_status === "pending"
+      ? '<button type="button" class="secondary mark-attendance" data-enrollment-id="' +
+        Number(item.student_term_enrollment_id) + '" data-attendance-action="auto">تسجيل الحضور</button> ' +
+        '<button type="button" class="secondary mark-attendance" data-enrollment-id="' +
+        Number(item.student_term_enrollment_id) + '" data-attendance-action="excused">بعذر</button>'
+      : "—";
+    return '<tr><td>' + escapeHtml(item.student_code) + '</td><td>' + escapeHtml(item.student_name) + '</td>' +
+      '<td>' + badge(item.attendance_status) + '</td><td>' + formatDate(item.marked_at) + '</td>' +
+      '<td>' + actions + '</td></tr>';
+  }).join("") : '<tr><td colspan="5" class="empty">لا يوجد طلاب مسجلون في المقررات المرتبطة بهذه الجلسة.</td></tr>';
+
+  document.querySelectorAll(".mark-attendance").forEach(button => {
+    button.addEventListener("click", () => markStudentAttendance(
+      Number(button.dataset.enrollmentId),
+      button.dataset.attendanceAction
+    ));
+  });
+}
+async function markStudentAttendance(enrollmentId, action) {
+  if (busy || selectedLectureId === null) return;
+  let reason = null;
+  if (action === "excused") {
+    reason = window.prompt("اكتبي سبب العذر (ثلاثة أحرف على الأقل):");
+    if (reason === null) return;
+    reason = reason.trim();
+    if (reason.length < 3) {
+      message("سبب العذر مطلوب ويجب ألا يقل عن ثلاثة أحرف.");
+      return;
+    }
+  }
+
+  busy = true;
+  document.querySelectorAll(".mark-attendance").forEach(button => { button.disabled = true; });
+  try {
+    const data = await request(
+      "/api/v1/faculty-portal/lectures/" + selectedLectureId + "/attendance/" + enrollmentId,
+      {
+        method: "POST",
+        body: JSON.stringify({status: action === "excused" ? "excused" : "auto", reason}),
+        csrf: true
+      }
+    );
+    message(data.message || "تم تسجيل حالة الحضور.", true);
+    await selectLecture(selectedLectureId);
+  } catch (error) {
+    handlePortalError(error);
+  } finally {
+    busy = false;
+  }
 }
 async function changeSessionState(action) {
   if (busy || selectedLectureId === null) return;
