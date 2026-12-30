@@ -7,10 +7,13 @@ on:
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-local-mvp-admin-students
       - feature/hudoorak-admin-dashboard-auth
+      - preserve/local-worktree-2026-12-28
+      - fix/identity-foundation-ci
   pull_request:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - preserve/local-worktree-2026-12-28
 
 jobs:
   attendance-tests:
@@ -64,6 +67,11 @@ jobs:
         run: >-
           python -m pytest -q
           tests/test_admin_permission_boundaries.py
+          tests/test_account_service_hud03a.py
+          tests/test_authorization_service_hud03a.py
+          tests/test_membership_role_services_hud03a.py
+          tests/test_session_service_hud03a.py
+          tests/test_local_admin_api.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py
           tests/test_gate_camera_liveness.py
