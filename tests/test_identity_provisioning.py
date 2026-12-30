@@ -49,16 +49,6 @@ FACULTY_PERMISSION_CODES = {
 class IdentityProvisioningTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.engine = create_engine(
-            "sqlite://",
-            connect_args={"check_same_thread": False},
-            poolclass=StaticPool,
-        )
-
-        @event.listens_for(cls.engine, "connect")
-        def enable_foreign_keys(connection, _record):
-            connection.execute("PRAGMA foreign_keys=ON")
-
         cls.tables = [
             Organization.__table__,
             Branch.__table__,
@@ -71,18 +61,27 @@ class IdentityProvisioningTests(unittest.TestCase):
             Student.__table__,
             Employee.__table__,
         ]
-        Base.metadata.create_all(cls.engine, tables=cls.tables)
-        cls.factory = sessionmaker(
-            bind=cls.engine,
+
+    def setUp(self):
+        # Each test receives a fresh in-memory database. A shared StaticPool
+        # database would preserve rows between tests and create false conflicts.
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+
+        @event.listens_for(self.engine, "connect")
+        def enable_foreign_keys(connection, _record):
+            connection.execute("PRAGMA foreign_keys=ON")
+
+        Base.metadata.create_all(self.engine, tables=self.tables)
+        self.factory = sessionmaker(
+            bind=self.engine,
             autoflush=False,
             expire_on_commit=False,
         )
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.engine.dispose()
-
-    def setUp(self):
         with self.factory.begin() as db:
             organization = Organization(
                 name="Provisioning Test Institution",
@@ -183,6 +182,9 @@ class IdentityProvisioningTests(unittest.TestCase):
             self.admin_role_id = admin_role.id
             self.student_role_id = student_role.id
             self.faculty_role_id = faculty_role.id
+
+    def tearDown(self):
+        self.engine.dispose()
 
     def _student(self, **overrides):
         values = {
