@@ -119,7 +119,9 @@ def main() -> None:
         expect(student_page.locator("#attendanceRows")).to_contain_text(
             seed["lecture_title"]
         )
-        expect(student_page.locator("#attendanceRows")).to_contain_text("حاضر")
+        expect(student_page.locator("#attendanceRows")).to_contain_text(
+            "بانتظار إغلاق الجلسة"
+        )
         student_page.screenshot(
             path=str(ARTIFACTS / "student-portal.png"),
             full_page=True,
@@ -184,15 +186,39 @@ def main() -> None:
         expect(faculty_page.locator("#attendanceRows")).to_contain_text(
             seed["student_name"]
         )
-        expect(faculty_page.locator("#attendanceRows")).to_contain_text("حاضر")
+        expect(faculty_page.locator("#attendanceRows")).to_contain_text(
+            "بانتظار إغلاق الجلسة"
+        )
 
-        # The assigned lecturer can open and then close the assigned session.
+        # The assigned lecturer opens the session and records an enrolled student.
         expect(faculty_page.locator("#openSession")).to_be_visible(timeout=10000)
         faculty_page.locator("#openSession").click()
         expect(faculty_page.locator("#globalMessage")).to_contain_text(
             "تم فتح جلسة المحاضرة", timeout=15000
         )
         expect(faculty_page.locator("#closeSession")).to_be_visible(timeout=10000)
+        mark_button = faculty_page.locator(
+            '#attendanceRows [data-attendance-action="auto"]'
+        )
+        expect(mark_button).to_be_visible(timeout=10000)
+        mark_button.click()
+        expect(faculty_page.locator("#globalMessage")).to_contain_text(
+            "تم تسجيل حضور الطالب", timeout=15000
+        )
+        expect(faculty_page.locator("#attendanceRows")).to_contain_text(
+            "حاضر", timeout=15000
+        )
+
+        # The student's separate browser session reads the committed attendance fact.
+        student_page.locator("#refresh").click()
+        expect(student_page.locator("#attendanceRows")).to_contain_text(
+            "حاضر", timeout=15000
+        )
+        student_page.screenshot(
+            path=str(ARTIFACTS / "student-portal-after-manual-attendance.png"),
+            full_page=True,
+        )
+
         faculty_page.locator("#closeSession").click()
         expect(faculty_page.locator("#globalMessage")).to_contain_text(
             "تم إغلاق الجلسة", timeout=15000
@@ -238,6 +264,8 @@ def main() -> None:
             "faculty session retry and assigned lecture/roster rendering",
             "other instructor lecture is not displayed",
             "faculty can open and close only the assigned test session",
+            "faculty can mark an enrolled student manually in its own open session",
+            "manually recorded attendance appears in the student portal after refresh",
             "no uncaught browser page errors",
         ],
         "screenshots": sorted(path.name for path in ARTIFACTS.glob("*.png")),
