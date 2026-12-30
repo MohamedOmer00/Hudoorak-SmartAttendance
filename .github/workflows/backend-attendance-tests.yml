@@ -7,10 +7,13 @@ on:
       - feature/hudoorak-gate-attendance-core
       - feature/hudoorak-local-mvp-admin-students
       - feature/hudoorak-admin-dashboard-auth
+      - preserve/local-worktree-2026-12-28
+      - fix/identity-foundation-ci
   pull_request:
     branches:
       - main
       - feature/hudoorak-gate-attendance-core
+      - preserve/local-worktree-2026-12-28
 
 jobs:
   attendance-tests:
@@ -56,14 +59,46 @@ jobs:
           "onnxruntime>=1.20,<2"
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
+      - name: Validate portal and identity administration UI JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          pages = {
+              "identity_admin": "frontend/identity_admin/index.html",
+              "student_portal": "frontend/student_portal/index.html",
+              "faculty_portal": "frontend/faculty_portal/index.html",
+          }
+          for name, path in pages.items():
+              html = Path(path).read_text(encoding="utf-8")
+              if html.count("<script>") != 1 or html.count("</script>") != 1:
+                  raise SystemExit(f"Expected exactly one inline script in {path}")
+              script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+              Path(f"/tmp/hudoorak-{name}.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/hudoorak-identity_admin.js
+          node --check /tmp/hudoorak-student_portal.js
+          node --check /tmp/hudoorak-faculty_portal.js
       - name: Apply migrations to disposable PostgreSQL 18
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
         run: alembic check
+      - name: Apply migrations to a disposable SQLite database
+        env:
+          DATABASE_URL: sqlite:////tmp/hudoorak-identity-migration.db
+        run: alembic upgrade head
       - name: Run camera, biometric, authorization, migration, and PostgreSQL integration tests
         run: >-
           python -m pytest -q
           tests/test_admin_permission_boundaries.py
+          tests/test_account_service_hud03a.py
+          tests/test_authorization_service_hud03a.py
+          tests/test_membership_role_services_hud03a.py
+          tests/test_session_service_hud03a.py
+          tests/test_identity_profile_links.py
+          tests/test_identity_provisioning.py
+          tests/test_identity_provisioning_api.py
+          tests/test_portal_api.py
+          tests/test_local_admin_api.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py
           tests/test_gate_camera_liveness.py
@@ -73,3 +108,86 @@ jobs:
           tests/test_sqlite_gate_migration.py
           tests/test_gate_attendance_postgres.py
           tests/test_gate_device_api_postgres.py
+
+  portal-browser-e2e:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:////tmp/hudoorak-portal-browser-e2e.db
+      HUDOORAK_ENV: development
+      HUDOORAK_COOKIE_SECURE: "false"
+      HUDOORAK_E2E_BASE_URL: http://127.0.0.1:8001
+      HUDOORAK_E2E_SEED_OUTPUT: /tmp/hudoorak-portal-browser-seed.json
+      HUDOORAK_E2E_ARTIFACTS: portal-e2e-artifacts
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install isolated API and browser dependencies
+        run: >-
+          python -m pip install
+          "SQLAlchemy>=2.0,<3"
+          "alembic>=1.13,<2"
+          "fastapi>=0.115,<1"
+          "uvicorn>=0.30,<1"
+          "httpx>=0.27,<1"
+          "python-multipart>=0.0.20,<1"
+          "argon2-cffi>=23,<26"
+          "phonenumbers>=8.13,<10"
+          "numpy>=1.26,<3"
+          "opencv-python-headless>=4.10,<5"
+          "onnxruntime>=1.20,<2"
+          "playwright>=1.50,<2"
+      - name: Apply migrations to disposable browser E2E SQLite database
+        run: |
+          rm -f /tmp/hudoorak-portal-browser-e2e.db
+          alembic upgrade head
+      - name: Seed synthetic student, faculty, academic and lecture records
+        run: python tests/e2e/seed_portal_browser.py
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Start isolated Hudoorak API
+        run: |
+          nohup python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001 > /tmp/hudoorak-portal-api.log 2>&1 &
+          echo $! > /tmp/hudoorak-portal-api.pid
+      - name: Wait for API and verify disposable database connection
+        run: |
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:8001/api/health > /tmp/hudoorak-portal-health.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/hudoorak-portal-api.log
+            exit 1
+          fi
+          cat /tmp/hudoorak-portal-health.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          health = json.loads(Path("/tmp/hudoorak-portal-health.json").read_text())
+          assert health["database"] == "connected", health
+          PY
+      - name: Run Chromium student and faculty portal journeys
+        run: python tests/e2e/test_portal_browser.py
+      - name: Stop isolated Hudoorak API
+        if: always()
+        run: |
+          if [ -f /tmp/hudoorak-portal-api.pid ]; then
+            kill "$(cat /tmp/hudoorak-portal-api.pid)" || true
+          fi
+      - name: Upload browser screenshots and execution report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hudoorak-portal-browser-e2e
+          path: |
+            portal-e2e-artifacts/
+            /tmp/hudoorak-portal-api.log
+            /tmp/hudoorak-portal-health.json
+          if-no-files-found: warn

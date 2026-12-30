@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حضورك الذكي | مراجعة تصحيحات الحضور</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#183047;font-family:Tahoma,Arial,sans-serif}
+.top{background:#102a43;color:#fff;padding:18px 5%;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top a{color:#dce9f5}
+.wrap{max-width:1440px;margin:24px auto;padding:0 16px}
+.panel,.bar{background:#fff;border:1px solid #e3eaf1;border-radius:12px;padding:18px;margin-bottom:16px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.field{display:grid;gap:6px;flex:1;min-width:180px;margin-bottom:10px}
+label{font-size:12px;color:#526579}
+input,select{padding:10px;border:1px solid #d4dfeb;border-radius:8px;font:inherit;width:100%}
+button{border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+.primary{background:#1769aa;color:#fff}
+.secondary{background:#e8eef5;color:#243b53}
+.danger{background:#fde8e7;color:#a61b1b}
+.muted{color:#6b7d90;font-size:12px;line-height:1.9}
+.message{margin:10px 0;font-size:13px;min-height:20px}
+.success{color:#137547}.error{color:#b42318}
+.tablewrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:1050px}
+th,td{text-align:right;padding:10px;border-bottom:1px solid #edf1f5;vertical-align:top}
+th{background:#f7f9fc;white-space:nowrap}
+.badge{display:inline-block;padding:4px 8px;border-radius:16px;background:#edf2f7;font-size:11px}
+.badge.pending{background:#fff4d6;color:#805600}
+.badge.approved{background:#e5f6ec;color:#11633a}
+.badge.rejected{background:#fde8e7;color:#9f1b1b}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+details{min-width:180px}
+details div{padding:7px 0;border-bottom:1px dashed #e3eaf1;white-space:normal}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header class="top">
+  <div><strong>حضورك الذكي | مراجعة تصحيحات الحضور</strong><div class="muted" style="color:#c6d7e7">اعتماد أو رفض الطلبات مع سجل تدقيق كامل</div></div>
+  <div><a href="/admin/schedule/">الجدول والمحاضرات</a>　<a href="/app/">لوحة الإدارة</a></div>
+</header>
+<main class="wrap">
+  <section class="bar row">
+    <div class="field"><label for="organization">المؤسسة</label><select id="organization"></select></div>
+    <div class="field"><label for="branch">الفرع</label><select id="branch"></select></div>
+    <button id="activate" class="primary">تفعيل السياق</button>
+    <span id="contextLabel" class="muted"></span>
+  </section>
+  <div id="globalMessage" class="message"></div>
+  <section id="reviewPanel" class="panel hidden">
+    <div class="row">
+      <div style="flex:1"><h2 style="margin:0 0 6px">طلبات تصحيح الحضور</h2><p class="muted">لا يُعدّل سجل الطالب عند تقديم الطلب. يتغير السجل فقط بعد اعتماد مسؤول مخوّل، ويُحفظ كل قرار في سجل الأحداث.</p></div>
+      <div class="field" style="max-width:240px"><label for="statusFilter">حالة الطلبات</label>
+        <select id="statusFilter">
+          <option value="pending">قيد المراجعة</option>
+          <option value="approved">معتمدة</option>
+          <option value="rejected">مرفوضة</option>
+          <option value="all">كل الطلبات</option>
+        </select>
+      </div>
+      <button id="refresh" class="secondary">تحديث القائمة</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>رقم الطلب</th><th>المحاضرة</th><th>الطالب</th><th>الحالة الحالية</th><th>الحالة المطلوبة</th><th>سبب الطالب</th><th>تاريخ الطلب</th><th>القرار</th><th>ملاحظة المراجع</th><th>سجل التدقيق</th></tr></thead>
+        <tbody id="correctionRows"><tr><td colspan="10" class="muted">لا توجد طلبات للعرض.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let csrfToken = "";
+let contexts = [];
+let activeContext = null;
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+function dateText(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? esc(value) : date.toLocaleString("ar");
+}
+const labels = {
+  present:"حاضر",late:"متأخر",excused:"بعذر",absent:"غائب",
+  pending:"قيد المراجعة",approved:"معتمد",rejected:"مرفوض"
+};
+function badge(status) {
+  const cls = ["pending","approved","rejected"].includes(status) ? status : "";
+  return '<span class="badge ' + cls + '">' + esc(labels[status] || status || "—") + '</span>';
+}
+function message(text, ok = false) {
+  $("globalMessage").className = "message " + (ok ? "success" : "error");
+  $("globalMessage").textContent = text || "";
+}
+async function api(path, options = {}) {
+  const headers = {...(options.headers || {})};
+  if (activeContext) {
+    headers["X-Organization-ID"] = String(activeContext.organizationId);
+    headers["X-Branch-ID"] = String(activeContext.branchId);
+  }
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  if (options.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(path, {...options, headers, credentials:"same-origin"});
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) {
+    const error = new Error(typeof data.detail === "string" ? data.detail : "تعذر إكمال الطلب.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+function safeError(error) {
+  const status = Number(error && error.status);
+  if (status === 401) return "انتهت جلسة الدخول؛ سجّل الدخول مجدداً.";
+  if (status === 403) return "هذا الحساب لا يملك صلاحية مراجعة طلبات التصحيح.";
+  if (status === 404) return "لم نعثر على الطلب ضمن نطاق الفرع الحالي.";
+  if (status === 409) return "تغيرت حالة الطلب أو سجل الحضور. حدّث القائمة وراجع البيانات قبل اتخاذ القرار.";
+  if (status === 422) return "بيانات القرار غير مكتملة أو غير صالحة.";
+  if (status >= 500 || !status) return "تعذر الاتصال بالخدمة حالياً. حاول مجدداً.";
+  return "تعذر إكمال العملية.";
+}
+async function loadBranches() {
+  const selected = contexts.find(x => String(x.organization_id) === $("organization").value);
+  const branches = selected?.branches || [];
+  $("branch").innerHTML = branches.length
+    ? branches.map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join("")
+    : '<option value="">لا توجد فروع متاحة</option>';
+  $("activate").disabled = !branches.length;
+}
+async function activateContext() {
+  const organizationId = Number($("organization").value);
+  const branchId = Number($("branch").value);
+  if (!organizationId || !branchId) throw new Error("اختر المؤسسة والفرع أولاً.");
+  activeContext = null;
+  const context = await api(
+    "/api/v1/auth/context?organization_id=" + organizationId + "&branch_id=" + branchId
+  );
+  if (!(context.permissions || []).includes("academic.attendance.corrections.review")) {
+    $("reviewPanel").classList.add("hidden");
+    throw Object.assign(new Error("صلاحية مراجعة تصحيحات الحضور غير متاحة."), {status:403});
+  }
+  activeContext = {organizationId,branchId};
+  $("contextLabel").textContent = context.organization.name + " — " + context.branch.name;
+  $("reviewPanel").classList.remove("hidden");
+  await loadRequests();
+}
+function renderRequests(items) {
+  $("correctionRows").innerHTML = items.length ? items.map(item => {
+    const history = (item.events || []).map(event =>
+      '<div><strong>' + esc(
+        event.action === "requested" ? "تقديم الطلب" :
+        event.action === "approved" ? "اعتماد التصحيح" : "رفض الطلب"
+      ) + '</strong><br>' + esc(event.actor_type === "student" ? "الطالب" : "المسؤول") +
+      ' · ' + esc(event.actor_id) + ' · ' + dateText(event.occurred_at) +
+      '<br><span class="muted">' + esc(event.attendance_status_before) + ' ← ' +
+      esc(event.attendance_status_after) + ' · ' + esc(event.reason) + '</span></div>'
+    ).join("");
+    const actions = item.status === "pending"
+      ? '<div class="actions"><button class="primary" data-action="approve" data-id="' +
+        item.request_id + '">اعتماد</button><button class="danger" data-action="reject" data-id="' +
+        item.request_id + '">رفض</button></div>'
+      : badge(item.status);
+    return '<tr><td>' + item.request_id + '</td><td>' + esc(item.lecture_title) + '</td>' +
+      '<td>' + esc(item.student_name) + '<br><span class="muted">' + esc(item.student_code) + '</span></td>' +
+      '<td>' + badge(item.previous_status) + '</td><td>' + badge(item.requested_status) + '</td>' +
+      '<td style="white-space:normal;min-width:180px">' + esc(item.reason) + '</td>' +
+      '<td>' + dateText(item.created_at) + '</td><td>' + actions + '</td>' +
+      '<td style="white-space:normal">' + esc(item.review_reason || "—") + '</td>' +
+      '<td><details><summary>عرض الأحداث</summary>' + history + '</details></td></tr>';
+  }).join("") : '<tr><td colspan="10" class="muted">لا توجد طلبات بهذه الحالة.</td></tr>';
+  document.querySelectorAll("#correctionRows [data-action]").forEach(button => {
+    button.addEventListener("click", () => decide(
+      Number(button.dataset.id), button.dataset.action
+    ));
+  });
+}
+async function loadRequests() {
+  const data = await api(
+    "/api/v1/admin/attendance-corrections?status=" + encodeURIComponent($("statusFilter").value)
+  );
+  renderRequests(data.items || []);
+}
+async function decide(requestId, action) {
+  let reviewReason = null;
+  if (action === "reject") {
+    reviewReason = window.prompt("أدخل سبب رفض طلب التصحيح (ثلاثة أحرف على الأقل):");
+    if (reviewReason === null) return;
+    reviewReason = reviewReason.trim();
+    if (reviewReason.length < 3) {
+      message("سبب الرفض مطلوب ويجب ألا يقل عن ثلاثة أحرف.");
+      return;
+    }
+  }
+  try {
+    const result = await api(
+      "/api/v1/admin/attendance-corrections/" + requestId + "/decision",
+      {
+        method:"POST",
+        body:JSON.stringify({decision:action,review_reason:reviewReason}),
+        csrf:true
+      }
+    );
+    message(result.message, true);
+    await loadRequests();
+  } catch (error) {
+    message(safeError(error));
+  }
+}
+$("organization").addEventListener("change", () => {
+  activeContext = null;
+  $("reviewPanel").classList.add("hidden");
+  loadBranches().catch(error => message(safeError(error)));
+});
+$("activate").addEventListener("click", async () => {
+  try { $("activate").disabled = true; await activateContext(); }
+  catch (error) { message(safeError(error)); }
+  finally { $("activate").disabled = false; }
+});
+$("statusFilter").addEventListener("change", () => loadRequests().catch(error => message(safeError(error))));
+$("refresh").addEventListener("click", () => loadRequests().catch(error => message(safeError(error))));
+async function boot() {
+  try {
+    csrfToken = (await api("/api/v1/auth/csrf")).csrf_token || "";
+    await api("/api/v1/auth/me");
+    const data = await api("/api/v1/auth/contexts");
+    contexts = data.contexts || [];
+    $("organization").innerHTML = contexts.length
+      ? contexts.map(x => '<option value="' + x.organization_id + '">' + esc(x.organization_name) + '</option>').join("")
+      : '<option value="">لا توجد عضويات</option>';
+    await loadBranches();
+    if (contexts.length && contexts[0].branches?.length) await activateContext();
+  } catch (error) {
+    message(safeError(error));
+  }
+}
+boot();
+</script>
+</body>
+</html>

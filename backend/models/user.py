@@ -10,7 +10,7 @@ from sqlalchemy import (
     String,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database import Base
 from .base import TimestampMixin
@@ -82,4 +82,15 @@ class User(TimestampMixin, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    # A login identity may be linked to academic and/or employee profiles.
+    student_profiles: Mapped[list["Student"]] = relationship(
+        "Student",
+        back_populates="user",
+    )
+
+    employee_profiles: Mapped[list["Employee"]] = relationship(
+        "Employee",
+        back_populates="user",
     )

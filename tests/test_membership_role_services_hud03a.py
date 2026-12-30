@@ -10,6 +10,8 @@ from backend.models.branch import Branch
 from backend.models.membership import Membership
 from backend.models.role import Role
 from backend.models.membership_role import MembershipRole
+from backend.models.permission import Permission
+from backend.models.role_permission import RolePermission
 
 from backend.modules.memberships.application.membership_service import (
     create_membership,
@@ -20,12 +22,13 @@ from backend.modules.memberships.application.membership_service import (
 )
 
 from backend.modules.authorization.application.role_assignment_service import (
-    grant_role,
-    revoke_role,
+    grant_role as grant_role_service,
+    revoke_role as revoke_role_service,
     RoleAssignmentConflictError,
     RoleAssignmentNotFoundError,
     RoleAssignmentValidationError,
 )
+from backend.modules.authorization.application.authorization_service import PermissionDeniedError
 
 
 class MembershipRoleServicesTests(unittest.TestCase):
@@ -39,6 +42,8 @@ class MembershipRoleServicesTests(unittest.TestCase):
             Branch.__table__,
             Membership.__table__,
             Role.__table__,
+            Permission.__table__,
+            RolePermission.__table__,
             MembershipRole.__table__,
         ]
         Base.metadata.create_all(cls.engine, tables=cls.tables)
@@ -146,6 +151,61 @@ class MembershipRoleServicesTests(unittest.TestCase):
         ])
         self.db.flush()
 
+        # The current role service requires a real, active actor with
+        # organization-wide roles.assign permission for organization grants.
+        self.grantor_membership = create_membership(
+            self.db,
+            self.grantor.id,
+            self.org1.id,
+            status="active",
+        )
+        assign_permission = Permission(
+            code="roles.assign",
+            name="Assign membership roles",
+        )
+        admin_role = Role(
+            organization_id=self.org1.id,
+            code="test_role_assigner",
+            name="Test Role Assigner",
+            is_system=False,
+            is_active=True,
+        )
+        self.db.add_all([assign_permission, admin_role])
+        self.db.flush()
+        self.db.add(RolePermission(
+            role_id=admin_role.id,
+            permission_id=assign_permission.id,
+        ))
+        self.db.add(MembershipRole(
+            membership_id=self.grantor_membership.id,
+            organization_id=self.org1.id,
+            role_id=admin_role.id,
+            branch_id=None,
+            granted_by=self.grantor.id,
+        ))
+        self.db.flush()
+
+    def _grant_role(self, membership_id, role_id, branch_id=None, **_ignored):
+        return grant_role_service(
+            self.db,
+            membership_id=membership_id,
+            role_id=role_id,
+            branch_id=branch_id,
+            granted_by=self.grantor.id,
+            actor_user_id=self.grantor.id,
+            organization_id=self.org1.id,
+            actor_branch_id=self.branch1.id,
+        )
+
+    def _revoke_role(self, assignment_id):
+        return revoke_role_service(
+            self.db,
+            assignment_id,
+            actor_user_id=self.grantor.id,
+            organization_id=self.org1.id,
+            actor_branch_id=self.branch1.id,
+        )
+
     def tearDown(self):
         self.db.close()
         if self.transaction.is_active:
@@ -218,9 +278,7 @@ class MembershipRoleServicesTests(unittest.TestCase):
             )
 
     def test_assign_organization_role(self):
-        assignment = grant_role(
-            self.db,
-            self.membership1.id,
+        assignment = self._grant_role(self.membership1.id,
             self.org_role1.id,
             granted_by=self.grantor.id,
         )
@@ -231,64 +289,50 @@ class MembershipRoleServicesTests(unittest.TestCase):
 
     def test_cross_organization_role_rejected(self):
         with self.assertRaises(RoleAssignmentValidationError):
-            grant_role(
-                self.db,
-                self.membership1.id,
+            self._grant_role(self.membership1.id,
                 self.org_role2.id,
             )
 
     def test_global_role_allowed(self):
-        assignment = grant_role(
-            self.db,
-            self.membership1.id,
+        assignment = self._grant_role(self.membership1.id,
             self.global_role.id,
         )
         self.assertEqual(assignment.role_id, self.global_role.id)
 
     def test_cross_organization_branch_rejected(self):
-        with self.assertRaises(RoleAssignmentValidationError):
-            grant_role(
-                self.db,
+        # Cross-branch grants are rejected at the actor-scope boundary.
+        with self.assertRaises(PermissionDeniedError):
+            self._grant_role(
                 self.membership1.id,
                 self.org_role1.id,
                 branch_id=self.branch2.id,
             )
 
     def test_branch_from_same_organization_allowed(self):
-        assignment = grant_role(
-            self.db,
-            self.membership1.id,
+        assignment = self._grant_role(self.membership1.id,
             self.org_role1.id,
             branch_id=self.branch1.id,
         )
         self.assertEqual(assignment.branch_id, self.branch1.id)
 
     def test_duplicate_active_assignment_rejected(self):
-        grant_role(
-            self.db,
-            self.membership1.id,
+        self._grant_role(self.membership1.id,
             self.org_role1.id,
         )
 
         with self.assertRaises(RoleAssignmentConflictError):
-            grant_role(
-                self.db,
-                self.membership1.id,
+            self._grant_role(self.membership1.id,
                 self.org_role1.id,
             )
 
     def test_revocation_allows_reassignment(self):
-        first = grant_role(
-            self.db,
-            self.membership1.id,
+        first = self._grant_role(self.membership1.id,
             self.org_role1.id,
         )
 
-        revoke_role(self.db, first.id)
+        self._revoke_role(first.id)
 
-        second = grant_role(
-            self.db,
-            self.membership1.id,
+        second = self._grant_role(self.membership1.id,
             self.org_role1.id,
         )
 
@@ -304,9 +348,7 @@ class MembershipRoleServicesTests(unittest.TestCase):
         )
 
         with self.assertRaises(RoleAssignmentValidationError):
-            grant_role(
-                self.db,
-                pending.id,
+            self._grant_role(pending.id,
                 self.org_role1.id,
             )
 
@@ -315,15 +357,13 @@ class MembershipRoleServicesTests(unittest.TestCase):
         self.db.flush()
 
         with self.assertRaises(RoleAssignmentValidationError):
-            grant_role(
-                self.db,
-                self.membership1.id,
+            self._grant_role(self.membership1.id,
                 self.org_role1.id,
             )
 
     def test_missing_assignment_rejected_on_revoke(self):
         with self.assertRaises(RoleAssignmentNotFoundError):
-            revoke_role(self.db, 999999)
+            self._revoke_role(999999)
 
 
 if __name__ == "__main__":

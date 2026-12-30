@@ -12,6 +12,7 @@ from backend.models import (
     FaceEmbedding,
     Organization,
     Student,
+    User,
 )
 
 
@@ -33,6 +34,9 @@ def biometric_db():
     # Create parent tables before their dependent tables.
     Organization.__table__.create(engine)
     Branch.__table__.create(engine)
+    # Student.user_id now references users; include its parent in this
+    # deliberately minimal in-memory schema even when the link is NULL.
+    User.__table__.create(engine)
     Student.__table__.create(engine)
     BiometricConsent.__table__.create(engine)
     FaceEmbedding.__table__.create(engine)
@@ -119,7 +123,7 @@ def test_biometric_schema_is_created_in_isolated_memory_database(biometric_db):
     _factory, engine = biometric_db
 
     tables = set(inspect(engine).get_table_names())
-    assert {"organizations", "branches", "students", "biometric_consents", "face_embeddings"}.issubset(tables)
+    assert {"organizations", "branches", "users", "students", "biometric_consents", "face_embeddings"}.issubset(tables)
 
     with engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1

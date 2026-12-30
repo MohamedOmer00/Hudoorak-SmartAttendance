@@ -44,6 +44,17 @@ class Student(TimestampMixin, Base):
             "organization_id",
             "status",
         ),
+        # One login identity may own at most one student profile per institution.
+        Index(
+            "uq_students_org_user",
+            "organization_id",
+            "user_id",
+            unique=True,
+        ),
+        Index(
+            "ix_students_user_id",
+            "user_id",
+        ),
     )
 
     # Primary Key - المفتاح الأساسي
@@ -90,6 +101,12 @@ class Student(TimestampMixin, Base):
         nullable=False,
     )
 
+    # Nullable to preserve existing profiles that predate login accounts.
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT", name="fk_students_user"),
+        nullable=True,
+    )
+
     # Organization Relationship
     organization: Mapped["Organization"] = relationship(
         back_populates="students",
@@ -98,6 +115,11 @@ class Student(TimestampMixin, Base):
     # Branch Relationship
     branch: Mapped["Branch | None"] = relationship(
         back_populates="students",
+    )
+
+    user: Mapped["User | None"] = relationship(
+        "User",
+        back_populates="student_profiles",
     )
 
     # Biometric Consent Relationship

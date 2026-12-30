@@ -44,6 +44,7 @@ INITIAL_ADMIN_PERMISSIONS = (
     "academic.courses.manage",
     "academic.schedule.manage",
     "academic.lecture_attendance.manual",
+    "academic.attendance.corrections.review",
 )
 
 

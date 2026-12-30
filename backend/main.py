@@ -10,7 +10,6 @@ from fastapi.responses import RedirectResponse
 from backend.database import engine, SessionLocal
 from backend.modules.gate_camera import router as gate_camera_router
 from backend.modules.gate_camera_service import GateCameraService
-from backend.recognition import FaceRecognizer
 from backend.modules.local_admin import router as local_admin_router
 from backend.modules.face_enrollment import router as face_enrollment_router
 from backend.modules.attendance.api import (
@@ -22,11 +21,15 @@ from backend.modules.accounts.api.bootstrap_api import router as identity_bootst
 from backend.modules.authorization.api.role_assignment_api import router as role_assignment_router
 from backend.modules.dashboard.api import router as dashboard_router
 from backend.modules.dashboard.identity_admin_api import router as identity_admin_router
+from backend.modules.dashboard.identity_provisioning_api import router as identity_provisioning_router
 from backend.modules.dashboard.role_admin_api import router as role_admin_router
 from backend.modules.dashboard.student_admin_api import router as student_admin_router
 from backend.modules.dashboard.academic_admin_api import router as academic_admin_router
 from backend.modules.dashboard.course_admin_api import router as course_admin_router
 from backend.modules.dashboard.schedule_admin_api import router as schedule_admin_router
+from backend.modules.dashboard.attendance_corrections_api import router as attendance_corrections_router
+from backend.modules.portals.student_api import router as student_portal_router
+from backend.modules.portals.faculty_api import router as faculty_portal_router
 from backend.modules.biometric_attendance.api import router as biometric_lecture_attendance_router
 from backend.modules.biometric_attendance.frame_source import SqlAlchemyOpenCVRawFrameSource
 from backend.modules.biometric_attendance.application import BiometricLectureAttendanceService
@@ -84,6 +87,11 @@ async def lifespan(app: FastAPI):
 
     try:
         try:
+            # Keep face recognition optional for portal/admin availability.
+            # A missing inference dependency or model must not prevent the API
+            # from starting in a degraded, fail-closed state.
+            from backend.recognition import FaceRecognizer
+
             print("Starting Hudoorak AI engine...", flush=True)
             app.state.recognizer = FaceRecognizer()
             print("Hudoorak AI engine is ready.", flush=True)
@@ -124,11 +132,15 @@ app.include_router(attendance_admin_router)
 app.include_router(role_assignment_router)
 app.include_router(dashboard_router)
 app.include_router(identity_admin_router)
+app.include_router(identity_provisioning_router)
 app.include_router(role_admin_router)
 app.include_router(student_admin_router)
 app.include_router(academic_admin_router)
 app.include_router(course_admin_router)
 app.include_router(schedule_admin_router)
+app.include_router(attendance_corrections_router)
+app.include_router(student_portal_router)
+app.include_router(faculty_portal_router)
 app.include_router(biometric_lecture_attendance_router)
 app.include_router(local_admin_router)
 app.include_router(face_enrollment_router)
@@ -142,6 +154,9 @@ STUDENT_ADMIN_UI = PROJECT_FRONTEND / "student_admin"
 ACADEMIC_ADMIN_UI = PROJECT_FRONTEND / "academic_admin"
 COURSES_ADMIN_UI = PROJECT_FRONTEND / "courses_admin"
 SCHEDULE_ADMIN_UI = PROJECT_FRONTEND / "schedule_admin"
+ATTENDANCE_CORRECTIONS_UI = PROJECT_FRONTEND / "attendance_corrections"
+STUDENT_PORTAL_UI = PROJECT_FRONTEND / "student_portal"
+FACULTY_PORTAL_UI = PROJECT_FRONTEND / "faculty_portal"
 
 app.mount("/gate", StaticFiles(directory=GATE_UI, html=True), name="gate-camera-ui")
 app.mount("/identity", StaticFiles(directory=IDENTITY_UI, html=True), name="identity-ui")
@@ -151,6 +166,9 @@ app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True),
 app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
 app.mount("/admin/courses", StaticFiles(directory=COURSES_ADMIN_UI, html=True), name="courses-admin-ui")
 app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_ADMIN_UI, html=True), name="schedule-admin-ui")
+app.mount("/admin/attendance-corrections", StaticFiles(directory=ATTENDANCE_CORRECTIONS_UI, html=True), name="attendance-corrections-ui")
+app.mount("/student", StaticFiles(directory=STUDENT_PORTAL_UI, html=True), name="student-portal-ui")
+app.mount("/faculty", StaticFiles(directory=FACULTY_PORTAL_UI, html=True), name="faculty-portal-ui")
 
 
 @app.get("/")
