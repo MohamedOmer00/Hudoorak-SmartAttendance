@@ -10,7 +10,6 @@ from fastapi.responses import RedirectResponse
 from backend.database import engine, SessionLocal
 from backend.modules.gate_camera import router as gate_camera_router
 from backend.modules.gate_camera_service import GateCameraService
-from backend.recognition import FaceRecognizer
 from backend.modules.local_admin import router as local_admin_router
 from backend.modules.face_enrollment import router as face_enrollment_router
 from backend.modules.attendance.api import (
@@ -87,6 +86,11 @@ async def lifespan(app: FastAPI):
 
     try:
         try:
+            # Keep face recognition optional for portal/admin availability.
+            # A missing inference dependency or model must not prevent the API
+            # from starting in a degraded, fail-closed state.
+            from backend.recognition import FaceRecognizer
+
             print("Starting Hudoorak AI engine...", flush=True)
             app.state.recognizer = FaceRecognizer()
             print("Hudoorak AI engine is ready.", flush=True)
