@@ -22,6 +22,7 @@ from backend.modules.accounts.api.bootstrap_api import router as identity_bootst
 from backend.modules.authorization.api.role_assignment_api import router as role_assignment_router
 from backend.modules.dashboard.api import router as dashboard_router
 from backend.modules.dashboard.identity_admin_api import router as identity_admin_router
+from backend.modules.dashboard.identity_provisioning_api import router as identity_provisioning_router
 from backend.modules.dashboard.role_admin_api import router as role_admin_router
 from backend.modules.dashboard.student_admin_api import router as student_admin_router
 from backend.modules.dashboard.academic_admin_api import router as academic_admin_router
@@ -124,6 +125,7 @@ app.include_router(attendance_admin_router)
 app.include_router(role_assignment_router)
 app.include_router(dashboard_router)
 app.include_router(identity_admin_router)
+app.include_router(identity_provisioning_router)
 app.include_router(role_admin_router)
 app.include_router(student_admin_router)
 app.include_router(academic_admin_router)
@@ -150,7 +152,7 @@ app.mount("/admin/users", StaticFiles(directory=IDENTITY_ADMIN_UI, html=True), n
 app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True), name="student-admin-ui")
 app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
 app.mount("/admin/courses", StaticFiles(directory=COURSES_ADMIN_UI, html=True), name="courses-admin-ui")
-app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_ADMIN_UI, html=True), name="schedule-admin-ui")
+app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_UI := PROJECT_FRONTEND / "schedule_admin", html=True), name="schedule-admin-ui")
 
 
 @app.get("/")
