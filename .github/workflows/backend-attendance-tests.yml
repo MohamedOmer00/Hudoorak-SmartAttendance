@@ -59,6 +59,17 @@ jobs:
           "onnxruntime>=1.20,<2"
       - name: Compile backend and attendance tests
         run: python -m compileall -q backend tests
+      - name: Validate identity administration UI JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("frontend/identity_admin/index.html").read_text(encoding="utf-8")
+          if html.count("<script>") != 1 or html.count("</script>") != 1:
+              raise SystemExit("Expected exactly one inline script in identity_admin/index.html")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/hudoorak-identity-admin.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/hudoorak-identity-admin.js
       - name: Apply migrations to disposable PostgreSQL 18
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
@@ -77,6 +88,7 @@ jobs:
           tests/test_session_service_hud03a.py
           tests/test_identity_profile_links.py
           tests/test_identity_provisioning.py
+          tests/test_identity_provisioning_api.py
           tests/test_local_admin_api.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py
