@@ -289,7 +289,8 @@ function renderCorrectionRequests(items) {
       '<td>' + statusBadge(item.previous_status) + '</td>' +
       '<td>' + statusBadge(item.requested_status) + '</td>' +
       '<td>' + escapeHtml(item.reason) + '</td>' +
-      '<td>' + statusBadge(item.status) + '</td>' +
+      '<td><span class="badge ' + (item.status === "approved" ? "present" : item.status === "rejected" ? "absent" : "pending-review") + '">' +
+      escapeHtml(labels[item.status] || item.status) + '</span></td>' +
       '<td>' + escapeHtml(item.review_reason || "—") + '</td>' +
       '<td><details><summary>عرض السجل</summary>' + timeline + '</details></td></tr>';
   }).join("") : '<tr><td colspan="7" class="empty">لا توجد طلبات تصحيح حتى الآن.</td></tr>';
