@@ -63,6 +63,10 @@ jobs:
         run: alembic upgrade head
       - name: Check ORM metadata against migrated PostgreSQL schema
         run: alembic check
+      - name: Apply migrations to a disposable SQLite database
+        env:
+          DATABASE_URL: sqlite:////tmp/hudoorak-identity-migration.db
+        run: alembic upgrade head
       - name: Run camera, biometric, authorization, migration, and PostgreSQL integration tests
         run: >-
           python -m pytest -q
@@ -71,6 +75,7 @@ jobs:
           tests/test_authorization_service_hud03a.py
           tests/test_membership_role_services_hud03a.py
           tests/test_session_service_hud03a.py
+          tests/test_identity_profile_links.py
           tests/test_local_admin_api.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py
