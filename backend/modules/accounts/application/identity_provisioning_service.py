@@ -283,6 +283,7 @@ def provision_student_identity(
         organization_id=organization_id,
     )
 
+    student_created = False
     if student_id is not None:
         student = db.scalar(
             select(Student).where(
@@ -374,7 +375,7 @@ def provision_student_identity(
         "created": {
             "user": user_created,
             "membership": membership_created,
-            "profile": bool(locals().get("student_created", False)),
+            "profile": student_created,
         },
     }
 
@@ -416,6 +417,7 @@ def provision_faculty_identity(
         organization_id=organization_id,
     )
 
+    employee_created = False
     if employee_id is not None:
         employee = db.scalar(
             select(Employee).where(
@@ -510,6 +512,6 @@ def provision_faculty_identity(
         "created": {
             "user": user_created,
             "membership": membership_created,
-            "profile": bool(locals().get("employee_created", False)),
+            "profile": employee_created,
         },
     }
