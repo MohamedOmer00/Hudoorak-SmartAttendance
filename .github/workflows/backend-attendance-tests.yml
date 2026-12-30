@@ -76,6 +76,7 @@ jobs:
           tests/test_membership_role_services_hud03a.py
           tests/test_session_service_hud03a.py
           tests/test_identity_profile_links.py
+          tests/test_identity_provisioning.py
           tests/test_local_admin_api.py
           tests/test_biometric_room_camera_capture.py
           tests/test_gate_camera.py
