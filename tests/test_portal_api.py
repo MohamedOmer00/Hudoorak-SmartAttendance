@@ -49,6 +49,7 @@ FACULTY_PERMISSIONS = {
     "faculty.lecture_sessions.open",
     "faculty.lecture_sessions.close",
     "faculty.attendance.read",
+    "faculty.attendance.manual",
 }
 
 
@@ -639,6 +640,137 @@ class PortalApiIsolationTests(unittest.TestCase):
             headers=headers,
         )
         self.assertEqual(second_open.status_code, 409, second_open.text)
+
+    def test_faculty_can_record_manual_attendance_for_its_assigned_open_session(self) -> None:
+        headers = self.headers("faculty_one")
+        roster = self.client.get(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/attendance",
+            headers=headers,
+        )
+        self.assertEqual(roster.status_code, 200, roster.text)
+        student_two_row = next(
+            row for row in roster.json()["items"]
+            if row["student_id"] == self.student_two_id
+        )
+        enrollment_id = student_two_row["student_term_enrollment_id"]
+        endpoint = (
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}"
+            f"/attendance/{enrollment_id}"
+        )
+
+        unopened = self.client.post(endpoint, headers=headers, json={"status": "auto"})
+        self.assertEqual(unopened.status_code, 409, unopened.text)
+
+        wrong_faculty = self.client.post(
+            endpoint, headers=self.headers("faculty_two"), json={"status": "auto"}
+        )
+        self.assertEqual(wrong_faculty.status_code, 404, wrong_faculty.text)
+
+        student_actor = self.client.post(
+            endpoint, headers=self.headers("student_one"), json={"status": "auto"}
+        )
+        self.assertEqual(student_actor.status_code, 403, student_actor.text)
+
+        opened = self.client.post(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/open",
+            headers=headers,
+        )
+        self.assertEqual(opened.status_code, 200, opened.text)
+
+        marked = self.client.post(endpoint, headers=headers, json={"status": "auto"})
+        self.assertEqual(marked.status_code, 201, marked.text)
+        self.assertEqual(marked.json()["status"], "present")
+        self.assertEqual(marked.json()["source"], "manual")
+
+        duplicate = self.client.post(endpoint, headers=headers, json={"status": "auto"})
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+
+        student_attendance = self.client.get(
+            "/api/v1/student-portal/attendance",
+            headers=self.headers("student_two"),
+        )
+        self.assertEqual(student_attendance.status_code, 200, student_attendance.text)
+        student_row = next(
+            row for row in student_attendance.json()["items"]
+            if row["lecture_session_id"] == self.open_lecture_id
+        )
+        self.assertEqual(student_row["attendance_status"], "present")
+
+        closed = self.client.post(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/close",
+            headers=headers,
+        )
+        self.assertEqual(closed.status_code, 200, closed.text)
+        after_close = self.client.post(endpoint, headers=headers, json={"status": "auto"})
+        self.assertEqual(after_close.status_code, 409, after_close.text)
+
+    def test_faculty_can_record_excused_attendance_only_with_a_reason(self) -> None:
+        headers = self.headers("faculty_one")
+        roster = self.client.get(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/attendance",
+            headers=headers,
+        )
+        enrollment_id = next(
+            row["student_term_enrollment_id"]
+            for row in roster.json()["items"]
+            if row["student_id"] == self.student_two_id
+        )
+        endpoint = (
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}"
+            f"/attendance/{enrollment_id}"
+        )
+
+        opened = self.client.post(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/open",
+            headers=headers,
+        )
+        self.assertEqual(opened.status_code, 200, opened.text)
+
+        missing_reason = self.client.post(
+            endpoint, headers=headers, json={"status": "excused"}
+        )
+        self.assertEqual(missing_reason.status_code, 422, missing_reason.text)
+
+        marked = self.client.post(
+            endpoint,
+            headers=headers,
+            json={"status": "excused", "reason": "إذن طبي معتمد"},
+        )
+        self.assertEqual(marked.status_code, 201, marked.text)
+        self.assertEqual(marked.json()["status"], "excused")
+        self.assertEqual(marked.json()["reason"], "إذن طبي معتمد")
+
+    def test_faculty_manual_attendance_applies_the_thirty_minute_late_threshold(self) -> None:
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        with self.factory.begin() as db:
+            lecture = db.get(LectureSession, self.open_lecture_id)
+            lecture.starts_at = now - timedelta(minutes=45)
+            lecture.ends_at = now + timedelta(minutes=15)
+
+        headers = self.headers("faculty_one")
+        roster = self.client.get(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/attendance",
+            headers=headers,
+        )
+        enrollment_id = next(
+            row["student_term_enrollment_id"]
+            for row in roster.json()["items"]
+            if row["student_id"] == self.student_two_id
+        )
+        opened = self.client.post(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}/open",
+            headers=headers,
+        )
+        self.assertEqual(opened.status_code, 200, opened.text)
+
+        marked = self.client.post(
+            f"/api/v1/faculty-portal/lectures/{self.open_lecture_id}"
+            f"/attendance/{enrollment_id}",
+            headers=headers,
+            json={"status": "auto"},
+        )
+        self.assertEqual(marked.status_code, 201, marked.text)
+        self.assertEqual(marked.json()["status"], "late")
 
     def test_portal_permissions_and_branch_scope_fail_closed(self) -> None:
         student_on_faculty_api = self.client.get(
