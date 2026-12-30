@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 PREVIOUS_REVISION = "20261221_hud03f_camera_capture_devices"
-CURRENT_REVISION = "20261230_identity_profile_links"
+CURRENT_REVISION = "20261230_identity_provisioning_roles"
 
 LEGACY_PERMISSIONS = {
     "attendance.points.manage",
@@ -30,6 +30,22 @@ NEW_ADMIN_PERMISSIONS = {
     "academic.courses.manage",
     "academic.schedule.manage",
     "academic.lecture_attendance.manual",
+}
+NEW_IDENTITY_PERMISSIONS = {
+    "student.profile.read",
+    "student.attendance.read",
+    "faculty.lectures.read",
+    "faculty.lecture_sessions.open",
+    "faculty.attendance.read",
+}
+STUDENT_ROLE_PERMISSIONS = {
+    "student.profile.read",
+    "student.attendance.read",
+}
+FACULTY_ROLE_PERMISSIONS = {
+    "faculty.lectures.read",
+    "faculty.lecture_sessions.open",
+    "faculty.attendance.read",
 }
 
 
@@ -162,6 +178,10 @@ class SqliteGateMigrationTests(unittest.TestCase):
                     NEW_ADMIN_PERMISSIONS.issubset(actual_permissions),
                     NEW_ADMIN_PERMISSIONS - actual_permissions,
                 )
+                self.assertTrue(
+                    NEW_IDENTITY_PERMISSIONS.issubset(actual_permissions),
+                    NEW_IDENTITY_PERMISSIONS - actual_permissions,
+                )
 
                 def role_permissions(role_id: int) -> set[str]:
                     return {
@@ -178,20 +198,38 @@ class SqliteGateMigrationTests(unittest.TestCase):
                         )
                     }
 
-                # The existing bootstrap administrator retains all six original
-                # grants and receives exactly the eight new administrative grants.
+                def global_role_id(code: str) -> int:
+                    result = connection.execute(
+                        "SELECT id FROM roles WHERE organization_id IS NULL AND code = ? AND is_system = 1 AND is_active = 1",
+                        (code,),
+                    ).fetchone()
+                    self.assertIsNotNone(result, f"Missing global system role: {code}")
+                    return int(result[0])
+
+                # The existing bootstrap administrator retains its original
+                # grants and receives the eight existing admin permissions.
                 self.assertTrue(
                     LEGACY_PERMISSIONS.union(NEW_ADMIN_PERMISSIONS).issubset(
                         role_permissions(admin_role_id)
                     )
                 )
 
-                # The migration must not widen unrelated custom or global roles.
+                # Student and faculty receive only their own narrow portal grants.
+                student_role_id = global_role_id("student")
+                faculty_role_id = global_role_id("faculty")
+                self.assertEqual(role_permissions(student_role_id), STUDENT_ROLE_PERMISSIONS)
+                self.assertEqual(role_permissions(faculty_role_id), FACULTY_ROLE_PERMISSIONS)
+
+                # Neither unrelated custom roles nor existing global roles are widened.
                 self.assertTrue(
-                    NEW_ADMIN_PERMISSIONS.isdisjoint(role_permissions(unrelated_role_id))
+                    NEW_ADMIN_PERMISSIONS.union(NEW_IDENTITY_PERMISSIONS).isdisjoint(
+                        role_permissions(unrelated_role_id)
+                    )
                 )
                 self.assertTrue(
-                    NEW_ADMIN_PERMISSIONS.isdisjoint(role_permissions(system_role_id))
+                    NEW_ADMIN_PERMISSIONS.union(NEW_IDENTITY_PERMISSIONS).isdisjoint(
+                        role_permissions(system_role_id)
+                    )
                 )
 
                 self.assertEqual(
