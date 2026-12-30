@@ -148,6 +148,8 @@ STUDENT_ADMIN_UI = PROJECT_FRONTEND / "student_admin"
 ACADEMIC_ADMIN_UI = PROJECT_FRONTEND / "academic_admin"
 COURSES_ADMIN_UI = PROJECT_FRONTEND / "courses_admin"
 SCHEDULE_ADMIN_UI = PROJECT_FRONTEND / "schedule_admin"
+STUDENT_PORTAL_UI = PROJECT_FRONTEND / "student_portal"
+FACULTY_PORTAL_UI = PROJECT_FRONTEND / "faculty_portal"
 
 app.mount("/gate", StaticFiles(directory=GATE_UI, html=True), name="gate-camera-ui")
 app.mount("/identity", StaticFiles(directory=IDENTITY_UI, html=True), name="identity-ui")
@@ -157,6 +159,8 @@ app.mount("/admin/students", StaticFiles(directory=STUDENT_ADMIN_UI, html=True),
 app.mount("/admin/academic", StaticFiles(directory=ACADEMIC_ADMIN_UI, html=True), name="academic-admin-ui")
 app.mount("/admin/courses", StaticFiles(directory=COURSES_ADMIN_UI, html=True), name="courses-admin-ui")
 app.mount("/admin/schedule", StaticFiles(directory=SCHEDULE_ADMIN_UI, html=True), name="schedule-admin-ui")
+app.mount("/student", StaticFiles(directory=STUDENT_PORTAL_UI, html=True), name="student-portal-ui")
+app.mount("/faculty", StaticFiles(directory=FACULTY_PORTAL_UI, html=True), name="faculty-portal-ui")
 
 
 @app.get("/")

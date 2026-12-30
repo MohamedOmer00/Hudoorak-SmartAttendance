@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102a43">
+<title>حضورك الذكي | بوابة الدكتورة</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#18283d;background:#f3f6fa;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 90% 0,#dce9f7 0,transparent 34%),#f3f6fa}
+.top{background:#102a43;color:#fff;padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:0 5px 22px #102a4320}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:13px;background:#2f80ed;display:grid;place-items:center;font-size:22px;font-weight:bold}
+.brand strong{display:block;font-size:18px}.brand small{color:#c6d7e7}.top-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top a{color:#dce9f5;text-decoration:none;font-size:13px}
+.wrap{max-width:1240px;margin:26px auto;padding:0 18px}.toolbar,.panel{background:#fff;border:1px solid #e3eaf1;border-radius:15px;padding:18px;margin-bottom:16px;box-shadow:0 8px 24px #20395408}
+.toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.field{display:grid;gap:6px;flex:1;min-width:160px}label{font-size:12px;color:#526579}
+select{padding:10px 12px;border:1px solid #d4dfeb;border-radius:9px;font:inherit;background:#fff;min-width:0}
+button{border:0;border-radius:9px;padding:10px 15px;font:inherit;font-weight:bold;cursor:pointer}
+.primary{background:#1769aa;color:#fff}.primary:hover{background:#105489}.secondary{background:#e8eef5;color:#243b53}.secondary:hover{background:#dce7f1}
+.danger{background:#feeceb;color:#9f241d}button:disabled{opacity:.5;cursor:not-allowed}
+.layout{display:grid;grid-template-columns:minmax(280px,0.9fr) minmax(0,1.7fr);gap:16px;align-items:start}
+.session-list{display:grid;gap:10px}.session-card{border:1px solid #e6edf4;border-radius:12px;padding:13px;background:#fbfdff}.session-card.selected{border-color:#1769aa;box-shadow:0 0 0 2px #1769aa16}
+.session-card h3{font-size:14px;margin:0 0 7px}.session-card p{font-size:12px;color:#64748b;line-height:1.8;margin:4px 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.muted{font-size:12px;color:#718096;line-height:1.8}.message{font-size:13px;line-height:1.8;margin:10px 0;white-space:pre-wrap}.error{color:#b42318}.success{color:#137547}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}.info{background:#f8fbfe;border:1px solid #edf2f7;border-radius:11px;padding:12px}.info span{display:block;font-size:11px;color:#718096;margin-bottom:6px}.info strong{font-size:13px;line-height:1.7}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}.actions button{min-width:120px}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:right;padding:11px;border-bottom:1px solid #edf1f5;white-space:nowrap}th{background:#f7f9fc;color:#526579}
+.badge{display:inline-block;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:bold;background:#edf2f7;color:#516174}
+.badge.present{background:#e7f6ed;color:#137547}.badge.late{background:#fff3db;color:#8a5a00}.badge.absent{background:#fde8e7;color:#b42318}.badge.excused{background:#e9efff;color:#3856a6}.badge.pending{background:#eef2f6;color:#64748b}.badge.scheduled{background:#eaf2fc;color:#174b80}.badge.completed{background:#e7f6ed;color:#137547}.badge.cancelled{background:#fde8e7;color:#b42318}
+.empty{padding:24px;text-align:center;color:#718096;font-size:13px}.hidden{display:none!important}
+.note{background:#fff8e6;border:1px solid #f3dfac;border-radius:12px;padding:12px;color:#765b17;font-size:12px;line-height:1.8;margin-bottom:16px}
+footer{text-align:center;color:#8492a6;font-size:11px;margin:28px 0}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:650px){.top{padding:16px 4vw}.wrap{margin:18px auto}.toolbar,.panel{padding:14px}.toolbar{align-items:stretch}.toolbar button{width:100%}.actions button{flex:1}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">ح</div><div><strong>حضورك الذكي | بوابة الدكتورة</strong><small>المحاضرات المسندة ومتابعة الجلسات</small></div></div>
+  <div class="top-actions"><span id="userLabel" class="muted" style="color:#dce9f5"></span><a href="/identity/">تسجيل الدخول</a><button id="logout" class="secondary hidden">تسجيل الخروج</button></div>
+</header>
+<main class="wrap">
+  <section id="signinPanel" class="panel hidden">
+    <h2>تسجيل الدخول مطلوب</h2>
+    <p class="muted">سجّلي الدخول أولاً، ثم ارجعي إلى بوابة الدكتورة لعرض المحاضرات المسندة إليك.</p>
+    <a class="primary" href="/identity/" style="display:inline-block;text-decoration:none;padding:10px 15px;border-radius:9px">الانتقال إلى تسجيل الدخول</a>
+  </section>
+  <section id="portal" class="hidden">
+    <section class="toolbar">
+      <div class="field"><label for="organization">المؤسسة</label><select id="organization"></select></div>
+      <div class="field"><label for="branch">الفرع</label><select id="branch"></select></div>
+      <button id="activate" class="primary">تفعيل السياق</button>
+      <button id="refresh" class="secondary">تحديث المحاضرات</button>
+    </section>
+    <div id="globalMessage" class="message"></div>
+    <div id="facultyContent" class="hidden">
+      <div class="note">تعرض هذه البوابة الجلسات المسندة إلى حسابك الوظيفي فقط. فتح الجلسة وإغلاقها يخضعان لموعدها وحالتها وصلاحيات حسابك، ويُتحقق من ذلك مجدداً على الخادم.</div>
+      <div class="layout">
+        <section class="panel">
+          <div class="row"><h2>محاضراتي</h2><span id="lectureCount" class="muted"></span></div>
+          <div id="sessionList" class="session-list"><div class="empty">لا توجد محاضرات مسندة إليك.</div></div>
+        </section>
+        <section>
+          <section class="panel">
+            <div class="row"><h2>تفاصيل الجلسة</h2><span id="sessionStatus" class="badge">—</span></div>
+            <div id="sessionDetails" class="empty">اختاري محاضرة من القائمة لعرض تفاصيلها.</div>
+            <div id="sessionActions" class="actions hidden">
+              <button id="openSession" class="primary hidden">فتح الجلسة</button>
+              <button id="closeSession" class="danger hidden">إغلاق الجلسة</button>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="row"><h2>حضور الطلاب</h2><span id="rosterCount" class="muted"></span></div>
+            <div id="attendanceSummary" class="grid"></div>
+            <div class="tablewrap">
+              <table><thead><tr><th>الرقم الطلابي</th><th>اسم الطالب</th><th>حالة الحضور</th><th>وقت التسجيل</th></tr></thead>
+              <tbody id="attendanceRows"><tr><td colspan="4" class="empty">اختاري جلسة لعرض قائمة الطلاب.</td></tr></tbody></table>
+            </div>
+          </section>
+        </section>
+      </div>
+    </div>
+  </section>
+  <footer>حضورك الذكي · بوابة عضو هيئة التدريس</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let csrfToken = "";
+let contexts = [];
+let activeContext = null;
+let lectures = [];
+let selectedLectureId = null;
+let busy = false;
+
+async function request(path, options = {}) {
+  const headers = {...(options.headers || {})};
+  if (activeContext) {
+    headers["X-Organization-ID"] = String(activeContext.organizationId);
+    headers["X-Branch-ID"] = String(activeContext.branchId);
+  }
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  if (options.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(path, {...options, headers, credentials:"same-origin"});
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : "تعذر إكمال الطلب (" + response.status + ").";
+    throw new Error(detail);
+  }
+  return data;
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function message(text, ok = false) {
+  $("globalMessage").className = "message " + (ok ? "success" : "error");
+  $("globalMessage").textContent = text || "";
+}
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? escapeHtml(value) : date.toLocaleString("ar");
+}
+const statusLabels = {scheduled:"مجدولة",completed:"مكتملة",cancelled:"ملغاة",present:"حاضر",late:"متأخر",excused:"بعذر",absent:"غائب",pending:"بانتظار إغلاق الجلسة"};
+function badge(status) {
+  const cls = ["scheduled","completed","cancelled","present","late","excused","absent","pending"].includes(status) ? status : "";
+  return '<span class="badge ' + cls + '">' + escapeHtml(statusLabels[status] || status || "—") + '</span>';
+}
+async function loadContexts() {
+  const data = await request("/api/v1/auth/contexts");
+  contexts = data.contexts || [];
+  $("organization").innerHTML = contexts.length
+    ? contexts.map(x => '<option value="' + x.organization_id + '">' + escapeHtml(x.organization_name) + '</option>').join("")
+    : '<option value="">لا توجد عضويات نشطة</option>';
+  await loadBranches();
+}
+async function loadBranches() {
+  const selected = contexts.find(x => String(x.organization_id) === $("organization").value);
+  const branches = selected ? selected.branches : [];
+  $("branch").innerHTML = branches.length
+    ? branches.map(x => '<option value="' + x.id + '">' + escapeHtml(x.name) + '</option>').join("")
+    : '<option value="">لا توجد فروع</option>';
+  $("activate").disabled = !branches.length;
+}
+async function activateContext() {
+  const organizationId = Number($("organization").value);
+  const branchId = Number($("branch").value);
+  if (!organizationId || !branchId) throw new Error("اختر المؤسسة والفرع أولاً.");
+  const data = await request("/api/v1/auth/context?organization_id=" + organizationId + "&branch_id=" + branchId);
+  activeContext = {organizationId,branchId,permissions:data.permissions || []};
+  const required = ["faculty.lectures.read","faculty.lecture_sessions.open","faculty.lecture_sessions.close","faculty.attendance.read"];
+  if (!activeContext.permissions.includes("faculty.lectures.read")) {
+    $("facultyContent").classList.add("hidden");
+    message("هذا الحساب لا يملك صلاحية عرض محاضرات هيئة التدريس في السياق المحدد.");
+    return;
+  }
+  $("facultyContent").classList.remove("hidden");
+  message("تم تفعيل سياق " + data.organization.name + " — " + data.branch.name + ".", true);
+  await loadLectures();
+  if (selectedLectureId !== null && lectures.some(x => x.id === selectedLectureId)) {
+    await selectLecture(selectedLectureId);
+  } else if (lectures.length) {
+    await selectLecture(lectures[0].id);
+  } else {
+    clearSelectedLecture();
+  }
+}
+function canOpen(lecture) {
+  if (!activeContext || !activeContext.permissions.includes("faculty.lecture_sessions.open")) return false;
+  if (lecture.status !== "scheduled" || lecture.opened_at || lecture.closed_at) return false;
+  const now = Date.now();
+  const starts = new Date(lecture.starts_at).getTime();
+  const ends = new Date(lecture.ends_at).getTime();
+  return now >= starts - 30*60*1000 && now < ends;
+}
+function canClose(lecture) {
+  if (!activeContext || !activeContext.permissions.includes("faculty.lecture_sessions.close")) return false;
+  if (lecture.status !== "scheduled" || !lecture.opened_at || lecture.closed_at) return false;
+  return Date.now() >= new Date(lecture.starts_at).getTime();
+}
+function renderLectureList() {
+  $("lectureCount").textContent = lectures.length + " جلسة";
+  $("sessionList").innerHTML = lectures.length ? lectures.map(lecture =>
+    '<article class="session-card ' + (lecture.id === selectedLectureId ? "selected" : "") + '">' +
+    '<h3>' + escapeHtml(lecture.title) + '</h3>' +
+    '<p>' + formatDate(lecture.starts_at) + '</p>' +
+    '<p>' + badge(lecture.status) + '</p>' +
+    '<button type="button" class="secondary select-lecture" data-id="' + lecture.id + '">التفاصيل والحضور</button>' +
+    '</article>'
+  ).join("") : '<div class="empty">لا توجد محاضرات مسندة إلى ملفك الوظيفي في هذا الفرع.</div>';
+  document.querySelectorAll(".select-lecture").forEach(button => {
+    button.addEventListener("click", () => selectLecture(Number(button.dataset.id)).catch(e => message(e.message)));
+  });
+}
+async function loadLectures() {
+  const data = await request("/api/v1/faculty-portal/lectures");
+  lectures = data.items || [];
+  renderLectureList();
+}
+function clearSelectedLecture() {
+  selectedLectureId = null;
+  $("sessionStatus").textContent = "—";
+  $("sessionDetails").className = "empty";
+  $("sessionDetails").textContent = "لا توجد محاضرات مسندة إليك.";
+  $("sessionActions").classList.add("hidden");
+  $("attendanceRows").innerHTML = '<tr><td colspan="4" class="empty">لا توجد بيانات لعرضها.</td></tr>';
+  $("attendanceSummary").innerHTML = "";
+  $("rosterCount").textContent = "";
+}
+async function selectLecture(id) {
+  if (!activeContext) throw new Error("فعّلي المؤسسة والفرع أولاً.");
+  selectedLectureId = id;
+  const [detail, attendance] = await Promise.all([
+    request("/api/v1/faculty-portal/lectures/" + id),
+    request("/api/v1/faculty-portal/lectures/" + id + "/attendance")
+  ]);
+  const lecture = detail.lecture;
+  const index = lectures.findIndex(x => x.id === id);
+  if (index >= 0) lectures[index] = lecture;
+  renderLectureList();
+  $("sessionStatus").innerHTML = badge(lecture.status);
+  $("sessionDetails").className = "";
+  const courseNames = (lecture.courses || []).map(x => x.code + " — " + x.name).join("، ") || "لا توجد مقررات مرتبطة";
+  const room = lecture.room ? lecture.room.name + " (" + lecture.room.code + ")" : "غير محددة";
+  const term = lecture.academic_term ? lecture.academic_term.name : "غير محدد";
+  $("sessionDetails").innerHTML =
+    '<div class="grid">' +
+    '<div class="info"><span>المحاضرة</span><strong>' + escapeHtml(lecture.title) + '</strong></div>' +
+    '<div class="info"><span>بداية الجلسة</span><strong>' + formatDate(lecture.starts_at) + '</strong></div>' +
+    '<div class="info"><span>نهاية الجلسة</span><strong>' + formatDate(lecture.ends_at) + '</strong></div>' +
+    '<div class="info"><span>القاعة</span><strong>' + escapeHtml(room) + '</strong></div>' +
+    '<div class="info"><span>السمستر</span><strong>' + escapeHtml(term) + '</strong></div>' +
+    '<div class="info"><span>المقررات</span><strong>' + escapeHtml(courseNames) + '</strong></div>' +
+    '<div class="info"><span>وقت الفتح</span><strong>' + formatDate(lecture.opened_at) + '</strong></div>' +
+    '<div class="info"><span>وقت الإغلاق</span><strong>' + formatDate(lecture.closed_at) + '</strong></div>' +
+    '</div>';
+  $("sessionActions").classList.remove("hidden");
+  $("openSession").classList.toggle("hidden", !canOpen(lecture));
+  $("closeSession").classList.toggle("hidden", !canClose(lecture));
+  renderAttendance(attendance);
+}
+function renderAttendance(data) {
+  const summary = data.summary || {};
+  const summaryItems = [
+    ["الإجمالي",summary.total || 0],["حاضر",summary.present || 0],
+    ["متأخر",summary.late || 0],["بعذر",summary.excused || 0],
+    ["غائب",summary.absent || 0],["بانتظار الإغلاق",summary.pending || 0]
+  ];
+  $("attendanceSummary").innerHTML = summaryItems.map(pair =>
+    '<div class="info"><span>' + pair[0] + '</span><strong>' + pair[1] + '</strong></div>'
+  ).join("");
+  const items = data.items || [];
+  $("rosterCount").textContent = items.length + " طالب";
+  $("attendanceRows").innerHTML = items.length ? items.map(item =>
+    '<tr><td>' + escapeHtml(item.student_code) + '</td><td>' + escapeHtml(item.student_name) + '</td>' +
+    '<td>' + badge(item.attendance_status) + '</td><td>' + formatDate(item.marked_at) + '</td></tr>'
+  ).join("") : '<tr><td colspan="4" class="empty">لا يوجد طلاب مسجلون في المقررات المرتبطة بهذه الجلسة.</td></tr>';
+}
+async function changeSessionState(action) {
+  if (busy || selectedLectureId === null) return;
+  busy = true;
+  $("openSession").disabled = true;
+  $("closeSession").disabled = true;
+  try {
+    const data = await request(
+      "/api/v1/faculty-portal/lectures/" + selectedLectureId + "/" + action,
+      {method:"POST",csrf:true}
+    );
+    message(data.message || "تم تحديث حالة الجلسة.", true);
+    await loadLectures();
+    await selectLecture(selectedLectureId);
+  } catch (e) {
+    message(e.message);
+  } finally {
+    busy = false;
+    $("openSession").disabled = false;
+    $("closeSession").disabled = false;
+  }
+}
+$("openSession").addEventListener("click", () => changeSessionState("open"));
+$("closeSession").addEventListener("click", () => changeSessionState("close"));
+$("organization").addEventListener("change", () => loadBranches().catch(e => message(e.message)));
+$("activate").addEventListener("click", async () => {
+  try { $("activate").disabled = true; await activateContext(); }
+  catch (e) { message(e.message); }
+  finally { $("activate").disabled = false; }
+});
+$("refresh").addEventListener("click", async () => {
+  try {
+    await loadLectures();
+    if (selectedLectureId !== null && lectures.some(x => x.id === selectedLectureId)) await selectLecture(selectedLectureId);
+    message("تم تحديث المحاضرات.", true);
+  } catch (e) { message(e.message); }
+});
+$("logout").addEventListener("click", async () => {
+  try { await request("/api/v1/auth/logout", {method:"POST",csrf:true}); } catch {}
+  window.location.href = "/identity/";
+});
+async function restoreSession() {
+  try {
+    const csrf = await request("/api/v1/auth/csrf");
+    csrfToken = csrf.csrf_token || "";
+    const me = await request("/api/v1/auth/me");
+    $("userLabel").textContent = me.user.email || me.user.phone || ("حساب رقم " + me.user.id);
+    $("signinPanel").classList.add("hidden");
+    $("portal").classList.remove("hidden");
+    $("logout").classList.remove("hidden");
+    await loadContexts();
+    if (contexts.length && contexts[0].branches && contexts[0].branches.length) {
+      $("organization").value = String(contexts[0].organization_id);
+      await loadBranches();
+      $("branch").value = String(contexts[0].branches[0].id);
+      await activateContext();
+    } else {
+      message("لا توجد عضويات نشطة مرتبطة بهذا الحساب.");
+    }
+  } catch {
+    $("portal").classList.add("hidden");
+    $("signinPanel").classList.remove("hidden");
+  }
+}
+restoreSession();
+</script>
+</body>
+</html>

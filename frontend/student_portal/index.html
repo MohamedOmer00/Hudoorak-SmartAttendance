@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102a43">
+<title>حضورك الذكي | بوابة الطالب</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#18283d;background:#f3f6fa;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 90% 0,#dce9f7 0,transparent 34%),#f3f6fa}
+.top{background:#102a43;color:#fff;padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:0 5px 22px #102a4320}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:13px;background:#2f80ed;display:grid;place-items:center;font-size:22px;font-weight:bold}
+.brand strong{display:block;font-size:18px}.brand small{color:#c6d7e7}.top-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top a{color:#dce9f5;text-decoration:none;font-size:13px}
+.wrap{max-width:1180px;margin:26px auto;padding:0 18px}.toolbar,.panel{background:#fff;border:1px solid #e3eaf1;border-radius:15px;padding:18px;margin-bottom:16px;box-shadow:0 8px 24px #20395408}
+.toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.field{display:grid;gap:6px;flex:1;min-width:160px}label{font-size:12px;color:#526579}
+select{padding:10px 12px;border:1px solid #d4dfeb;border-radius:9px;font:inherit;background:#fff;min-width:0}
+button{border:0;border-radius:9px;padding:10px 15px;font:inherit;font-weight:bold;cursor:pointer}
+.primary{background:#1769aa;color:#fff}.primary:hover{background:#105489}.secondary{background:#e8eef5;color:#243b53}.secondary:hover{background:#dce7f1}
+button:disabled{opacity:.5;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:16px}
+.stat{background:#fff;border:1px solid #e3eaf1;border-radius:14px;padding:17px}.stat span{font-size:12px;color:#6b7d90}.stat strong{display:block;font-size:27px;margin-top:8px;color:#173b5c}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.muted{font-size:12px;color:#718096;line-height:1.8}.message{font-size:13px;line-height:1.8;margin:10px 0;white-space:pre-wrap}.error{color:#b42318}.success{color:#137547}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:right;padding:11px;border-bottom:1px solid #edf1f5;white-space:nowrap}th{background:#f7f9fc;color:#526579}
+.badge{display:inline-block;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:bold;background:#edf2f7;color:#516174}
+.badge.present{background:#e7f6ed;color:#137547}.badge.late{background:#fff3db;color:#8a5a00}.badge.absent{background:#fde8e7;color:#b42318}.badge.excused{background:#e9efff;color:#3856a6}.badge.pending{background:#eef2f6;color:#64748b}
+.term-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.term{padding:15px;border:1px solid #e6edf4;border-radius:12px;background:#fbfdff}.term h3{font-size:15px;margin:0 0 8px}.term p{font-size:12px;color:#526579;line-height:1.9;margin:4px 0}
+.notice{background:#fff8e6;border:1px solid #f3dfac;border-radius:12px;padding:14px;color:#765b17;font-size:12px;line-height:1.9}
+.hidden{display:none!important}.empty{padding:24px;text-align:center;color:#718096;font-size:13px}
+footer{text-align:center;color:#8492a6;font-size:11px;margin:28px 0}
+@media(max-width:650px){.top{padding:16px 4vw}.wrap{margin:18px auto}.toolbar,.panel{padding:14px}.toolbar{align-items:stretch}.toolbar button{width:100%}.stat strong{font-size:23px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">ح</div><div><strong>حضورك الذكي | بوابة الطالب</strong><small>ملفك الأكاديمي وسجل حضورك</small></div></div>
+  <div class="top-actions"><span id="userLabel" class="muted" style="color:#dce9f5"></span><a href="/identity/">تسجيل الدخول</a><button id="logout" class="secondary hidden">تسجيل الخروج</button></div>
+</header>
+<main class="wrap">
+  <section id="signinPanel" class="panel hidden">
+    <h2>تسجيل الدخول مطلوب</h2>
+    <p class="muted">سجّل الدخول أولاً، ثم ارجع إلى بوابة الطالب لعرض بياناتك الأكاديمية وسجل الحضور.</p>
+    <a class="primary" href="/identity/" style="display:inline-block;text-decoration:none;padding:10px 15px;border-radius:9px">الانتقال إلى تسجيل الدخول</a>
+  </section>
+
+  <section id="portal" class="hidden">
+    <section class="toolbar">
+      <div class="field"><label for="organization">المؤسسة</label><select id="organization"></select></div>
+      <div class="field"><label for="branch">الفرع</label><select id="branch"></select></div>
+      <button id="activate" class="primary">تفعيل السياق</button>
+      <button id="refresh" class="secondary">تحديث البيانات</button>
+    </section>
+    <div id="globalMessage" class="message"></div>
+
+    <section id="studentContent" class="hidden">
+      <div class="grid">
+        <article class="stat"><span>عدد المحاضرات المسجلة</span><strong id="totalSessions">—</strong></article>
+        <article class="stat"><span>حضور</span><strong id="presentCount">—</strong></article>
+        <article class="stat"><span>تأخير</span><strong id="lateCount">—</strong></article>
+        <article class="stat"><span>غياب</span><strong id="absentCount">—</strong></article>
+      </div>
+
+      <section class="panel">
+        <div class="row"><h2>ملفي الأكاديمي</h2><span id="studentStatus" class="badge">—</span></div>
+        <div class="grid" style="margin:12px 0 0">
+          <article><div class="muted">الاسم الكامل</div><strong id="studentName">—</strong></article>
+          <article><div class="muted">الرقم الطلابي</div><strong id="studentCode">—</strong></article>
+          <article><div class="muted">المؤسسة</div><strong id="organizationName">—</strong></article>
+          <article><div class="muted">الفرع</div><strong id="branchName">—</strong></article>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="row"><h2>التسجيل الأكاديمي والسمسترات</h2><span id="enrollmentCount" class="muted"></span></div>
+        <div id="enrollmentList" class="term-grid"><div class="empty">لا توجد تسجيلات فصلية للعرض.</div></div>
+      </section>
+
+      <section class="panel">
+        <div class="row"><h2>سجل الحضور</h2><span id="attendanceCount" class="muted"></span></div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>المحاضرة</th><th>الموعد</th><th>حالة الجلسة</th><th>حالة الحضور</th><th>وقت التسجيل</th></tr></thead>
+            <tbody id="attendanceRows"><tr><td colspan="5" class="empty">لا توجد سجلات للعرض.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>الموافقة البيومترية</h2>
+        <div class="notice">إدارة الموافقة البيومترية ستُضاف في مرحلة مستقلة بعد استكمال واجهة الهوية ومتطلبات الأمان. لا يتم هنا طلب صورة للوجه أو تسجيل بيانات حيوية، ولا يُفعّل الحضور الآلي من هذه البوابة.</div>
+      </section>
+    </section>
+  </section>
+  <footer>حضورك الذكي · بوابة الطالب</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let csrfToken = "";
+let contexts = [];
+let activeContext = null;
+
+async function request(path, options = {}) {
+  const headers = {...(options.headers || {})};
+  if (activeContext) {
+    headers["X-Organization-ID"] = String(activeContext.organizationId);
+    headers["X-Branch-ID"] = String(activeContext.branchId);
+  }
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  if (options.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(path, {...options, headers, credentials:"same-origin"});
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : "تعذر إكمال الطلب (" + response.status + ").";
+    throw new Error(detail);
+  }
+  return data;
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function message(text, ok = false) {
+  $("globalMessage").className = "message " + (ok ? "success" : "error");
+  $("globalMessage").textContent = text || "";
+}
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? escapeHtml(value) : date.toLocaleString("ar");
+}
+const statusLabels = {
+  active:"نشط", inactive:"غير نشط", archived:"مؤرشف",
+  present:"حاضر", late:"متأخر", excused:"بعذر", absent:"غائب", pending:"بانتظار إغلاق الجلسة",
+  scheduled:"مجدولة", completed:"مكتملة", cancelled:"ملغاة",
+  enrolled:"مسجل", completed_enrollment:"مكتمل"
+};
+function statusBadge(status) {
+  const text = statusLabels[status] || status || "—";
+  const cls = ["present","late","absent","excused","pending"].includes(status) ? status : "";
+  return '<span class="badge ' + cls + '">' + escapeHtml(text) + '</span>';
+}
+async function loadContexts() {
+  const data = await request("/api/v1/auth/contexts");
+  contexts = data.contexts || [];
+  $("organization").innerHTML = contexts.length
+    ? contexts.map(x => '<option value="' + x.organization_id + '">' + escapeHtml(x.organization_name) + '</option>').join("")
+    : '<option value="">لا توجد عضويات نشطة</option>';
+  await loadBranches();
+}
+async function loadBranches() {
+  const selected = contexts.find(x => String(x.organization_id) === $("organization").value);
+  const branches = selected ? selected.branches : [];
+  $("branch").innerHTML = branches.length
+    ? branches.map(x => '<option value="' + x.id + '">' + escapeHtml(x.name) + '</option>').join("")
+    : '<option value="">لا توجد فروع</option>';
+  $("activate").disabled = !branches.length;
+}
+async function activateContext() {
+  const organizationId = Number($("organization").value);
+  const branchId = Number($("branch").value);
+  if (!organizationId || !branchId) throw new Error("اختر المؤسسة والفرع أولاً.");
+  const data = await request("/api/v1/auth/context?organization_id=" + organizationId + "&branch_id=" + branchId);
+  activeContext = {organizationId, branchId, permissions:data.permissions || []};
+  const required = ["student.profile.read","student.attendance.read"];
+  if (!required.every(x => activeContext.permissions.includes(x))) {
+    $("studentContent").classList.add("hidden");
+    message("هذا الحساب لا يملك صلاحيات بوابة الطالب في المؤسسة والفرع المحددين.");
+    return;
+  }
+  message("تم تفعيل سياق " + data.organization.name + " — " + data.branch.name + ".", true);
+  await loadStudentData();
+}
+async function loadStudentData() {
+  if (!activeContext) throw new Error("فعّل المؤسسة والفرع أولاً.");
+  const [profile, enrollments, attendance] = await Promise.all([
+    request("/api/v1/student-portal/profile"),
+    request("/api/v1/student-portal/enrollments"),
+    request("/api/v1/student-portal/attendance")
+  ]);
+  $("studentName").textContent = profile.student.full_name;
+  $("studentCode").textContent = profile.student.student_code;
+  $("studentStatus").textContent = statusLabels[profile.student.status] || profile.student.status;
+  $("organizationName").textContent = profile.organization.name;
+  $("branchName").textContent = profile.branch.name;
+
+  const enrollmentItems = enrollments.items || [];
+  $("enrollmentCount").textContent = enrollmentItems.length + " تسجيل";
+  $("enrollmentList").innerHTML = enrollmentItems.length ? enrollmentItems.map(item =>
+    '<article class="term"><h3>' + escapeHtml(item.academic_term.name) + ' · ' + escapeHtml(item.academic_year.name) + '</h3>' +
+    '<p><strong>التخصص:</strong> ' + escapeHtml(item.specialization.name) + '</p>' +
+    '<p><strong>المستوى:</strong> ' + escapeHtml(item.study_level.name) + '</p>' +
+    '<p><strong>المجموعة:</strong> ' + escapeHtml(item.academic_group.name) + '</p>' +
+    '<p><strong>الفترة:</strong> ' + escapeHtml(item.academic_term.starts_on) + ' — ' + escapeHtml(item.academic_term.ends_on) + '</p>' +
+    '<p><strong>حالة التسجيل:</strong> ' + statusBadge(item.status) + (item.is_current ? ' <span class="badge present">الفصل الحالي</span>' : '') + '</p></article>'
+  ).join("") : '<div class="empty">لا توجد تسجيلات فصلية مرتبطة بملفك حتى الآن.</div>';
+
+  const items = attendance.items || [];
+  const summary = attendance.summary || {};
+  $("totalSessions").textContent = items.length;
+  $("presentCount").textContent = summary.present || 0;
+  $("lateCount").textContent = summary.late || 0;
+  $("absentCount").textContent = summary.absent || 0;
+  $("attendanceCount").textContent = items.length + " محاضرة";
+  $("attendanceRows").innerHTML = items.length ? items.map(item =>
+    '<tr><td>' + escapeHtml(item.title) + '</td><td>' + formatDate(item.starts_at) + '</td>' +
+    '<td>' + statusBadge(item.session_status) + '</td><td>' + statusBadge(item.attendance_status) + '</td>' +
+    '<td>' + formatDate(item.marked_at) + '</td></tr>'
+  ).join("") : '<tr><td colspan="5" class="empty">لا توجد محاضرات مرتبطة بتسجيلك الأكاديمي.</td></tr>';
+  $("studentContent").classList.remove("hidden");
+}
+$("organization").addEventListener("change", () => loadBranches().catch(e => message(e.message)));
+$("activate").addEventListener("click", async () => {
+  try { $("activate").disabled = true; await activateContext(); }
+  catch (e) { message(e.message); }
+  finally { $("activate").disabled = false; }
+});
+$("refresh").addEventListener("click", async () => {
+  try { await loadStudentData(); message("تم تحديث بياناتك.", true); }
+  catch (e) { message(e.message); }
+});
+$("logout").addEventListener("click", async () => {
+  try { await request("/api/v1/auth/logout", {method:"POST",csrf:true}); } catch {}
+  window.location.href = "/identity/";
+});
+async function restoreSession() {
+  try {
+    const csrf = await request("/api/v1/auth/csrf");
+    csrfToken = csrf.csrf_token || "";
+    const me = await request("/api/v1/auth/me");
+    $("userLabel").textContent = me.user.email || me.user.phone || ("حساب رقم " + me.user.id);
+    $("signinPanel").classList.add("hidden");
+    $("portal").classList.remove("hidden");
+    $("logout").classList.remove("hidden");
+    await loadContexts();
+    if (contexts.length && contexts[0].branches && contexts[0].branches.length) {
+      $("organization").value = String(contexts[0].organization_id);
+      await loadBranches();
+      $("branch").value = String(contexts[0].branches[0].id);
+      await activateContext();
+    } else {
+      message("لا توجد عضويات نشطة مرتبطة بهذا الحساب.");
+    }
+  } catch {
+    $("portal").classList.add("hidden");
+    $("signinPanel").classList.remove("hidden");
+  }
+}
+restoreSession();
+</script>
+</body>
+</html>
