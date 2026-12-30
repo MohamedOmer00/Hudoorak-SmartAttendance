@@ -28,7 +28,6 @@ from backend.models.courses import (
     Course,
     CourseOffering,
     CourseOfferingGroup,
-    LectureAttendance,
     LectureSession,
     LectureSessionOffering,
     StudentCourseEnrollment,
@@ -131,6 +130,7 @@ def main() -> None:
         "faculty.lecture_sessions.open",
         "faculty.lecture_sessions.close",
         "faculty.attendance.read",
+        "faculty.attendance.manual",
     }
 
     now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -380,20 +380,6 @@ def main() -> None:
                 course_offering_id=offering.id,
             )
         )
-        db.add(
-            LectureAttendance(
-                organization_id=organization.id,
-                branch_id=branch.id,
-                academic_term_id=term.id,
-                lecture_session_id=assigned_lecture.id,
-                student_term_enrollment_id=term_enrollment.id,
-                status="present",
-                source="manual",
-                marked_at=now,
-                recorded_by=str(faculty_user.id),
-            )
-        )
-
         result = {
             "organization_id": organization.id,
             "branch_id": branch.id,
