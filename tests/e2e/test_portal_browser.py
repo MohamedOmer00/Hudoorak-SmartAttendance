@@ -95,6 +95,11 @@ def main() -> None:
         expect(student_page.locator("#globalMessage")).to_contain_text(
             "تعذر تحميل المؤسسات والفروع", timeout=15000
         )
+        expect(student_page.locator("#globalMessage")).not_to_contain_text(
+            "simulated temporary context outage"
+        )
+        expect(student_page.locator("#loginLink")).to_be_hidden()
+        expect(student_page.locator("#logout")).to_be_visible()
         student_page.screenshot(
             path=str(ARTIFACTS / "student-context-retry-state.png"),
             full_page=True,
@@ -123,6 +128,8 @@ def main() -> None:
         # A normal reload must restore the existing cookie session and context.
         student_page.reload(wait_until="domcontentloaded")
         expect(student_page.locator("#studentContent")).to_be_visible(timeout=20000)
+        expect(student_page.locator("#loginLink")).to_be_hidden()
+        expect(student_page.locator("#logout")).to_be_visible()
         expect(student_page.locator("#studentName")).to_have_text(seed["student_name"])
         student_page.screenshot(
             path=str(ARTIFACTS / "student-portal-restored-session.png"),
@@ -154,6 +161,11 @@ def main() -> None:
         faculty_page.goto(f"{BASE_URL}/faculty/", wait_until="domcontentloaded")
         expect(faculty_page.locator("#restoreErrorPanel")).to_be_visible(timeout=15000)
         expect(faculty_page.locator("#signinPanel")).to_be_hidden()
+        expect(faculty_page.locator("#restoreErrorMessage")).not_to_contain_text(
+            "simulated temporary CSRF endpoint outage"
+        )
+        expect(faculty_page.locator("#loginLink")).to_be_visible()
+        expect(faculty_page.locator("#logout")).to_be_hidden()
         faculty_page.screenshot(
             path=str(ARTIFACTS / "faculty-session-retry-state.png"),
             full_page=True,
@@ -161,6 +173,8 @@ def main() -> None:
         faculty_page.unroute("**/api/v1/auth/csrf", fail_csrf_request)
         faculty_page.locator("#retryRestore").click()
         expect(faculty_page.locator("#facultyContent")).to_be_visible(timeout=20000)
+        expect(faculty_page.locator("#loginLink")).to_be_hidden()
+        expect(faculty_page.locator("#logout")).to_be_visible()
         expect(faculty_page.locator("#sessionList")).to_contain_text(
             seed["lecture_title"]
         )
@@ -190,7 +204,18 @@ def main() -> None:
             path=str(ARTIFACTS / "faculty-portal-session-closed.png"),
             full_page=True,
         )
-        ensure_no_page_errors(browser_errors, "Faculty")
+
+        # The student's already-open portal must display the closed state
+        # after explicitly refreshing the data from the shared test database.
+        student_page.locator("#refresh").click()
+        expect(student_page.locator("#attendanceRows")).to_contain_text(
+            "مكتملة", timeout=15000
+        )
+        student_page.screenshot(
+            path=str(ARTIFACTS / "student-portal-after-faculty-close.png"),
+            full_page=True,
+        )
+        ensure_no_page_errors(browser_errors, "Student and Faculty")
 
         faculty_context.close()
         student_context.close()
@@ -205,6 +230,9 @@ def main() -> None:
             "student context API outage is not misreported as logout",
             "student context retry and academic/attendance data rendering",
             "student session restoration after browser reload",
+            "login link is hidden and logout is shown only after authentication",
+            "technical service errors are presented as safe Arabic messages",
+            "student portal reflects faculty session closure after refresh",
             "faculty login and context activation",
             "CSRF endpoint outage is shown as a retryable service error",
             "faculty session retry and assigned lecture/roster rendering",
