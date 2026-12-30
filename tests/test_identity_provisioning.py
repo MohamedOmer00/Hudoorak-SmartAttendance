@@ -21,6 +21,7 @@ from backend.models.user import User
 from backend.modules.accounts.application.identity_provisioning_service import (
     ProvisioningConfigurationError,
     ProvisioningConflictError,
+    ProvisioningNotFoundError,
     provision_faculty_identity,
     provision_student_identity,
 )
@@ -373,7 +374,7 @@ class IdentityProvisioningTests(unittest.TestCase):
             db.flush()
             other_student_id = other_student.id
 
-        with self.assertRaises(Exception) as raised:
+        with self.assertRaises(ProvisioningNotFoundError):
             with self.factory.begin() as db:
                 provision_student_identity(
                     db,
@@ -384,10 +385,6 @@ class IdentityProvisioningTests(unittest.TestCase):
                     password="CrossBranchPassphrase-2026",
                     student_id=other_student_id,
                 )
-        self.assertEqual(
-            raised.exception.__class__.__name__,
-            "ProvisioningNotFoundError",
-        )
         with self.factory() as db:
             self.assertIsNone(db.scalar(
                 select(User).where(User.email == "cross.branch@example.invalid")
