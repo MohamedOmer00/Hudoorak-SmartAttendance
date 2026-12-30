@@ -55,6 +55,7 @@ ROLE_PERMISSION_CODES: dict[str, frozenset[str]] = {
         "faculty.lecture_sessions.open",
         "faculty.lecture_sessions.close",
         "faculty.attendance.read",
+        "faculty.attendance.manual",
     }),
 }
 
