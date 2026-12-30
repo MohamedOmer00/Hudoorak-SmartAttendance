@@ -33,7 +33,7 @@ footer{text-align:center;color:#8492a6;font-size:11px;margin:28px 0}
 <body>
 <header class="top">
   <div class="brand"><div class="logo">ح</div><div><strong>حضورك الذكي | بوابة الطالب</strong><small>ملفك الأكاديمي وسجل حضورك</small></div></div>
-  <div class="top-actions"><span id="userLabel" class="muted" style="color:#dce9f5"></span><a href="/identity/">تسجيل الدخول</a><button id="logout" class="secondary hidden">تسجيل الخروج</button></div>
+  <div class="top-actions"><span id="userLabel" class="muted" style="color:#dce9f5"></span><a id="loginLink" href="/identity/">تسجيل الدخول</a><button id="logout" class="secondary hidden">تسجيل الخروج</button></div>
 </header>
 <main class="wrap">
   <section id="signinPanel" class="panel hidden">
@@ -225,22 +225,40 @@ function showSignIn(reason = "") {
   $("portal").classList.add("hidden");
   $("restoreErrorPanel").classList.add("hidden");
   $("signinPanel").classList.remove("hidden");
+  $("loginLink").classList.remove("hidden");
   $("logout").classList.add("hidden");
   $("studentContent").classList.add("hidden");
   $("signinMessage").textContent = reason || "سجّل الدخول أولاً، ثم ارجع إلى بوابة الطالب لعرض بياناتك الأكاديمية وسجل الحضور.";
 }
 function showRestoreError(text) {
+  $("loginLink").classList.remove("hidden");
+  $("logout").classList.add("hidden");
   $("portal").classList.add("hidden");
   $("signinPanel").classList.add("hidden");
   $("restoreErrorPanel").classList.remove("hidden");
   $("restoreErrorMessage").textContent = text;
+}
+function portalErrorMessage(error) {
+  const status = Number(error && error.status);
+  if (!status) {
+    const localMessage = error && error.message ? String(error.message) : "";
+    return /[\u0600-\u06FF]/.test(localMessage)
+      ? localMessage
+      : "تعذر الاتصال بالخدمة حالياً. تحقق من اتصال الشبكة ثم حاول مجدداً.";
+  }
+  if (status === 403) return "ليست لديك صلاحية لتنفيذ هذا الإجراء في المؤسسة والفرع المحددين.";
+  if (status === 404) return "لم نعثر على السجل المطلوب ضمن نطاق صلاحيات حسابك.";
+  if (status === 409) return "تعذر تنفيذ العملية بسبب تعارض في البيانات أو تغير حالة السجل. حدّث البيانات ثم حاول مجدداً.";
+  if (status === 422) return "تعذر التحقق من البيانات المطلوبة. راجع الاختيارات ثم حاول مجدداً.";
+  if (status >= 500) return "حدث خلل مؤقت في الخدمة. حاول مجدداً، وإن استمرت المشكلة فتواصل مع مسؤول النظام.";
+  return "تعذر إكمال الطلب. راجع البيانات وحاول مجدداً.";
 }
 function handlePortalError(error) {
   if (error && error.status === 401) {
     showSignIn("انتهت جلسة الدخول أو لم تعد صالحة. سجّل الدخول مجدداً للمتابعة.");
     return;
   }
-  message(error && error.message ? error.message : "حدث خطأ غير متوقع.");
+  message(portalErrorMessage(error));
 }
 $("organization").addEventListener("change", () => {
   activeContext = null;
@@ -272,6 +290,8 @@ $("logout").addEventListener("click", async () => {
 });
 async function restoreSession() {
   $("retryRestore").disabled = true;
+  $("loginLink").classList.remove("hidden");
+  $("logout").classList.add("hidden");
   $("signinPanel").classList.add("hidden");
   $("restoreErrorPanel").classList.add("hidden");
   $("portal").classList.add("hidden");
@@ -285,7 +305,7 @@ async function restoreSession() {
       if (!csrf.csrf_token) throw new Error("لم يُرجع الخادم رمز الحماية CSRF.");
       csrfToken = csrf.csrf_token;
     } catch (error) {
-      showRestoreError("تعذر الاتصال بخدمة الجلسات للحصول على رمز الحماية. تحقق من اتصال الخادم ثم أعد المحاولة. " + error.message);
+      showRestoreError("تعذر تجهيز الجلسة الآمنة حالياً. " + portalErrorMessage(error));
       return;
     }
 
@@ -296,7 +316,7 @@ async function restoreSession() {
       if (error.status === 401) {
         showSignIn("لا توجد جلسة دخول صالحة. سجّل الدخول للمتابعة.");
       } else {
-        showRestoreError("تعذر التحقق من جلسة الدخول بسبب خطأ في الاتصال أو الخادم. لم نفترض أن الحساب خرج من النظام. " + error.message);
+        showRestoreError("تعذر التحقق من جلسة الدخول حالياً. لم نفترض أن الحساب خرج من النظام. " + portalErrorMessage(error));
       }
       return;
     }
@@ -305,6 +325,7 @@ async function restoreSession() {
     $("signinPanel").classList.add("hidden");
     $("restoreErrorPanel").classList.add("hidden");
     $("portal").classList.remove("hidden");
+    $("loginLink").classList.add("hidden");
     $("logout").classList.remove("hidden");
 
     try {
@@ -313,7 +334,7 @@ async function restoreSession() {
       if (error.status === 401) {
         showSignIn("انتهت جلسة الدخول أثناء تحميل سياق المؤسسة. سجّل الدخول مجدداً.");
       } else {
-        message("تم التحقق من جلسة الدخول، لكن تعذر تحميل المؤسسات والفروع. يمكنك إعادة المحاولة من زر تحديث البيانات. " + error.message);
+        message("تم التحقق من جلسة الدخول، لكن تعذر تحميل المؤسسات والفروع. يمكنك إعادة المحاولة من زر تحديث البيانات. " + portalErrorMessage(error));
       }
       return;
     }
