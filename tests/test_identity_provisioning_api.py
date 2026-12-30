@@ -45,6 +45,7 @@ FACULTY_PERMISSIONS = {
     "faculty.lecture_sessions.open",
     "faculty.lecture_sessions.close",
     "faculty.attendance.read",
+    "faculty.attendance.manual",
 }
 
 
