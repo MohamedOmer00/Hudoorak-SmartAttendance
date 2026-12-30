@@ -291,6 +291,13 @@ def main() -> None:
         expect(reviewer_page.locator("#correctionRows")).to_contain_text(
             "معتمد", timeout=15000
         )
+        reviewer_audit = reviewer_page.locator("#correctionRows details").first()
+        reviewer_audit.locator("summary").click()
+        expect(reviewer_audit).to_contain_text("تقديم الطلب")
+        expect(reviewer_audit).to_contain_text("اعتماد التصحيح")
+        expect(reviewer_audit).to_contain_text("الطالب")
+        expect(reviewer_audit).to_contain_text("المسؤول")
+        expect(reviewer_audit).to_contain_text("present ← late")
         reviewer_page.screenshot(
             path=str(ARTIFACTS / "attendance-correction-review-approved.png"),
             full_page=True,
@@ -303,6 +310,11 @@ def main() -> None:
         expect(student_page.locator("#correctionRequestsRows")).to_contain_text(
             "معتمد", timeout=15000
         )
+        student_audit = student_page.locator("#correctionRequestsRows details").first()
+        student_audit.locator("summary").click()
+        expect(student_audit).to_contain_text("تقديم الطلب")
+        expect(student_audit).to_contain_text("اعتماد الطلب")
+        expect(student_audit).to_contain_text("تم تسجيل وقت الحضور بصورة غير دقيقة.")
         student_page.screenshot(
             path=str(ARTIFACTS / "student-portal-after-correction-approval.png"),
             full_page=True,
