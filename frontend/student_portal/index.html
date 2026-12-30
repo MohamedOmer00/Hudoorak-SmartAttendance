@@ -167,14 +167,16 @@ async function activateContext() {
   const organizationId = Number($("organization").value);
   const branchId = Number($("branch").value);
   if (!organizationId || !branchId) throw new Error("اختر المؤسسة والفرع أولاً.");
+  activeContext = null;
   const data = await request("/api/v1/auth/context?organization_id=" + organizationId + "&branch_id=" + branchId);
-  activeContext = {organizationId, branchId, permissions:data.permissions || []};
+  const selectedContext = {organizationId, branchId, permissions:data.permissions || []};
   const required = ["student.profile.read","student.attendance.read"];
-  if (!required.every(x => activeContext.permissions.includes(x))) {
+  if (!required.every(x => selectedContext.permissions.includes(x))) {
     $("studentContent").classList.add("hidden");
     message("هذا الحساب لا يملك صلاحيات بوابة الطالب في المؤسسة والفرع المحددين.");
     return;
   }
+  activeContext = selectedContext;
   message("تم تفعيل سياق " + data.organization.name + " — " + data.branch.name + ".", true);
   await loadStudentData();
 }
